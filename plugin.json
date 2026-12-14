@@ -1,13 +1,13 @@
 {
   "name": "pm-os",
-  "displayName": "PM-OS 2.3",
-  "version": "2.3.0",
-  "description": "PM-OS 2.3 — 五层一体跨平台 AI 产品经理工作流插件（Commands 一键全链路 + 4 独立评审 Subagent + 12 自包含 Skills 与 16 份行业知识库 + 无感提醒 Hooks + Playwright/Context7 MCP）。",
+  "displayName": "PM-OS 3.0",
+  "version": "3.0.0",
+  "description": "PM-OS 3.0 — Spec-IR 驱动的五层一体跨平台 AI 产品经理工作流插件（Spec 确定性校验/编译 PRD+OpenAPI+TS Guard + 6 独立只读评审团[4常驻+2按需AI/合规]与可执行攻击测试 + 11 工程级 Skills 与 27 份行业知识库/22大领域 + 自动质量 Hooks + Playwright/Context7 MCP）。",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "帮我跑一套电商会员积分体系的完整产品流程（Deep 档）",
-    "拉起 4 个独立红队和架构体验专家，帮我给当前 PRD 挑刺",
-    "按这份 PRD 生成可交互的 React 高保真原型，带角色切换和用例验收卡"
+    "帮我跑一套电商会员积分与退款逆分账体系的完整产品流程（Deep 档）",
+    "先提取当前项目的 baseline.spec.yaml，再评估新增部分退款功能的影响面",
+    "拉起独立红队、架构、体验与 AI/合规专家审查当前 Spec/PRD，并生成 Playwright 与 Pytest 攻击测试"
   ],
   "author": {
     "name": "eltonliz",

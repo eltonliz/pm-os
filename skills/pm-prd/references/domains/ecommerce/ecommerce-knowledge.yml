@@ -1,3 +1,15 @@
+# === SECTION INDEX (按需分段读取，避免整文件加载消耗上下文) ===
+# 总行数约 1295 行；顶层章节定位：
+#   - domain: L21
+#   - business_flows: L33
+#   - state_machines: L260
+#   - data_entities: L521
+#   - business_rules: L900
+#   - role_permission_matrix: L1021
+#   - industry_references: L1158
+#   - knowledge_sources: L1273
+#   - usage_guide: L1285
+# === END SECTION INDEX ===
 # ============================================================
 # ecommerce-knowledge.yml - 电商零售领域知识库
 # 版本: 1.0.0

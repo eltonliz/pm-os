@@ -1,0 +1,122 @@
+# ============================================
+# PM-OS Spec Engine — 可执行行业红线断言库
+# 将 27 份静态行业知识库中的高危防线规则抽离为可机检断言，由 spec_lint.py 自动执行。
+# ============================================
+
+version: "1.1.0"
+
+assertions:
+  - id: "DOM-PAY-01"
+    domain: "payment"
+    severity: "P0"
+    trigger_keywords: ["支付", "退款", "分账", "结算", "金额", "余额", "备付金", "实付", "放款", "还款", "开票"]
+    check_type: "no_float_money"
+    description: "涉及资金/金额的实体字段严禁使用 float/double 浮点类型，必须使用整型（分/最小货币单位）或显式高精度 decimal。"
+    fix_hint: "将金额字段 type 改为 int/bigint（precision: fen）或 decimal(12,2)。"
+
+  - id: "DOM-PAY-02"
+    domain: "payment"
+    severity: "P0"
+    trigger_keywords: ["支付", "退款", "分账", "结算", "下单", "扣款", "放款", "开票"]
+    check_type: "require_idempotency_key"
+    description: "涉及支付/交易/资金变动的核心实体必须定义幂等键（idempotency_key），防止并发重试导致重复扣款或双倍入账。"
+    fix_hint: "在订单/支付/退款/放款实体上补充 idempotency_key（如 out_trade_no / refund_req_no）。"
+
+  - id: "DOM-PAY-03"
+    domain: "payment"
+    severity: "P0"
+    trigger_keywords: ["分账", "清分", "结算", "逆分账", "抽佣"]
+    check_type: "require_2d_matrix"
+    description: "涉及分账/清结算与退款叠加的场景，必须通过 decision_matrices 写死二维交叉决策（如 退款进度 × 分账状态）。"
+    fix_hint: "在 decision_matrices 中补齐完整的二维状态交叉矩阵，不得留空格。"
+
+  - id: "DOM-MEM-01"
+    domain: "member"
+    severity: "P0"
+    trigger_keywords: ["积分", "成长值", "权益", "会员"]
+    secondary_keywords: ["退款", "取消", "退货", "逆向"]
+    check_type: "require_reverse_compensation_and_negative_handling"
+    description: "同时涉及积分/成长值与退款场景时，必须定义成对的逆向扣减事件，并明确“积分不足时记负分/冻结/拦截”的兜底策略。"
+    fix_hint: "在 events 中为积分发放事件配对 reverse 事件，并在 compensation 或 business_rules 中明确积分不足处理策略。"
+
+  - id: "DOM-MEM-02"
+    domain: "member"
+    severity: "P1"
+    trigger_keywords: ["降级", "保级", "过期", "回收", "流失", "沉默"]
+    secondary_keywords: ["会员", "等级", "积分", "权益"]
+    check_type: "require_warning_before_revocation"
+    description: "涉及等级降级、积分过期或权益回收时，必须定义转换前预警状态或预警通知，禁止静默回收。"
+    fix_hint: "在状态机中增加 type: warning 的预警状态，或在事件 notification 中明确到期前预警机制。"
+
+  - id: "DOM-OMS-01"
+    domain: "oms"
+    severity: "P0"
+    trigger_keywords: ["库存", "锁定", "预扣", "待支付", "秒杀", "占库"]
+    check_type: "require_intermediate_timeout"
+    description: "涉及库存锁定或待支付/处理中中间态时，必须配置超时自动释放规则（timeout_rule），防止资源永久死锁。"
+    fix_hint: "在状态机 intermediate 状态上补充 timeout_rule（如 15m 超时自动取消并释放库存）。"
+
+  - id: "DOM-ERP-01"
+    domain: "erp"
+    severity: "P0"
+    trigger_keywords: ["调拨", "红冲", "采购退货", "入库", "出库"]
+    check_type: "require_reverse_event_for_erp"
+    description: "ERP 进销存调拨/出入库/采购退货场景必须定义逆向回滚或红冲事件，确保库存与应付账款三数一致。"
+    fix_hint: "在 events 中声明对应的红冲/逆向冲销事件及账务回滚规则。"
+
+  - id: "DOM-MKT-01"
+    domain: "marketing"
+    severity: "P0"
+    trigger_keywords: ["秒杀", "抢购", "优惠券", "核销", "限购"]
+    check_type: "require_concurrency_exception"
+    description: "营销秒杀与优惠券核销场景，核心 P0 用例必须显式覆盖 concurrency（并发防重/防超卖）异常分支。"
+    fix_hint: "在 P0 用例的 exceptions 中补充 category: concurrency 的处理方案。"
+
+  - id: "DOM-SAAS-01"
+    domain: "saas"
+    severity: "P0"
+    trigger_keywords: ["多租户", "租户", "SaaS", "tenant"]
+    check_type: "require_tenant_isolation"
+    description: "多租户 SaaS 需求必须在 roles.data_scope 与核心实体字段中明确租户隔离边界（tenant_id）。"
+    fix_hint: "为实体补充 tenant_id 字段，并在 roles.data_scope 中标注“仅本租户”。"
+
+  # ===== AI 产品经理专属红线断言 =====
+  - id: "DOM-AI-01"
+    domain: "ai_product"
+    severity: "P0"
+    trigger_keywords: ["大模型", "llm", "rag", "agent", "copilot", "prompt", "ai助手", "智能体", "知识库问答"]
+    check_type: "require_ai_spec_block"
+    description: "AI 产品（product_type: ai 或涉及 LLM/RAG/Agent）必须在 Spec-IR 中显式声明 ai_spec 工程区块（含模型路由、评测门禁与安全护栏），不可只当普通 CRUD 建模。"
+    fix_hint: "设置 meta.product_type: 'ai' 并补全 ai_spec（interaction_paradigm / model_routing / eval_gates / guardrails / cost_sla）。"
+
+  - id: "DOM-AI-02"
+    domain: "ai_product"
+    severity: "P0"
+    trigger_keywords: ["大模型", "llm", "rag", "agent", "copilot", "prompt", "ai助手", "智能体"]
+    check_type: "require_ai_eval_gate"
+    description: "AI 产品必须定义黄金评测集与量化上线门禁（eval_gates，含准确率/忠实度阈值与未达标阻断规则），禁止无评测直接上线。"
+    fix_hint: "在 ai_spec.eval_gates 中补充 golden_dataset_size、pass_thresholds 与 release_blocker。"
+
+  - id: "DOM-AI-03"
+    domain: "ai_product"
+    severity: "P0"
+    trigger_keywords: ["rag", "知识库", "检索增强", "文档问答", "引用"]
+    check_type: "require_ai_rag_acl_and_citation"
+    description: "RAG 知识库问答必须在检索前执行文档权限隔离（Pre-filtering ACL）并配置低置信度拒答与引用溯源，防止越权泄密与无依据幻觉。"
+    fix_hint: "在 ai_spec.rag_config 中明确 acl_filter（检索前权限过滤）、min_score_threshold（低分拒答）与 citation_required: true。"
+
+  - id: "DOM-AI-04"
+    domain: "ai_product"
+    severity: "P0"
+    trigger_keywords: ["agent", "tool", "工具调用", "function call", "自动执行", "智能体"]
+    check_type: "require_ai_tool_human_confirm"
+    description: "Agent 挂载写操作/资金/外发等高危工具时，必须强制启用 Human-in-the-loop 二次确认与最大步数上限（max_steps），禁止全自动裸奔。"
+    fix_hint: "在 ai_spec.agent_tools 中为写操作工具标明 require_human_confirm: true，并配置 max_steps 上限。"
+
+  - id: "DOM-AI-05"
+    domain: "ai_product"
+    severity: "P1"
+    trigger_keywords: ["大模型", "llm", "rag", "agent", "copilot", "token", "ai助手"]
+    check_type: "require_ai_fallback_and_budget"
+    description: "AI 产品应定义主备模型降级链路（fallback_model）与单次/租户 Token 预算熔断（cost_sla），防止超时雪崩或异常刷爆账单。"
+    fix_hint: "在 ai_spec.model_routing 补充 fallback_model 与 timeout_ms，在 ai_spec.cost_sla 补充 max_tokens_per_run。"

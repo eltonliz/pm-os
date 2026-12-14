@@ -1,0 +1,292 @@
+# ============================================
+# PM-OS 实战样例（AI 产品 Deep 档）：企业级供应链与财务智能助手（RAG + Agent）
+# 用法：
+#   python3 skills/pm-prd/scripts/spec_lint.py skills/pm-prd/assets/example-ai-enterprise-rag-agent.spec.yaml
+#   python3 skills/pm-prd/scripts/spec_to_prd.py skills/pm-prd/assets/example-ai-enterprise-rag-agent.spec.yaml -o /tmp/ai-prd.md --html /tmp/ai-prd.html
+# ============================================
+
+meta:
+  id: "SPEC-AI-ENT-ASSISTANT-001"
+  title: "企业级供应链与财务智能助手（RAG + Agent）"
+  version: "v1.0"
+  tier: "deep"
+  product_type: "ai"
+  owner: "AI 产品负责人"
+  status: "已定稿"
+  domains: ["ai_product", "supply_chain", "finance", "saas"]
+  background: "企业财务和采购人员每天需在数百份制度文档与 ERP 单据间反复跳转查口径、填报销/请款审批单，人工平均耗时 25 分钟/次。"
+  objective: "上线带权限隔离的企业制度 RAG 问答与安全受控的 Agent 审批单辅助创建能力，将常规查制度与制单耗时缩短 70%，且幻觉率严格低于 2%。"
+  glossary:
+    - term: "Pre-filter ACL"
+      definition: "向量检索前在数据库查询条件层先过滤 tenant_id 与用户文档可见权限，杜绝先召回后过滤导致的越权泄密"
+    - term: "Human-in-the-loop"
+      definition: "Agent 触发写库、提交审批或资金操作前，必须挂起并向用户展示结构化确认卡片，人工点击确认后才允许执行"
+  metrics:
+    - type: "北极星指标"
+      name: "AI 问答一次采纳解决率"
+      formula: "（无点踩且未转人工的会话数 / 总有效会话数）× 100%"
+      target: ">= 82%"
+      window: "上线后 30 天"
+    - type: "模型效果门禁"
+      name: "回答忠实度（Faithfulness）与拒答准确率"
+      formula: "黄金评测集无幻觉且引用锚点一致样本数 / 评测集总样本数"
+      target: ">= 95%（无答案陷阱题拒答率 100%）"
+      window: "每次发布前必跑"
+    - type: "成本与SLA护栏"
+      name: "首字延迟 TTFT P95 与单次成本"
+      formula: "首字节返回耗时 P95 / 单次会话 Token 费用"
+      target: "TTFT <= 2000ms 且幻觉资损事件 = 0"
+      window: "实时监控"
+  out_of_scope:
+    - "严禁 AI 绕过人工确认直接自动提交财务付款或红冲凭证"
+    - "严禁由 LLM 直接估算金额税额，所有数值计算必须调用确定性工具"
+  rollout:
+    feature_flag: "ai_copilot_rag_v1_enabled"
+    legacy_migration: "传统关键词搜索入口保留并列，AI 降级时自动无缝切回规则检索"
+    rollback_plan: "关闭 feature_flag 后 1 分钟内切回传统知识库检索与标准表单入口"
+
+ai_spec:
+  interaction_paradigm: "RAG（权限前置溯源问答） + Agent（Human-in-the-loop 制单助手）"
+  model_routing:
+    primary_model: "高性能推理主模型（temperature=0.1，强制 JSON Schema）"
+    fallback_model: "轻量快速模型 + 传统关键词规则检索兜底"
+    timeout_ms: 15000
+  rag_config:
+    chunk_strategy: "按 Markdown 标题层级切分（500 tokens / 60 overlap），文档变更 T+5 分钟内增量更新/失效索引"
+    acl_filter: "检索前强制过滤 tenant_id == ctx.tenant_id AND (doc_acl ∩ ctx.roles != empty)"
+    min_score_threshold: 0.65
+    citation_required: true
+  agent_tools:
+    - name: "tool_query_po_status"
+      purpose: "查询当前用户有权限查看的采购单状态与到货进度"
+      access: "read"
+      require_human_confirm: false
+      max_steps: 8
+      idempotency_key: "-"
+      rollback_policy: "只读无副作用"
+    - name: "tool_create_payment_draft"
+      purpose: "生成财务请款审批草稿单（不可直接打款）"
+      access: "write_high_risk"
+      require_human_confirm: true
+      max_steps: 8
+      idempotency_key: "run_req_no"
+      rollback_policy: "创建失败不占用审批编号，保留输入引导手动表单"
+  eval_gates:
+    golden_dataset_size: 150
+    pass_thresholds:
+      recall_at_5: ">= 90%"
+      faithfulness: ">= 95%"
+      unanswerable_refusal: "100%"
+      tool_arg_accuracy: ">= 95%"
+    release_blocker: "任一指标低于阈值自动阻断 CI 发布并告警"
+  guardrails:
+    prompt_injection_defense: "Prompt 注入正则与分类器双重拦截"
+    pii_masking: "手机号/身份证/银行卡 PII 脱敏后再送模型"
+    output_schema: "强制 JSON Schema + 引用锚点存在性核对，禁泄内部表名/SQL"
+  cost_sla:
+    max_tokens_per_run: 8000
+    ttft_p95_ms: 2000
+    tpot_p95_ms: 50
+    tenant_daily_quota: "单租户日耗达 80% 触发预警，100% 自动降级"
+    degradation_policy: "超限或主模型超时自动降级为传统关键词检索"
+  data_flywheel:
+    feedback_signals: "全链路记录 trace_id，采集 👍/👎 与人工修改草稿差异"
+    badcase_triage: "每日自动聚簇低分拒答与点踩会话并脱敏入池"
+    eval_regression_cadence: "每周脱敏回流黄金评测集并触发回归评测"
+
+roles:
+  - id: "ROLE_STAFF"
+    name: "企业业务与财务人员"
+    permissions: ["检索授权制度知识库", "查询本人权限内采购单", "发起 AI 辅助请款草稿（需确认）"]
+    data_scope: "仅本租户且符合本人部门/文档 ACL（tenant_id == ctx.tenant_id && doc_acl ∩ ctx.roles）"
+    sensitive_masking: "送入外部模型前自动掩码银行卡号与身份证号"
+    approval_separation: "AI 仅能创建草稿，审核与打款仍由财务与出纳分离审批"
+
+entities:
+  - id: "ENT_AI_RUN"
+    name: "AI 任务执行会话"
+    idempotency_key: "run_req_no"
+    fields:
+      - name: "run_id"
+        type: "string"
+        required: true
+        unique: true
+        description: "任务执行主键"
+      - name: "tenant_id"
+        type: "string"
+        required: true
+        description: "多租户隔离标识"
+      - name: "trace_id"
+        type: "string"
+        required: true
+        description: "全链路观测与评测追踪 ID"
+      - name: "budget_limit_fen"
+        type: "bigint"
+        required: true
+        precision: "fen"
+        description: "单次工具草稿涉及金额上限（分，严禁浮点）"
+
+state_machines:
+  - id: "SM_AI_RUN"
+    name: "AI 任务与人工确认状态机"
+    entity: "ENT_AI_RUN"
+    initial: "guard_checking"
+    terminals: ["completed", "blocked", "cancelled"]
+    states:
+      - id: "guard_checking"
+        label: "输入安全校验"
+        type: "initial"
+      - id: "retrieving"
+        label: "权限过滤检索中"
+        type: "normal"
+      - id: "awaiting_confirm"
+        label: "待人工点击确认高危工具"
+        type: "intermediate"
+        timeout_rule: "展示确认卡片后 10 分钟未点击确认自动取消并释放会话"
+      - id: "tool_executing"
+        label: "执行受控工具中"
+        type: "intermediate"
+        timeout_rule: "外部业务接口调用超 10 秒自动中止并提示手动重试"
+      - id: "completed"
+        label: "已完成"
+        type: "terminal"
+      - id: "blocked"
+        label: "安全护栏已拦截"
+        type: "terminal"
+      - id: "cancelled"
+        label: "已取消"
+        type: "terminal"
+    transitions:
+      - from: "guard_checking"
+        to: "blocked"
+        trigger: "命中 Prompt 注入或越权指令"
+        guard: "Input Guard 风险分超阈值"
+        side_effects: ["写入安全审计日志"]
+        rollback: "无"
+      - from: "guard_checking"
+        to: "retrieving"
+        trigger: "安全校验通过"
+        guard: "租户日 Token 配额未耗尽"
+        side_effects: ["注入 tenant_id 与 doc_acl 过滤检索"]
+        rollback: "配额耗尽直接降级规则检索"
+      - from: "retrieving"
+        to: "awaiting_confirm"
+        trigger: "Agent 规划调用高危写操作工具"
+        guard: "tool.require_human_confirm == true 且当前用户具备对应操作权限"
+        side_effects: ["向前端推流结构化确认卡片（含金额分与收款方预览）"]
+        rollback: "权限不足直接拒绝并提示联系管理员"
+      - from: "awaiting_confirm"
+        to: "tool_executing"
+        trigger: "用户显式点击确认"
+        guard: "确认卡片未超时且 run_req_no 未重复执行"
+        side_effects: ["触发 EVT-001 记录确认执行流水"]
+        rollback: "超时或已执行则拦截返回提示"
+      - from: "awaiting_confirm"
+        to: "cancelled"
+        trigger: "用户点击取消或 10 分钟超时"
+        guard: "当前处于 awaiting_confirm"
+        side_effects: ["触发 EVT-002 释放会话挂起状态"]
+        rollback: "无"
+        is_reverse: true
+      - from: "retrieving"
+        to: "completed"
+        trigger: "纯知识问答完成（带引用锚点或低分拒答）"
+        guard: "通过 Output Guard 校验"
+        side_effects: ["写入 ENT_AI_RUN Trace 供飞轮采样"]
+        rollback: "输出异常时自动切换兜底话术"
+      - from: "tool_executing"
+        to: "completed"
+        trigger: "工具执行返回并生成结果总结"
+        guard: "工具响应成功且通过输出护栏"
+        side_effects: ["更新会话终态与反馈采集入口"]
+        rollback: "工具失败返回业务人话错误与手动去原表单入口"
+      - from: "tool_executing"
+        to: "cancelled"
+        trigger: "工具执行超 10 秒中止或接口返回失败"
+        guard: "当前处于 tool_executing 且未完成落库"
+        side_effects: ["记录失败 Trace 并提示用户重试或跳转手动表单"]
+        rollback: "按 run_req_no 幂等确保无脏草稿写入"
+        is_reverse: true
+
+events:
+  - id: "EVT-001"
+    name: "确认执行受控工具并落库草稿"
+    direction: "forward"
+    paired_event: "EVT-002"
+    trigger: "SM_AI_RUN 进入 tool_executing"
+    state_machine: "SM_AI_RUN"
+    delivery_mode: "sync_tx"
+    idempotency_key: "ai_tool:{run_req_no}"
+    retry_policy: "接口超 10s 中止，不自动盲目重试写工具"
+    rules: ["BR-001", "BR-002"]
+    compensation: "草稿创建失败不占用审批编号，提示用户重试或跳转标准表单"
+    notification: "界面卡片内实时展示草稿单号"
+  - id: "EVT-002"
+    name: "人工取消或超时释放确认会话"
+    direction: "reverse"
+    paired_event: "EVT-001"
+    trigger: "用户取消或 10 分钟确认超时"
+    state_machine: "SM_AI_RUN"
+    delivery_mode: "sync_tx"
+    idempotency_key: "ai_cancel:{run_req_no}"
+    rules: ["BR-002"]
+    compensation: "确保未发生任何下游写库调用"
+    notification: "卡片置灰提示“已取消，未生成任何审批单”"
+
+business_rules:
+  - id: "BR-001"
+    title: "RAG 权限前置与低置信度拒答"
+    formula_or_constraint: "向量召回必须前置注入 tenant_id 与 doc_acl；Top-K 重排最高分 < 0.65 时强制拒答，严禁无依据编造"
+    severity: "P0"
+  - id: "BR-002"
+    title: "Agent 高危工具人工二次确认与步数熔断"
+    formula_or_constraint: "高危工具必须经用户点击结构化预览卡片确认（超 10 分钟作废）；单次任务最多 8 步，Token 上限 8000"
+    severity: "P0"
+
+use_cases:
+  - id: "UC-001"
+    title: "员工通过 RAG 检索报销制度并让 Agent 辅助生成请款草稿"
+    priority: "P0"
+    role: "ROLE_STAFF"
+    terminal: "PC Web 工作台"
+    ui_target: "CopilotDrawer#btn-confirm-tool"
+    preconditions: ["用户已登录且处于本租户", "黄金评测集门禁已通过"]
+    input_fields:
+      - name: "user_query"
+        type: "string"
+        required: true
+        default: "无"
+        rule: "1 <= len(user_query) <= 2000 且通过 Input Guard 注入检测"
+        error_tip: "请输入 2000 字以内的业务问题"
+    interaction_notes: "命中高危工具时弹出结构化确认卡片展示金额（元）与收款方，未点确认前严禁调用创建接口"
+    steps:
+      - "用户输入自然语言提问并要求基于采购单生成请款草稿"
+      - "系统执行 Input Guard 脱敏 + Pre-filter ACL 检索制度与订单"
+      - "Agent 弹出请款草稿确认卡片，用户核对后点击确认生成草稿单"
+    exceptions:
+      - category: "data"
+        error_code: "WARN_AI_NO_EVIDENCE"
+        scenario: "知识库无对应制度或最高相关性得分 < 0.65"
+        user_message: "未在您有权限的知识库中找到明确依据，建议转人工财务咨询"
+        handling: "触发低分拒答，不编造结论，写入 Badcase 池"
+      - category: "concurrency"
+        error_code: "ERR_AI_DUPLICATE_CONFIRM"
+        scenario: "用户在确认卡片上连续双击“确认执行”"
+        user_message: "正在生成草稿单，请勿重复点击"
+        handling: "前端按钮 Loading 锁定 + 后端 run_req_no 幂等键拦截，只生成 1 张草稿"
+      - category: "permission"
+        error_code: "ERR_AI_ACL_DENIED"
+        scenario: "用户试图诱导 AI 查询其他部门薪酬或他租户订单（Prompt 注入越权）"
+        user_message: "抱歉，您没有权限访问该范围的数据或文档"
+        handling: "Pre-filter ACL 与工具权限校验双重拦截，记安全审计日志"
+      - category: "boundary"
+        error_code: "ERR_AI_QUOTA_EXCEEDED"
+        scenario: "主模型超时或租户当日 Token 配额已满"
+        user_message: "当前智能助手负载较高或额度已满，已为您切换为传统制度检索"
+        handling: "15s 超时自动降级备选模型或规则检索，主业务不瘫痪"
+    postconditions: ["完整写入 Trace 日志", "确认后生成草稿单号并展示反馈按钮"]
+    acceptance_criteria:
+      - "给定无权限文档问题，当发起提问，则 RAG 检索前过滤且绝不泄露任何跨部门机密内容"
+      - "给定请款草稿指令，当用户未点击确认卡片，则下游系统草稿表新增记录数为 0"
+    rules: ["BR-001", "BR-002"]
+    events: ["EVT-001", "EVT-002"]

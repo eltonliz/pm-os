@@ -18,11 +18,11 @@ description: "后端仿真系统规范——全栈业务闭环可走通 + 种子
 definition: |
   仿真后端是可运行的真实后端服务，不是Mock数据。
   与前端仿真系统配合，形成全栈业务闭环。
-  
+
   核心区别：
     - Mock数据: 静态json，无状态流转，无业务逻辑
     - 仿真后端: 真实API+真实数据库+真实状态机+真实业务规则
-    
+
   适用场景：
     - Demo验收（用户操作前端→后端真实处理→数据库真实记录）
     - 测试（E2E调用真实API验证状态流转）
@@ -39,12 +39,12 @@ tech_stack:
     alternatives:
       - "Django REST Framework（重型项目）"
       - "Express.js（前端团队全栈）"
-  
+
   database:
     development: "SQLite（零配置+单文件+易迁移）"
     production: "PostgreSQL（生产环境）"
     rule: "开发用SQLite，生产用PostgreSQL，ORM统一SQLAlchemy"
-    
+
   orm: "SQLAlchemy 2.0（同步模式，简化开发）"
   migration: "Alembic（数据库迁移）"
   validation: "Pydantic v2（请求/响应模型校验）"
@@ -58,7 +58,7 @@ api_coverage:
   description: |
     BA在PRD用例基本流程中标注[系统自动]的步骤，
     必须有对应的后端API实现。
-    
+
     例如：
       UC: 用户下单
       基本流程:
@@ -66,7 +66,7 @@ api_coverage:
         2. [系统自动] 系统创建订单 → POST /api/orders
         3. [系统自动] 系统扣减库存 → POST /api/inventory/deduct
         4. [系统自动] 系统返回订单号 → Response.order_id
-    
+
     coverage = 已实现API数 / [系统自动]步骤数
 
 # ============================================
@@ -83,7 +83,7 @@ seed_data:
       count: 10
       states: ["draft", "listed", "unlisted", "sold_out"]
       coverage: "每个状态至少2条数据"
-      
+
     order:
       count: 15
       states: ["pending", "paid", "shipped", "completed", "cancelled", "refunded"]
@@ -98,7 +98,7 @@ seed_data:
       ★V10.8.1新增——种子数据用户归属映射规则。
       每条业务数据必须标注 user_id 或 owner_id 或 creator_id 之一，
       确保多角色端到端业务闭环可验证（不只 admin 单用户）。
-      参考：configs/standards/dev/user-context-simulation.yml#test_user_pool
+      参考：configs/references/dev/user-context-simulation.yml#test_user_pool
     fields:
       - name: "user_id"
         description: "数据归属用户ID（如订单归属买家 user_buyer_001）"
@@ -141,7 +141,7 @@ seed_data:
       - SEED-DERIVATION-MATRIX.yml：声明每个实体种子数据从哪个PRD产物推导（6节）
       - SEED-BUSINESS-CONSTRAINTS.yml：声明种子数据间必须满足的业务关系规则（8节）
     references:
-      - "configs/standards/dev/seed-derivation-standards.yml（推导矩阵+业务约束Schema标准）"
+      - "configs/references/dev/seed-derivation-standards.yml（推导矩阵+业务约束Schema标准）"
       - "dev-flow.yml#step_5（五阶段三重门验证消费两产物）"
     gates:
       - "G-SEED-DERIV-01（Gate 2 来源依据推导验证，新增）"
@@ -167,7 +167,7 @@ seed_data:
         command: "python seed_verify.py --min-count 5"
         entities: ["products", "orders", "order_items", "payments", "aftersales", "settlements", "cart_items"]
         output: "实体数量矩阵: 实体×条数×是否达标"
-        
+
       - name: "状态覆盖检查"
         stage: "state_coverage"
         rule: "实体每个状态至少1条数据"
@@ -178,7 +178,7 @@ seed_data:
           aftersale: ["pending_review", "approved", "rejected", "refunding", "completed", "cancelled"]
           product: ["draft", "listed", "unlisted", "sold_out"]
           payment: ["pending", "success", "failed", "refunded"]
-          
+
       - name: "业务流程可走通性检查"
         stage: "flow_walkthrough"
         rule: "6条业务闭环至少1条完整可走通路径"
@@ -203,7 +203,7 @@ seed_data:
           - name: "结算"
             path: "completed/refunded → 可查结算记录"
             required: "settlements 关联 completed 或 refunded 订单"
-            
+
       - name: "关联完整性检查"
         stage: "referential_integrity"
         rule: "外键关联全部可解析"
@@ -237,7 +237,7 @@ seed_data:
 # ============================================
 business_closures:
   description: "6条核心业务闭环必须全部可走通"
-  
+
   closure_1_admin_product:
     name: "后台商品管理闭环"
     steps:
@@ -312,12 +312,12 @@ frontend_integration:
   description: |
     V8.2之前SimDataAdapter用js内存对象模拟数据。
     V8.3改为调用真实后端API，形成全栈闭环。
-    
+
   adapter:
     sim: "fetch('http://localhost:3000/api/*')"
     real: "fetch('https://production.com/api/*')"
     switch: "VITE_API_BASE_URL环境变量"
-    
+
   cors:
     rule: "后端配置CORS允许localhost:5173"
     middleware: "CORSMiddleware(allow_origins=['http://localhost:5173'])"

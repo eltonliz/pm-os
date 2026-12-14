@@ -1,0 +1,96 @@
+# ============================================
+# education-knowledge.yml — 教育教务（EdTech/排课消课/课时费递延）领域知识库
+# 版本：v1.0.0 | 覆盖：招生报名、冲突检测排课、上课消课与补课、课时包退费折算与递延收入
+# ============================================
+
+domain:
+  name: "教育教务（EdTech、排课消课与课时财务）"
+  category: "education"
+  version: "v1.0.0"
+  created: "2026-12-15"
+  last_updated: "2026-12-15"
+  sources: ["K12/素质教育/职业教育教务 SaaS 与合规资金监管通用模型"]
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+
+  part1_swimlanes:
+    description: "教务、教师、学员与财务多角色职责"
+    roles:
+      - id: "ROLE_STUDENT"
+        name: "学员 / 家长"
+        responsibilities: ["购课签约", "预约/请假/评价课程", "发起退费或转班"]
+        permissions: ["查看本人剩余课时、课表与学习报告"]
+      - id: "ROLE_ACADEMIC_ADMIN"
+        name: "教务排课老师"
+        responsibilities: ["排课与教室/师资冲突调度", "处理停课/调课与跨班转班"]
+        permissions: ["编排课表", "审批合规退费与冻结课包"]
+      - id: "ROLE_TEACHER"
+        name: "授课教师"
+        responsibilities: ["课前点名考勤（消课）", "提交课堂反馈与作业点评"]
+        permissions: ["仅操作本人所带班级的点名与点评（严禁替他人点名）"]
+
+  part2_flows:
+    description: "课包生命周期与上课消课状态机"
+    standard_flows:
+      - id: "FL-EDU-001"
+        name: "排课冲突检测、点名消课与退费折算流程"
+        trigger: "教务排课或教师课前执行点名"
+        steps:
+          - "1. 排课校验三重时间冲突：教师冲突 + 教室冲突 + 学员已有课表冲突（允许配置是否忽略学员冲突）"
+          - "2. 上课点名状态区分：正常出席（扣课时）、提前请假（不扣并生成补课券）、旷课（按合同规则扣减或预警）"
+          - "3. 每次消课实时将“预收款”按实际消耗课时折算确认为“当期递延收入”"
+          - "4. 退费时严格区分赠送课时（不折算现金或按比例扣回）与实付正价课时，扣除已消课原价/协议折扣价后原路退回"
+    state_machines:
+      - entity: "学员课时包（ENT_COURSE_PACK）"
+        states: ["pending_active", "active", "paused", "refunding", "refunded", "expired", "completed"]
+        transitions:
+          - from: "pending_active"
+            to: "active"
+            trigger: "首次排课或超过激活期限自动激活"
+          - from: "active"
+            to: "paused"
+            trigger: "学员申请休学冻结（顺延有效期）"
+          - from: "paused"
+            to: "active"
+            trigger: "复学解冻"
+          - from: "active"
+            to: "refunding"
+            trigger: "发起剩余课时退费"
+            postaction: "立即冻结课包排课与点名权限，防退费中继续消课"
+          - from: "refunding"
+            to: "refunded"
+            trigger: "财务审批打款成功"
+
+  part5_solution:
+    description: "教育教务核心最佳实践与合规红线"
+    best_practices:
+      - "严格遵循教育资金监管要求：预收费课包未消课部分属于负债（预收账款），严禁下单即确认为营收，必须按每次点名消课流水确认收入"
+      - "正式课包与赠送课时包拆分账本记录，退费折算明确公式（例：按剩余实付课包占比退款，或已消课按原价/折后价扣除），防止“买赠退正价白嫖赠课”"
+      - "支持“一键停课/顺延”和“调课通知强触达（微信+短信）”，降低家长因临时改期引发的投诉"
+    common_pitfalls:
+      - "教师点名后又反悔撤销点名，导致已确认的财务消课收入与教师课酬对不上"
+      - "排课未锁时间片，两个教务同时给同一教室排两场课"
+      - "发起退费后课包没锁死，学员在审批期间又上了一节课，导致退费金额算多产生资损"
+
+  part17_business_data_objects:
+    description: "教务核心实体"
+    data_objects:
+      - object_id: "ENT_COURSE_PACK"
+        name: "学员课时包"
+        fields:
+          - { field_name: "pack_id", field_type: "string", required: true, description: "课包主键" }
+          - { field_name: "paid_amount_fen", field_type: "bigint", required: true, description: "实付金额（分）" }
+          - { field_name: "paid_hours_x10", field_type: "int", required: true, description: "购买正价课时（放大10倍支持0.5课时）" }
+          - { field_name: "gift_hours_x10", field_type: "int", required: true, description: "赠送课时（放大10倍）" }
+          - { field_name: "used_paid_hours_x10", field_type: "int", required: true, description: "已消正价课时" }
+
+  part19_business_rules:
+    description: "教育教务核心规则"
+    rules:
+      - rule_id: "BR-EDU-001"
+        name: "退费金额锁定与赠课处理"
+        action: "进入 refunding 即刻冻结消课；可退金额 = max(0, paid_amount_fen - 已消正价课时折算额 - 已消费赠品成本)，赠送课时不折算现金退还。"
+      - rule_id: "BR-EDU-002"
+        name: "消课幂等与跨期冲正"
+        action: "同一课节同一学员禁止重复扣课时（uk_lesson_student）；撤销点名必须生成负向冲正消课流水，禁止直接删除原流水。"

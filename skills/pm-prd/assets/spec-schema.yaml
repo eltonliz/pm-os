@@ -1,0 +1,275 @@
+# ============================================
+# PM-OS Spec IR 规范模板（单一事实源）
+# 用法：先生成 <feature>.spec.yaml，再运行：
+#   1) python3 scripts/spec_lint.py <feature.spec.yaml>
+#   2) python3 scripts/spec_to_prd.py <feature.spec.yaml> -o docs/02-prd/PRD.md --html docs/06-handoff/PRD.html
+# ============================================
+
+meta:
+  id: "SPEC-EXAMPLE-001"
+  title: "<需求/系统名称>"
+  version: "v1.0"
+  tier: "deep" # quick | standard | deep
+  product_type: "standard" # standard（普通软件/交易系统） | ai（LLM/RAG/Agent AI产品，需配套 ai_spec）
+  owner: "产品负责人" # 可选：协作治理元信息
+  status: "评审中" # 可选：草稿 | 评审中 | 已定稿 | 开发中 | 已上线
+  domains: ["ecommerce", "member", "payment"]
+  background: "<一句话说明核心业务痛点与机会>"
+  objective: "<本期要达成的可衡量业务目标>"
+  glossary: # 可选：统一业务/财务/研发口径的名词解释
+    - term: "实付金额（分）"
+      definition: "用户实际经支付渠道支付的金额，不含满减券与积分抵扣，统一以整数分存储"
+  decision_options: # 可选：方案选型摘要，避免评审会反复扯皮
+    - option: "方案 A：退款实时按比例扣回积分，不足记负分"
+      pros: "退款体验不卡死，同时阻断先花积分再退款套利"
+      cons: "需在积分账户增加负分拦截逻辑"
+      decision: "采纳"
+    - option: "方案 B：积分不足时直接拒绝退款"
+      pros: "实现简单"
+      cons: "客诉率极高，违反电商售后体验底线"
+      decision: "放弃"
+  metrics:
+    - type: "北极星指标"
+      name: "<指标名称>"
+      formula: "<分子 / 分母>"
+      target: "<目标值>"
+      window: "上线后 30 天" # 可选：观察周期
+    - type: "护栏指标"
+      name: "<资损/客诉/性能防线>"
+      formula: "<计算口径>"
+      target: "<阈值>"
+      window: "实时 + T+1 日终对账"
+  out_of_scope:
+    - "<本期明确不做的功能边界，防止范围蔓延>"
+  rollout: # 可选：灰度开关、存量数据兼容与一键回滚方案
+    feature_flag: "refund_points_v2_enabled"
+    legacy_migration: "上线前在途旧单沿用 v1 结算逻辑，新单按 10%→50%→100% 灰度切入 v2"
+    rollback_plan: "关闭 feature_flag 后 1 分钟内新请求切回旧链路，已落库新流水只读兼容"
+  dependencies: # 可选：跨团队外部依赖与风险台账
+    - item: "微信支付分账回退接口权限审批"
+      owner_team: "支付渠道与法务"
+      due_date: "上线前 T-5 工作日"
+      fallback: "若延期则 Phase 1 降级为 T+1 人工对账冲正"
+
+# 可选（当 meta.product_type: "ai" 时必填）：AI 产品工程规格，完整样例见 example-ai-enterprise-rag-agent.spec.yaml
+# ai_spec:
+#   interaction_paradigm: "RAG（权限前置溯源问答） + Agent（Human-in-the-loop 确认模式）"
+#   model_routing:
+#     primary_model: "高性能推理主模型（temperature=0.1，强制 JSON Schema）"
+#     fallback_model: "轻量快速模型 + 规则检索兜底"
+#     timeout_ms: 15000
+#   rag_config:
+#     chunk_strategy: "按标题层级切分（500 tokens / 60 overlap），文档变更 T+5 分钟内失效索引"
+#     acl_filter: "检索前强制注入 tenant_id 与 doc_acl 权限过滤"
+#     min_score_threshold: 0.65
+#     citation_required: true
+#   agent_tools:
+#     - name: "tool_submit_refund"
+#       purpose: "发起退款申请草稿（高危写操作）"
+#       access: "write_high_risk"
+#       require_human_confirm: true
+#       max_steps: 8
+#       idempotency_key: "run_req_no"
+#       rollback_policy: "失败不落库，提示重试或跳转标准表单"
+#   eval_gates:
+#     golden_dataset_size: 150
+#     pass_thresholds:
+#       recall_at_5: ">= 90%"
+#       faithfulness: ">= 95%"
+#       unanswerable_refusal: "100%"
+#       tool_arg_accuracy: ">= 95%"
+#     release_blocker: "任一指标低于阈值自动阻断 CI 发布"
+#   guardrails:
+#     prompt_injection_defense: "Prompt 注入正则与分类器双重拦截"
+#     pii_masking: "手机号/身份证/银行卡 PII 脱敏后再送模型"
+#     output_schema: "强制 JSON Schema + 引用锚点存在性核对，禁泄内部表名/SQL"
+#   cost_sla:
+#     max_tokens_per_run: 8000
+#     ttft_p95_ms: 2000
+#     tpot_p95_ms: 50
+#     tenant_daily_quota: "单租户日耗达 80% 预警，100% 自动降级"
+#     degradation_policy: "超限或主模型超时自动降级为传统关键词检索"
+#   data_flywheel:
+#     feedback_signals: "全链路记录 trace_id，采集 👍/👎 与人工改写差异"
+#     badcase_triage: "每日聚簇低分拒答与点踩会话脱敏入池"
+#     eval_regression_cadence: "每周脱敏回流黄金评测集并触发回归评测"
+
+roles:
+  - id: "ROLE_BUYER"
+    name: "普通用户"
+    permissions: ["下单", "支付", "申请退款", "查看本人积分"]
+    data_scope: "仅本租户本人（order.user_id == ctx.user_id && order.tenant_id == ctx.tenant_id）"
+    sensitive_masking: "手机号中间四位脱敏"
+    approval_separation: "无"
+
+entities:
+  - id: "ENT_ORDER"
+    name: "交易订单"
+    idempotency_key: "out_trade_no"
+    fields:
+      - name: "order_id"
+        type: "string"
+        required: true
+        unique: true
+        description: "订单全局唯一主键"
+      - name: "tenant_id"
+        type: "string"
+        required: true
+        description: "多租户隔离标识（防跨租户越权）"
+      - name: "pay_amount_fen"
+        type: "bigint"
+        required: true
+        precision: "fen"
+        description: "实付金额（单位：分，严禁浮点）"
+
+state_machines:
+  - id: "SM_ORDER"
+    name: "订单状态机"
+    entity: "ENT_ORDER"
+    initial: "pending_pay"
+    terminals: ["completed", "cancelled", "refunded"]
+    states:
+      - id: "pending_pay"
+        label: "待支付"
+        type: "intermediate" # initial | normal | intermediate | warning | terminal
+        timeout_rule: "下单后 15 分钟未支付自动取消并释放锁定库存"
+      - id: "paid"
+        label: "已支付"
+        type: "normal"
+      - id: "completed"
+        label: "已完成"
+        type: "terminal"
+      - id: "cancelled"
+        label: "已取消"
+        type: "terminal"
+      - id: "refunded"
+        label: "已全额退款"
+        type: "terminal"
+    transitions:
+      - from: "pending_pay"
+        to: "paid"
+        trigger: "支付成功回调"
+        guard: "回调验签通过且实付金额等于应付金额"
+        side_effects: ["扣减锁定库存为实扣", "触发 EVT-001 发放积分"]
+        rollback: "校验失败保持 pending_pay 并记告警日志"
+      - from: "pending_pay"
+        to: "cancelled"
+        trigger: "超时未支付或用户主动取消"
+        guard: "当前状态为 pending_pay"
+        side_effects: ["释放锁定库存"]
+        rollback: "并发已支付时拒绝取消"
+        is_reverse: true
+      - from: "paid"
+        to: "completed"
+        trigger: "确认收货且过售后期"
+        guard: "无进行中售后单"
+        side_effects: ["解冻积分/分账"]
+        rollback: "存在退款中记录则顺延"
+      - from: "paid"
+        to: "refunded"
+        trigger: "全额退款成功"
+        guard: "退款单审核通过且渠道退款成功"
+        side_effects: ["触发 EVT-002 逆向扣回积分与逆分账"]
+        rollback: "渠道失败进入人工补偿队列"
+        is_reverse: true
+
+events:
+  - id: "EVT-001"
+    name: "订单支付成功发放积分"
+    direction: "forward" # forward | reverse
+    paired_event: "EVT-002"
+    trigger: "SM_ORDER 进入 paid"
+    state_machine: "SM_ORDER"
+    delivery_mode: "async_mq" # sync_tx | async_mq（可选）
+    idempotency_key: "pts_grant:{order_id}" # 可选
+    retry_policy: "指数退避 1m/5m/15m/1h 重试 4 次，仍失败进死信表并告警" # 可选
+    rules: ["BR-001"]
+    compensation: "发放失败写入异步补偿表，按 out_trade_no 幂等重试"
+    notification: "站内信通知积分到账"
+    metrics: ["每日发放积分池"]
+  - id: "EVT-002"
+    name: "退款逆向扣回积分"
+    direction: "reverse"
+    paired_event: "EVT-001"
+    trigger: "退款成功"
+    state_machine: "SM_ORDER"
+    delivery_mode: "async_mq"
+    idempotency_key: "pts_deduct:{refund_id}"
+    retry_policy: "指数退避 1m/5m/15m/1h 重试 4 次，仍失败进死信表并告警"
+    rules: ["BR-002"]
+    compensation: "账户可用积分不足时允许记负分并冻结后续兑换，同步发送扣减明细通知"
+    notification: "短信+站内信告知积分扣回明细"
+    metrics: ["退款积分回收率"]
+
+decision_matrices:
+  - id: "DM-001"
+    name: "退款进度 × 分账状态 逆向决策矩阵"
+    x_axis: "退款状态"
+    x_values: ["部分退款", "全额退款"]
+    y_axis: "分账状态"
+    y_values: ["未分账", "已分账已结算"]
+    cells:
+      "未分账|部分退款": "按实付剩余金额重新计算分账基数"
+      "未分账|全额退款": "直接取消待分账指令，无需逆分账"
+      "已分账已结算|部分退款": "按退款比例从商户待结算余额发起逆分账扣回"
+      "已分账已结算|全额退款": "全额逆分账扣回，余额不足则生成商户欠款账单并限制提现"
+
+business_rules:
+  - id: "BR-001"
+    title: "实付积分发放公式"
+    formula_or_constraint: "发放积分 = floor(实付金额分 / 100)，不含运费与优惠券抵扣部分"
+    rounding_policy: "向下取整（floor），不足 1 元部分不计积分" # 可选
+    severity: "P0"
+  - id: "BR-002"
+    title: "退款积分逆向扣回与负分兜底"
+    formula_or_constraint: "扣回积分 = ceil(原发放积分 × 退款金额分 / 原实付金额分)；余额不足时记负分并冻结积分兑换"
+    rounding_policy: "向上取整（ceil），防拆单多次部分退款套利" # 可选
+    severity: "P0"
+
+use_cases:
+  - id: "UC-001"
+    title: "用户发起部分或全额退款并触发积分逆向扣回"
+    priority: "P0"
+    role: "ROLE_BUYER"
+    terminal: "小程序 / H5"
+    ui_target: "OrderDetailPage#btn-apply-refund"
+    preconditions: ["用户已登录且为订单归属人", "订单处于 paid 状态"]
+    input_fields: # 可选：表单入参校验与默认值
+      - name: "refund_amount_fen"
+        type: "bigint"
+        required: true
+        default: "剩余可退全额"
+        rule: "0 < refund_amount_fen <= refundable_amount_fen"
+        error_tip: "退款金额需大于 0 且不超过当前可退上限"
+    interaction_notes: "退款金额 ≥ ¥500 弹二次确认弹窗；提交成功后留在订单详情页并刷新状态" # 可选：关键交互与二次确认
+    steps:
+      - "用户选择退款商品与退款金额并提交退款单"
+      - "后端校验可退余额与幂等键 refund_req_no"
+      - "渠道退款成功后同步触发 EVT-002 扣回对应比例积分"
+    exceptions:
+      - category: "data"
+        error_code: "ERR_REFUND_EXCEED"
+        scenario: "退款金额超过剩余可退实付金额或为 0"
+        user_message: "可退金额不足，请核对已退记录后重新输入"
+        handling: "拦截请求并返回 400，表单保留原输入，无数据落库"
+      - category: "concurrency"
+        error_code: "ERR_REFUND_CONFLICT"
+        scenario: "用户双击或双端并发提交退款"
+        user_message: "退款申请处理中，请勿重复提交"
+        handling: "基于 refund_req_no 幂等键与订单行乐观锁拦截重复单，防超退"
+      - category: "permission"
+        error_code: "ERR_ORDER_FORBIDDEN"
+        scenario: "篡改 URL 中 order_id 试图为他人订单申请退款（IDOR）"
+        user_message: "无权操作该订单"
+        handling: "后端强校验 order.user_id == current_user.id，不匹配直接返回 403"
+      - category: "boundary"
+        error_code: "WARN_POINTS_NEGATIVE"
+        scenario: "积分已消费导致可用余额小于应扣积分"
+        user_message: "退款已受理，对应已使用积分将在账户中记为负分"
+        handling: "按 BR-002 记负分并冻结后续积分兑换，退款本身不卡死"
+    postconditions: ["退款单状态落库", "积分流水写入逆向扣减记录"]
+    acceptance_criteria: # 可选：单用例验收标准
+      - "给定已支付订单，当发起全额退款且积分已消费，则退款单成功落库、积分账户记负分并冻结兑换"
+      - "给定他人订单 ID，当直接调用退款接口，则服务端返回 HTTP 403 与 ERR_ORDER_FORBIDDEN"
+    rules: ["BR-002"]
+    events: ["EVT-002"]

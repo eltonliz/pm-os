@@ -1,0 +1,124 @@
+# ============================================
+# fintech-knowledge.yml — 金融科技（信贷/风控/合规）领域知识库
+# 版本：v1.0.0 | 覆盖：授信审批、放款/代扣、还款冲正、逾期催收、AML反洗钱与双录合规
+# ============================================
+
+domain:
+  name: "金融科技（信贷、风控与合规）"
+  category: "fintech"
+  version: "v1.0.0"
+  created: "2026-12-15"
+  last_updated: "2026-12-15"
+  sources: ["消费金融/小微助贷通用监管规范与核心账务建模抽象"]
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+
+  part1_swimlanes:
+    description: "金融信贷多角色与审贷分离职责矩阵"
+    roles:
+      - id: "ROLE_BORROWER"
+        name: "借款人 / 企业授信主体"
+        responsibilities: ["实名认证与征信授权", "提交授信/用信申请", "按期还款或提前结清"]
+        permissions: ["查看本人额度/账单/合同", "发起提现与还款"]
+      - id: "ROLE_RISK_ENGINE"
+        name: "风控规则与反欺诈引擎"
+        responsibilities: ["黑名单/多头借贷/设备指纹拦截", "信用评分与授信额度定级", "贷中预警冻结"]
+        permissions: ["自动拒件", "额度冻结/降额"]
+      - id: "ROLE_CREDIT_AUDITOR"
+        name: "信审专员（人工复核）"
+        responsibilities: ["高风险件人工电核与资料复审"]
+        permissions: ["初审/复审通过或驳回（严禁与放款出纳同人）"]
+      - id: "ROLE_FINANCE_SETTLE"
+        name: "资金清结算与财务专员"
+        responsibilities: ["银企直连放款核对", "还款入账冲销", "监管报送与日终三数对账"]
+        permissions: ["对账差错调账（需复核）", "导出监管报表"]
+
+  part2_flows:
+    description: "授信与借据全生命周期状态机"
+    standard_flows:
+      - id: "FL-FIN-001"
+        name: "授信审批与用信放款主流程"
+        trigger: "用户完成实名绑卡与征信授权并提交申请"
+        steps:
+          - "1. 活体检测 + 身份证 OCR + 运营商三要素核验 + 征信授权电子签章存证"
+          - "2. 反欺诈与风控决策树跑批，计算授信额度与年化利率（APR <= 法定红线）"
+          - "3. 签署借款电子合同并同步存证，触发资方/自有资金渠道幂等放款"
+          - "4. 放款成功后生成借据（Loan）与分期还款计划表（Schedule），触发首期计息"
+    state_machines:
+      - entity: "借据/贷款单（ENT_LOAN）"
+        states: ["applying", "risk_checking", "manual_review", "approved", "disbursing", "repaying", "overdue", "settled", "written_off", "rejected"]
+        transitions:
+          - from: "applying"
+            to: "risk_checking"
+            trigger: "提交用信申请"
+            precondition: "有效授信额度 >= 申请金额 且 电子签章完成"
+          - from: "risk_checking"
+            to: "manual_review"
+            trigger: "命中灰名单或大额人工复核规则"
+          - from: "risk_checking"
+            to: "approved"
+            trigger: "风控自动通过"
+          - from: "approved"
+            to: "disbursing"
+            trigger: "发起渠道放款"
+            precondition: "绑定唯一幂等键 disburse_req_no"
+          - from: "disbursing"
+            to: "repaying"
+            trigger: "放款渠道成功回调"
+            postaction: "生成还款计划表并记账放款流水"
+          - from: "repaying"
+            to: "overdue"
+            trigger: "还款日 T+1 日终跑批仍未足额入账"
+            postaction: "触发逾期罚息计算与催收预警"
+          - from: "repaying"
+            to: "settled"
+            trigger: "本金、利息、费用全部清偿"
+          - from: "overdue"
+            to: "settled"
+            trigger: "逾期本息罚息全部清偿"
+
+  part5_solution:
+    description: "金融科技核心最佳实践与防踩坑红线"
+    best_practices:
+      - "所有资金、利率、本息拆分必须以整数分（bigint）+ 万分位利率存储，禁止 float 浮点运算"
+      - "还款冲销顺序（罚息 → 违约金 → 利息 → 本金）与提前结清规则必须写进合同与系统硬编码一致"
+      - "征信查询、电子合同、活体影像与隐私授权书必须绑定唯一流水号全链路留痕（合规审计保留 >= 5 年）"
+      - "放款中间态 disbursing 必须配置 T+15 分钟主动查单与渠道状态同步，禁止依赖单一异步回调"
+    common_pitfalls:
+      - "未做放款幂等键导致网络超时重试放款两次（双倍放款资损）"
+      - "银行卡批扣与用户主动还款并发到达，未加借据行锁导致重复扣款或溢缴款未原路退回"
+      - "风控额度冻结后，在途已签合同的提现单未二次校验可用额度直接放款"
+      - "综合年化成本（APR，含服务费/担保费）超法定司法保护上限引发合规处罚"
+
+  part17_business_data_objects:
+    description: "金融信贷核心实体"
+    data_objects:
+      - object_id: "ENT_CREDIT_LINE"
+        name: "授信额度账户"
+        fields:
+          - { field_name: "credit_id", field_type: "string", required: true, description: "授信主键" }
+          - { field_name: "total_limit_fen", field_type: "bigint", required: true, description: "总授信额度（分）" }
+          - { field_name: "available_limit_fen", field_type: "bigint", required: true, description: "可用额度（分）" }
+          - { field_name: "frozen_limit_fen", field_type: "bigint", required: true, description: "放款在途冻结额度（分）" }
+          - { field_name: "apr_bp", field_type: "int", required: true, description: "年化利率（基点 bp，1%=100bp）" }
+      - object_id: "ENT_LOAN"
+        name: "借据单"
+        fields:
+          - { field_name: "loan_id", field_type: "string", required: true, description: "借据号" }
+          - { field_name: "disburse_req_no", field_type: "string", required: true, description: "放款幂等键" }
+          - { field_name: "principal_fen", field_type: "bigint", required: true, description: "放款本金（分）" }
+          - { field_name: "status", field_type: "enum", required: true, description: "借据状态" }
+
+  part19_business_rules:
+    description: "金融风控与账务核心规则"
+    rules:
+      - rule_id: "BR-FIN-001"
+        name: "还款冲销与尾差归属"
+        action: "单期部分还款按 罚息→利息→本金 顺序冲销；等额本息每期本息拆分采用银行家舍入，最后一期吸收全部本金尾差，保证各期本金之和严格等于放款本金。"
+      - rule_id: "BR-FIN-002"
+        name: "单户单笔放款幂等与溢缴款退回"
+        action: "批扣与主动还款并行时使用借据行乐观锁；若扣款成功时借据已结清，超额部分自动记入溢缴款户并 T+1 原路退回。"
+      - rule_id: "BR-FIN-003"
+        name: "反洗钱与大额异常阻断"
+        action: "短期频繁更换绑定卡、异地高频大额提现、命中监管黑名单时立即冻结额度并触发人工复核。"

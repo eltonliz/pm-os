@@ -1,0 +1,103 @@
+# ============================================
+# supply_chain-knowledge.yml — 供应链协同（SRM/WMS/TMS/S&OP）领域知识库
+# 版本：v1.0.0 | 覆盖：寻源招采、批次效期WMS、干线TMS调度、在途异常索赔与供应商协同
+# ============================================
+
+domain:
+  name: "供应链协同（SRM、WMS、TMS 与产销协同）"
+  category: "supply_chain"
+  version: "v1.0.0"
+  created: "2026-12-15"
+  last_updated: "2026-12-15"
+  sources: ["B2B制造业与新零售供应链 SRM/WMS/TMS 协同架构抽象"]
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+
+  part1_swimlanes:
+    description: "供应链端到端多角色职责"
+    roles:
+      - id: "ROLE_PLANNER"
+        name: "需求与计划员（S&OP）"
+        responsibilities: ["预测需求汇总", "安全库存与补货策略设定", "呆滞预警处置"]
+        permissions: ["发布补货需求计划"]
+      - id: "ROLE_SUPPLIER"
+        name: "外部供应商（SRM 门户）"
+        responsibilities: ["报价/竞价响应", "确认采购交期（ASN 发货通知）", "对账确认"]
+        permissions: ["仅查看/操作本供应商关联询价单与采购单（严格租户隔离）"]
+      - id: "ROLE_WMS_OP"
+        name: "仓储作业员（WMS）"
+        responsibilities: ["到货质检（IQC）与上架", "按 FIFO/FEFO 波次拣货", "盘点与损益上报"]
+        permissions: ["执行收货/移库/拣货复核"]
+      - id: "ROLE_TMS_DISP"
+        name: "运输调度员（TMS）"
+        responsibilities: ["配载派车与电子围栏追踪", "到货签收（POD）回收", "货损货差理赔"]
+        permissions: ["调度承运商", "发起异常定责"]
+
+  part2_flows:
+    description: "寻源到交付（S2P / O2C）核心状态机"
+    standard_flows:
+      - id: "FL-SCM-001"
+        name: "采购协同与 ASN 预约收货流程"
+        trigger: "MRP/补货引擎生成采购申请（PR）并审批转为采购单（PO）"
+        steps:
+          - "1. SRM 推送 PO 至供应商门户，供应商确认交期或发起交期变更协商"
+          - "2. 供应商发货前生成 ASN（预先发货通知）带批次/生产日期/箱码，预约 WMS 月台窗口"
+          - "3. 货物抵仓后 WMS 扫码收货 + IQC 抽检，合格品上架增加可用库存，不合格品进退货区并触发扣款单"
+          - "4. 入库单 + 质检单 + 发票三单匹配（3-Way Match）通过后进入财务应付"
+    state_machines:
+      - entity: "运单/配送任务（ENT_WAYBILL_TMS）"
+        states: ["pending_dispatch", "dispatched", "in_transit", "arrived", "pod_signed", "exception_claim", "settled"]
+        transitions:
+          - from: "pending_dispatch"
+            to: "dispatched"
+            trigger: "配载派车并确认承运商"
+          - from: "dispatched"
+            to: "in_transit"
+            trigger: "司机提货发车扫码"
+          - from: "in_transit"
+            to: "arrived"
+            trigger: "到达目的地电子围栏"
+          - from: "arrived"
+            to: "pod_signed"
+            trigger: "收货方签署回单（POD）"
+          - from: "in_transit"
+            to: "exception_claim"
+            trigger: "温控超标/货损/少货上报"
+            postaction: "冻结该运单运费结算，进入理赔定责流程"
+
+  part5_solution:
+    description: "供应链最佳实践与防踩坑清单"
+    best_practices:
+      - "所有涉效期/序列号商品必须启用批次号（Batch/Lot）维度库存账，出库强制执行 FEFO（先到期先出）或 FIFO"
+      - "供应商门户严格隔离竞价报价：开标前采购员与其余供应商均不可见明细报价（密封防串标）"
+      - "实行三单匹配（PO 采购单 × GRN 实收入库单 × 发票）容差校验（如数量容差 ±2%、单价容差 0），超容差自动冻结付款"
+      - "库存变更严禁直接 UPDATE 数量字段，必须通过 库存台账流水（Inventory Ledger）append-only 记录加减并关联来源单据"
+    common_pitfalls:
+      - "WMS 实际收货数量与 PO 数量不一致时直接修改 PO 原单，导致审计追踪断裂"
+      - "多个出库波次同时锁定同一库位最后几件库存，未做库位级行锁导致超拣或负库存"
+      - "冷链/危险品运输未定义温湿度超标阈值告警与拒收规则，到货才发现全损扯皮"
+
+  part17_business_data_objects:
+    description: "供应链核心数据实体"
+    data_objects:
+      - object_id: "ENT_INV_LOT"
+        name: "批次库位库存"
+        fields:
+          - { field_name: "lot_id", field_type: "string", required: true, description: "批次主键" }
+          - { field_name: "sku_id", field_type: "string", required: true, description: "物料/SKU编码" }
+          - { field_name: "warehouse_id", field_type: "string", required: true, description: "仓库ID" }
+          - { field_name: "bin_code", field_type: "string", required: true, description: "库位编码" }
+          - { field_name: "expire_date", field_type: "date", required: false, description: "失效日期（效期商品必填）" }
+          - { field_name: "qty_on_hand", field_type: "bigint", required: true, description: "现有量（最小包装单位）" }
+          - { field_name: "qty_allocated", field_type: "bigint", required: true, description: "已分配锁定数量" }
+
+  part19_business_rules:
+    description: "供应链核心业务规则"
+    rules:
+      - rule_id: "BR-SCM-001"
+        name: "可分配库存计算与防负库存锁"
+        action: "库位可分配数 = qty_on_hand - qty_allocated - qty_damaged；锁定库存时必须校验 WHERE (qty_on_hand - qty_allocated) >= req_qty，严禁出现负库存。"
+      - rule_id: "BR-SCM-002"
+        name: "三单匹配（3-Way Match）放行付款"
+        action: "结算应付金额严禁超过 min(PO单价, 发票单价) × (实收合格数 - 退货数)；存在未完结质量索赔单时自动冻结对应 PO 尾款。"

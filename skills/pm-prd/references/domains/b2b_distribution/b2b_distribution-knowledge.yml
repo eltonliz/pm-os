@@ -1,0 +1,102 @@
+# ============================================
+# b2b_distribution-knowledge.yml — B2B 批发分销与订货领域知识库
+# 版本：v1.0.0 | 覆盖：一客一价/阶梯价、信用账期授信、超期锁单、经销商返利与代客下单
+# ============================================
+
+domain:
+  name: "B2B 批发分销与企业订货"
+  category: "b2b_distribution"
+  version: "v1.0.0"
+  created: "2026-12-15"
+  last_updated: "2026-12-15"
+  sources: ["快消/工业品/建材 B2B 订货平台与经销商管理系统抽象"]
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+
+  part1_swimlanes:
+    description: "B2B 分销多角色职责矩阵"
+    roles:
+      - id: "ROLE_DEALER"
+        name: "下游经销商 / 企业采购员"
+        responsibilities: ["按协议价/阶梯价订货", "使用信用账期额度下单", "月度对账与归还欠款"]
+        permissions: ["仅查看本人可见商品目录与协议价格"]
+      - id: "ROLE_SALES_REP"
+        name: "业务员（代客下单）"
+        responsibilities: ["拜访客户代客下单", "申请特价审批"]
+        permissions: ["仅操作所辖区域/名下绑定的客户（严禁跨区抢单）"]
+      - id: "ROLE_CREDIT_ADMIN"
+        name: "信用与财务专员"
+        responsibilities: ["核定经销商信用额度与账期天数", "审批超额特批放行", "核算季度/年度返利"]
+        permissions: ["调整授信额度", "冻结逾期客户下单权限"]
+
+  part2_flows:
+    description: "B2B 信用下单与对账核销流程"
+    standard_flows:
+      - id: "FL-B2B-001"
+        name: "一客一价算价与信用授信下单流程"
+        trigger: "经销商或业务员代客提交采购订单"
+        steps:
+          - "1. 算价引擎按优先级匹配价格：特批单价 > 客户协议价 > 区域阶梯批发价 > 标准目录价"
+          - "2. 校验起订量（MOQ）与装箱倍数（如必须为 12 件的整数倍）"
+          - "3. 若选择“信用账期支付”，校验 可用信用额度 >= 订单总额 且 客户无超期未还逾期账单"
+          - "4. 信用不足或存在逾期时，阻断下单或转为“超额特批审批流”，审批通过后才允许锁库发货"
+    state_machines:
+      - entity: "B2B 应收账单（ENT_AR_STATEMENT）"
+        states: ["draft", "sent_to_dealer", "disputed", "confirmed", "partially_paid", "paid", "overdue"]
+        transitions:
+          - from: "draft"
+            to: "sent_to_dealer"
+            trigger: "月结出账推送经销商"
+          - from: "sent_to_dealer"
+            to: "disputed"
+            trigger: "经销商提出数量/返利差异异议"
+          - from: "disputed"
+            to: "confirmed"
+            trigger: "财务核实调账并重新确认"
+          - from: "sent_to_dealer"
+            to: "confirmed"
+            trigger: "经销商签章确认或超7天自动确认"
+          - from: "confirmed"
+            to: "partially_paid"
+            trigger: "核销部分来款"
+          - from: "partially_paid"
+            to: "paid"
+            trigger: "尾款结清"
+          - from: "confirmed"
+            to: "overdue"
+            trigger: "超过账期到期日仍未结清"
+            postaction: "自动冻结该经销商新增信用下单权限"
+
+  part5_solution:
+    description: "B2B 分销核心最佳实践与避坑清单"
+    best_practices:
+      - "多维度算价必须固化唯一优先级链（特批 > 合同价 > 客户等级价 > 阶梯价 > 基准价），并在订单明细快照记录命中的价格规则 ID"
+      - "代客下单必须在订单审计字段同时记录 operator_id（业务员）与 buyer_org_id（客户主体），且代客提交信用订单需客户二次短信/企微确认防飞单"
+      - "返利（货补/现金返利）严禁直接改写历史已开票订单单价，应通过独立返利账户发放并在后续订单抵扣或开具红字折让单"
+    common_pitfalls:
+      - "业务员离职未及时转移客户归属导致原业务员仍能看到客户底价与历史订单"
+      - "账期计算起点不明确（下单日 vs 发货日 vs 签收开票日），导致财务与经销商对逾期天数扯皮"
+      - "部分退货后未重算阶梯返利档位，造成经销商靠退货白嫖高阶返利"
+
+  part17_business_data_objects:
+    description: "B2B 分销核心实体"
+    data_objects:
+      - object_id: "ENT_DEALER_CREDIT"
+        name: "经销商信用账户"
+        fields:
+          - { field_name: "dealer_id", field_type: "string", required: true, description: "经销商组织ID" }
+          - { field_name: "credit_limit_fen", field_type: "bigint", required: true, description: "授信总额度（分）" }
+          - { field_name: "used_credit_fen", field_type: "bigint", required: true, description: "已占用信用额（分）" }
+          - { field_name: "payment_term_days", field_type: "int", required: true, description: "账期天数（如月结30天）" }
+          - { field_name: "is_frozen", field_type: "boolean", required: true, description: "是否因逾期冻结下单" }
+
+  part19_business_rules:
+    description: "B2B 分销核心规则"
+    rules:
+      - rule_id: "BR-B2B-001"
+        name: "信用额度与逾期双锁校验"
+        action: "信用下单必须同时满足 (credit_limit_fen - used_credit_fen) >= order_amount_fen 且 逾期未结账单数 == 0；存在逾期即刻锁单，仅允许现款现货或特批放行。"
+      - rule_id: "BR-B2B-002"
+        name: "返利扣减与退货重算"
+        action: "发生采购退货时，按退货净额实时扣减累计达成额，若跌破返利阶梯阈值则从待发返利池扣回差额。"

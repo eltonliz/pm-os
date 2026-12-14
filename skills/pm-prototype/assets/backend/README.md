@@ -1,41 +1,28 @@
-# POM — 新项目后端模板
+# PM-OS 3.0 — 仿真原型后端模板（FastAPI + SQLite）
 
 ## 本地开发
 
 ```bash
 cd backend
-python -m venv venv
+python3 -m venv venv
 # Windows:
 venv\Scripts\activate
 # macOS / Linux:
 source venv/bin/activate
 
 pip install -r requirements.txt
-python main.py
+python3 main.py
 ```
 
 ## 访问地址
 
-- API 根: http://localhost:3000/api/
-- API 文档: http://localhost:3000/docs
-- 健康检查: http://localhost:3000/api/health
+- API 根：`http://localhost:3000/api/`
+- 交互文档：`http://localhost:3000/docs`
+- 健康检查：`http://localhost:3000/api/health`
+- 示例数据：`GET/POST /api/items`、`PATCH /api/items/{id}`、`POST /api/reset`
 
-## 扩展业务路由
+## 数据持久化
 
-编辑 `main.py`，在"业务路由"区域添加新的 API 端点：
+本模板内置 Python 标准库 `sqlite3`（默认生成同级 `prototype.db`，可通过 `DB_PATH` 环境变量覆盖），启动自动建表并写入演示种子数据，前端顶部演示栏可直接调用 `POST /api/reset` 一键恢复初始状态。
 
-```python
-@app.get("/api/products")
-async def list_products():
-    return {"items": []}
-```
-
-## 切换数据库
-
-本模板默认不绑定数据库。如需使用 SQLite / PostgreSQL / MySQL:
-
-```bash
-pip install sqlalchemy
-```
-
-然后参考 `backend-sim-standards.yml` 规范实现数据模型。
+扩展复杂表结构与状态机校验请参考 `references/backend-sim-standards.yml`。

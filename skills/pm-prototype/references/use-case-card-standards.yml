@@ -1,5 +1,33 @@
+# === SECTION INDEX (按需分段读取，避免整文件加载消耗上下文) ===
+# 总行数约 1260 行；顶层章节定位：
+#   - version: L38
+#   - name: L39
+#   - description: L40
+#   - definition: L45
+#   - uc_layering: L53
+#   - card_structure: L143
+#   - interaction_modes: L199
+#   - card_data_schema: L219
+#   - generation: L266
+#   - verification: L276
+#   - layout_style: L283
+#   - unified_icc: L331
+#   - fuc_position_map: L519
+#   - uc_position_map: L612
+#   - fuc_precondition_spec: L623
+#   - fuc_entry_registry: L708
+#   - ownership_matrices: L764
+#   - feedback_input: L831
+#   - feedback_routing: L898
+#   - prd_handback: L949
+#   - uc_versioning: L988
+#   - uc_change_log: L1056
+#   - feedback_depth_ref: L1112
+#   - version_v10: L1132
+#   - full_lifecycle_card: L1134
+# === END SECTION INDEX ===
 # ============================================
-# 可交互用例卡片规范（Use Case Card Standards）V2.1.0 (V8 适配版)
+# 可交互用例卡片规范（Use Case Card Standards）V2.0.0 (V8 适配版)
 # ============================================
 # 定位：每张卡片=一个用例(UC)的交互式演示规范
 # 关联：V8 的 instruction-card-generator Skill 引用本文件作为标准
@@ -236,7 +264,7 @@ card_data_schema:
 # ============================================
 generation:
   source: "BA的产物体系（FN/UC/BR/状态机/业务操作矩阵）"
-  generator: "instruction-card-generator.yml V2.1.0"
+  generator: "instruction-card-generator.yml V2.0.0"
   trigger: "/handoff（仅此入口）"
   position_map:
     description: "V8.3.5新增——UX 在 design-flow step-7.5 产出 UC-POSITION-MAP.yml，定义每个UC在页面的具体元素位置"
@@ -1081,7 +1109,7 @@ uc_change_log:
 # 定位：卡片规范引用反馈分级决策规范，卡片处理反馈时按分级执行。
 
 feedback_depth_ref:
-  spec: "configs/standards/requirement/feedback-processing-decision.yml"
+  spec: "configs/references/requirement/feedback-processing-decision.yml"
   levels: ["LIGHT", "STANDARD", "HEAVY"]
   integration_point: "demo-flow stage-3/stage-5 + uc-card-feedback-flow step-4"
   card_field: "demo_feedback.depth_level"

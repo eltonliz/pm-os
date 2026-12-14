@@ -2,12 +2,12 @@
   "mcpServers": {
     "playwright": {
       "command": "npx",
-      "args": ["-y", "@playwright/mcp@0.0.87"],
+      "args": ["-y", "@playwright/mcp@latest"],
       "description": "自动打开高保真原型做真实点击走查、多角色闭环验收与自动截图"
     },
     "context7": {
       "command": "npx",
-      "args": ["-y", "@upstash/context7-mcp@4.9.9"],
+      "args": ["-y", "@upstash/context7-mcp@latest"],
       "description": "查询 React/Vue/Tailwind/FastAPI 等最新框架文档，降低原型生成报错"
     },
     "github": {

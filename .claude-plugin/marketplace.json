@@ -7,9 +7,9 @@
   "plugins": [
     {
       "name": "pm-os",
-      "displayName": "PM-OS 2.3 (五层一体 AI 产品经理工作流插件)",
-      "description": "Commands 端到端一键流水线 + 4 独立专业评审 Subagent + 12 自包含 Skills（内置 16 份实战行业领域知识库与 HTML PRD 渲染器）+ 非阻塞质量护栏 Hooks + Playwright/Context7 MCP。",
-      "version": "2.3.0",
+      "displayName": "PM-OS 3.0 (Spec-IR 驱动五层一体 AI 产品经理工作流插件)",
+      "description": "Commands 端到端一键流水线 + Spec-IR 确定性校验/编译（PRD/HTML/OpenAPI/TS Guard）+ 6 独立只读评审团（4常驻+2按需AI/合规）与可执行攻击测试 + 11 工程级 Skills（内置 27 份实战行业知识库/22大领域含B端与AI产品）+ 自动质量护栏 Hooks + Playwright/Context7 MCP。",
+      "version": "3.0.0",
       "category": "product-management",
       "source": "./",
       "strict": true,

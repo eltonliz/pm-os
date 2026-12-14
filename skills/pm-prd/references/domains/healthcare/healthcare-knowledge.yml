@@ -1,0 +1,101 @@
+# ============================================
+# healthcare-knowledge.yml — 医疗健康（HIS/EMR/医保结算）领域知识库
+# 版本：v1.0.0 | 覆盖：挂号就诊、医嘱处方闭环、医保统筹/自费拆分、三级病历质控与隐私合规
+# ============================================
+
+domain:
+  name: "医疗健康（HIS、电子病历与医保结算）"
+  category: "healthcare"
+  version: "v1.0.0"
+  created: "2026-12-15"
+  last_updated: "2026-12-15"
+  sources: ["医院信息系统 HIS、互联网医院与国家医保结算通用规范"]
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+
+  part1_swimlanes:
+    description: "医疗临床、药学与医保结算多角色职责"
+    roles:
+      - id: "ROLE_PATIENT"
+        name: "患者 / 家属"
+        responsibilities: ["实名挂号与签署知情同意书", "支付自费/统筹差额", "查看检验报告与处方"]
+        permissions: ["仅查看本人就诊记录与脱敏费用明细"]
+      - id: "ROLE_DOCTOR"
+        name: "执业医师"
+        responsibilities: ["接诊开立病历、医嘱、处方与检查申请", "病历签名归档"]
+        permissions: ["在执业资质与抗菌药物分级权限内开立处方（不可替他人签名）"]
+      - id: "ROLE_PHARMACIST"
+        name: "审方药师"
+        responsibilities: ["审查处方合理性（配伍禁忌/剂量超标/妊娠禁忌）", "核对发药"]
+        permissions: ["通过或打回不合理处方（必须写明临床驳回依据）"]
+
+  part2_flows:
+    description: "互联网/门诊处方与医保结算状态机"
+    standard_flows:
+      - id: "FL-MED-001"
+        name: "在线开方、药师审方与医保混合结算流程"
+        trigger: "医师接诊完成并开立电子处方"
+        steps:
+          - "1. 医师实名CA电子签名开方，系统实时跑合理用药规则校验（过敏史/重复用药/极量拦截）"
+          - "2. 处方流转至审方药师队列，必须先审方通过才允许进入划价收费（严禁未审先发药）"
+          - "3. 收费引擎调用医保中心试算接口，拆分为 医保统筹支付 + 个人账户支付 + 现金自付三部分"
+          - "4. 退费时严格按原医保流水冲正，再退还患者自付部分"
+    state_machines:
+      - entity: "电子处方单（ENT_PRESCRIPTION）"
+        states: ["draft", "signed_by_doctor", "pharmacist_reviewing", "approved_rx", "rejected_rx", "paid", "dispensed", "cancelled"]
+        transitions:
+          - from: "draft"
+            to: "signed_by_doctor"
+            trigger: "医生 CA 签名提交"
+            precondition: "患者主诉、诊断编码(ICD-10)及过敏史必填"
+          - from: "signed_by_doctor"
+            to: "pharmacist_reviewing"
+            trigger: "进入审方队列"
+          - from: "pharmacist_reviewing"
+            to: "approved_rx"
+            trigger: "药师审方通过并 CA 签名"
+          - from: "pharmacist_reviewing"
+            to: "rejected_rx"
+            trigger: "存在配伍禁忌/超量，药师驳回"
+            postaction: "通知开方医师修改重签"
+          - from: "approved_rx"
+            to: "paid"
+            trigger: "医保+自费混合结算成功"
+          - from: "paid"
+            to: "dispensed"
+            trigger: "药房核对发药出库"
+
+  part5_solution:
+    description: "医疗系统核心红线与最佳实践"
+    best_practices:
+      - "严格执行“双签审方”：任何处方未经执业药师审核通过，绝对禁止进入发药/配药环节"
+      - "电子病历（EMR）归档锁死：患者出院/签章归档后禁止任何修改，必须补充时只能追加《病程补充记录》并保留全部操作留痕"
+      - "患者健康隐私（PHI，如传染病/精神类/基因/身份证号）在非主治医生视角强制脱敏，所有病历调阅必须记录 查阅人+时间+IP+事由 审计日志"
+      - "互联网医院严禁首诊开方，必须强制校验线下实体医疗机构首诊记录凭证"
+    common_pitfalls:
+      - "医保退费未先调用医保中心撤销结算，直接给患者退现金导致医院垫付医保统筹款损失"
+      - "门诊/住院号与就诊卡主索引（EMPI）未合并，同一患者建出多个档案导致过敏史漏检"
+      - "药品最小包装单位（盒 vs 片/支）换算未在医嘱开立时精确取整，引发药房发药账实不符"
+
+  part17_business_data_objects:
+    description: "医疗核心实体"
+    data_objects:
+      - object_id: "ENT_MED_SETTLEMENT"
+        name: "医保混合结算单"
+        fields:
+          - { field_name: "settle_id", field_type: "string", required: true, description: "结算单号" }
+          - { field_name: "total_amount_fen", field_type: "bigint", required: true, description: "总费用（分）" }
+          - { field_name: "medicare_fund_fen", field_type: "bigint", required: true, description: "医保统筹基金支付（分）" }
+          - { field_name: "personal_acct_fen", field_type: "bigint", required: true, description: "医保个人账户支付（分）" }
+          - { field_name: "self_pay_fen", field_type: "bigint", required: true, description: "患者自付现金（分）" }
+
+  part19_business_rules:
+    description: "医疗合规与结算核心规则"
+    rules:
+      - rule_id: "BR-MED-001"
+        name: "处方合法性双签与合理用药拦截"
+        action: "处方必须经过 执业医师CA签名 + 执业药师CA审方双签；命中高危配伍禁忌/过敏药物时强阻断开立。"
+      - rule_id: "BR-MED-002"
+        name: "医保混合结算四数守恒与原路冲正"
+        action: "严格满足 total_amount_fen == medicare_fund_fen + personal_acct_fen + self_pay_fen；退费必须先完成医保结算冲正再原路退还 self_pay_fen。"

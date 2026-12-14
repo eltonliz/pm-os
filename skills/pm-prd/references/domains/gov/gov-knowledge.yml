@@ -1,0 +1,111 @@
+# ============================================
+# gov-knowledge.yml — 政府政务（一网通办/行政审批/信创合规）领域知识库
+# 版本：v1.0.0 | 覆盖：受理/补正/审批/办结/归档法定SLA、电子证照核验、信创与等保三级审计
+# ============================================
+
+domain:
+  name: "政府政务（一网通办、行政审批与信创合规）"
+  category: "gov"
+  version: "v1.0.0"
+  created: "2026-12-15"
+  last_updated: "2026-12-15"
+  sources: ["数字政府一网通办、行政许可法定时限与等保三级/信创适配标准"]
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+
+  part1_swimlanes:
+    description: "政务大厅受理、审批、监管与群众多角色"
+    roles:
+      - id: "ROLE_CITIZEN_CORP"
+        name: "办事群众 / 企业法人"
+        responsibilities: ["实名刷脸申报", "授权调取电子证照免提交", "按通知一次性补齐材料"]
+        permissions: ["查看本人/本企业办件进度与电子批文"]
+      - id: "ROLE_WINDOW_CLERK"
+        name: "综合窗口受理员"
+        responsibilities: ["形式审查材料完整性", "出具受理通知书或《一次性告知补正书》"]
+        permissions: ["受理 / 退回补正（无终审决定权）"]
+      - id: "ROLE_APPROVER"
+        name: "业务处室审批人"
+        responsibilities: ["实质审查与电子签章签发证照", "特别程序（听证/现场勘验）挂起"]
+        permissions: ["在法定职权与时限内准予/不予许可"]
+
+  part2_flows:
+    description: "行政审批办件全生命周期（含计时暂停与复原）"
+    standard_flows:
+      - id: "FL-GOV-001"
+        name: "一网通办受理、补正计时挂起与办结归档流程"
+        trigger: "办事人提交政务服务申请"
+        steps:
+          - "1. 统一身份认证核验 + 电子证照库自动复用免填写"
+          - "2. 窗口形式预审：材料不全必须一次性出具全部缺件清单，进入“补正挂起”（暂停法定承诺计时）"
+          - "3. 正式受理后启动法定承诺办结倒计时（工作日剔除法定节假日）；如需现场勘验/专家评审则发起“特别程序计时暂停”"
+          - "4. 办结签发电子批文并加盖电子印章，同步推送“好差评”评价与电子档案归档（永久或法定年限不可篡改）"
+    state_machines:
+      - entity: "政务办件单（ENT_GOV_CASE）"
+        states: ["submitted", "pre_checking", "supplement_paused", "accepted", "reviewing", "special_proc_paused", "approved_issued", "rejected_closed", "archived"]
+        transitions:
+          - from: "submitted"
+            to: "pre_checking"
+            trigger: "自动分派至受理窗口"
+          - from: "pre_checking"
+            to: "supplement_paused"
+            trigger: "材料缺漏出具一次性补正告知"
+            postaction: "暂停承诺办结计时器"
+          - from: "supplement_paused"
+            to: "accepted"
+            trigger: "申请人补齐材料重新提交"
+            postaction: "恢复计时器"
+          - from: "pre_checking"
+            to: "accepted"
+            trigger: "形式审查通过正式受理"
+            postaction: "生成唯一办件编号与受理通知书，启动法定计时"
+          - from: "accepted"
+            to: "reviewing"
+            trigger: "转业务处室实质审核"
+          - from: "reviewing"
+            to: "special_proc_paused"
+            trigger: "启动现场勘验/专家评审/听证"
+            postaction: "暂停审批计时，记录特别程序起止依据"
+          - from: "special_proc_paused"
+            to: "reviewing"
+            trigger: "特别程序结束恢复审批"
+          - from: "reviewing"
+            to: "approved_issued"
+            trigger: "终审通过并加盖电子印章"
+          - from: "approved_issued"
+            to: "archived"
+            trigger: "办件卷宗自动归档（符合档号与 OFD 版式规范）"
+
+  part5_solution:
+    description: "政务系统核心最佳实践与信创/等保红线"
+    best_practices:
+      - "所有“受理→补正→特别程序→办结”的计时口径必须严格剔除国家法定节假日（支持调休工作日历），临期 2 个工作日红黄牌督办预警"
+      - "全面兼容信创国产化环境（麒麟/统信 OS、鲲鹏/飞腾 CPU、达梦/人大金仓/OceanBase 数据库、东方通中间件及 OFD 电子版式）"
+      - "遵守等保三级与密评要求：三员分立（系统管理员/安全保密员/安全审计员相互制约），传输与存储采用国密 SM2/SM3/SM4"
+      - "审批动作不可逆且全程留痕，已归档电子卷宗生成防篡改哈希存证"
+    common_pitfalls:
+      - "补正和特别程序期间忘记暂停倒计时，导致大量办件虚假“超期红牌”"
+      - "审批人员同一事项分多次退回、每次只提一个缺漏，违反“一次性告知”政务服务规范"
+      - "SQL 写法强绑定 MySQL 私有语法或导出仅支持 Office 宏，上线国产达梦库和 WPS/OFD 环境时全线报错"
+
+  part17_business_data_objects:
+    description: "政务办件核心实体"
+    data_objects:
+      - object_id: "ENT_GOV_CASE"
+        name: "政务审批办件"
+        fields:
+          - { field_name: "case_no", field_type: "string", required: true, description: "全国统一赋码办件编号" }
+          - { field_name: "matter_code", field_type: "string", required: true, description: "政务服务事项编码" }
+          - { field_name: "sla_due_at", field_type: "datetime", required: true, description: "承诺办结截止时间（自动扣除挂起时长与节假日）" }
+          - { field_name: "archive_hash", field_type: "string", required: false, description: "归档卷宗 SM3 防篡改摘要" }
+
+  part19_business_rules:
+    description: "政务审批与合规规则"
+    rules:
+      - rule_id: "BR-GOV-001"
+        name: "工作日SLA计算与挂起恢复"
+        action: "办件剩余承诺工作日 = 法定/承诺工作日 - 已流转有效工作日（自动扣减 supplement_paused 与 special_proc_paused 挂起时段及法定节假日）。"
+      - rule_id: "BR-GOV-002"
+        name: "三员分立与国密审计留痕"
+        action: "严禁单一超级管理员兼任审计；所有身份证/证照号按 SM4 加密存储，所有查看与签章操作写入不可删改审计日志。"

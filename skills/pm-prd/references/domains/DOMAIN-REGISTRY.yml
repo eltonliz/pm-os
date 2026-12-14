@@ -1,46 +1,44 @@
 # ============================================
-# DOMAIN-REGISTRY.yml — 领域知识注册中心
-# 版本：V8.1.0 | 2026-08-04
+# DOMAIN-REGISTRY.yml — PM-OS 3.0 领域知识注册中心
+# 版本：2.0.0
 #
 # 设计哲学：
-#   Agent不应"凭空思考"，而应"引用行业经验"
-#   需求分析时预加载匹配的领域标准流程模板
-#   架构决策时匹配项目特征向量到决策树
-#
-# 三层引擎：
-#   Layer1 知识注册层（本文件）——领域分类+预定义关键词
-#   Layer2 知识学习层（pm-domain-learn Skill）——从外部学习补充
-#   Layer3 知识应用层（Agent预加载）——BA/Arch自动引用
+#   Agent 不应“凭空思考”，而应优先检索并引用实战行业经验；
+#   已落盘的知识库显式声明 knowledge_file，尚未落盘的类目/子域标记 status: planned，
+#   严禁跨子域宽泛兜底导致误推荐无关行业文档。
 # ============================================
 
 registry:
-  version: "V8.1.0"
-  description: "业务领域知识注册中心——15大分类+预定义领域清单"
+  version: "3.0.0"
+  description: "PM-OS 3.0 业务领域知识注册中心——22 大已落盘核心领域（27 份实战知识库 YAML）+ 2 个规划中扩展类目"
 
-  # 领域分类目录
   categories:
     - id: "ecommerce"
       name: "电商零售"
       path: "./ecommerce/"
+      knowledge_file: "ecommerce-knowledge.yml"
       keywords: ["商品", "订单", "购物车", "支付", "退款", "评价", "优惠券", "促销", "会员", "积分"]
       sub_domains:
         - id: "product"
           name: "商品管理"
+          knowledge_file: "ecommerce-knowledge.yml"
           keywords: ["SKU", "SPU", "类目", "属性", "规格", "上下架", "库存"]
           standard_flows: ["商品发布流程", "商品上下架流程", "库存同步流程"]
           standard_state_machines: ["商品状态机(draft/online/offline/sold_out)"]
-          
+
         - id: "order"
           name: "订单流"
+          knowledge_file: "ecommerce-knowledge.yml"
           keywords: ["下单", "支付", "发货", "签收", "取消", "退款"]
           standard_flows: ["标准下单流程", "支付流程", "发货流程", "退货退款流程"]
           standard_state_machines:
             - name: "订单状态机"
               states: ["pending_pay", "paid", "shipping", "delivered", "completed", "cancelled", "refunding", "refunded"]
               key_transitions: ["pending_pay→paid(支付成功)", "paid→shipping(商家发货)", "delivered→completed(确认收货)"]
-          
+
         - id: "marketing"
           name: "营销活动"
+          knowledge_file: "../marketing/marketing-knowledge.yml"
           keywords: ["秒杀", "拼团", "满减", "优惠券", "返现", "抽奖"]
           standard_flows: ["优惠券发放核销流程", "秒杀活动流程", "拼团成团流程"]
           standard_apis: ["微信支付代金券API", "支付宝营销API"]
@@ -55,26 +53,43 @@ registry:
           version: "v1.0.0"
           product_layer: "business_modeling"
 
+    - id: "member"
+      name: "会员体系"
+      path: "./member/"
+      knowledge_file: "member-knowledge.yml"
+      keywords: ["会员", "等级", "积分", "权益", "成长值", "保级", "降级", "活跃度", "流失", "召回"]
+      sub_domains:
+        - id: "member_lifecycle"
+          name: "会员生命周期与积分权益"
+          knowledge_file: "member-knowledge.yml"
+          keywords: ["等级", "积分", "权益", "成长值", "VIP", "保级", "降级", "活跃度", "流失", "召回"]
+          standard_flows: ["会员生命周期六环", "等级升降与保级缓冲", "积分发放与退款逆向扣减", "权益到期预警与回收"]
+          standard_rules: ["等级降级三阶段挽留(预降级预警→缓冲期→恢复)", "积分逆向扣减(退款触发)", "权益回收必须预警"]
+
     - id: "live_ecommerce"
       name: "直播电商"
       path: "./live_ecommerce/"
+      knowledge_file: "live_ecommerce-knowledge.yml"
       keywords: ["直播间", "主播", "带货", "直播下单", "秒杀", "连麦", "打赏", "PK"]
       sub_domains:
         - id: "live_room"
           name: "直播间管理"
+          knowledge_file: "live_ecommerce-knowledge.yml"
           keywords: ["开播", "推流", "拉流", "禁播", "下播"]
           standard_flows: ["开播审核流程", "直播推流流程", "异常断流恢复流程"]
           standard_state_machines:
             - name: "直播状态机"
               states: ["created", "preview", "living", "paused", "ended", "banned"]
-          
+
         - id: "anchor"
           name: "主播管理"
+          knowledge_file: "live_ecommerce-knowledge.yml"
           keywords: ["签约", "解约", "分成", "等级", "考核"]
           standard_flows: ["主播签约流程", "主播分成结算流程"]
-          
+
         - id: "live_order"
           name: "直播下单"
+          knowledge_file: "live_ecommerce-knowledge.yml"
           keywords: ["讲解商品", "购物袋", "秒杀链接", "下单"]
           standard_flows: ["直播商品讲解下单流程", "直播秒杀抢购流程"]
           key_differences_from_ecommerce:
@@ -85,15 +100,18 @@ registry:
     - id: "oms"
       name: "订单管理系统(OMS)"
       path: "./oms/"
+      knowledge_file: "oms-knowledge.yml"
       keywords: ["订单中心", "库存", "履约", "波次", "逆向", "物流调度"]
       sub_domains:
         - id: "order_mgmt"
           name: "订单管理"
+          knowledge_file: "oms-knowledge.yml"
           keywords: ["订单拆分", "订单合并", "订单路由", "订单分配"]
           standard_flows: ["多渠道订单汇聚流程", "订单拆分合并流程", "订单路由分配流程"]
-          
+
         - id: "inventory"
           name: "库存管理"
+          knowledge_file: "oms-knowledge.yml"
           keywords: ["可用库存", "锁定库存", "安全库存", "多仓库存"]
           standard_flows: ["库存扣减流程", "库存锁定释放流程", "多仓库存调拨流程"]
           standard_state_machines: ["库存状态机(充足/紧张/告警/缺货)"]
@@ -101,46 +119,40 @@ registry:
             - "库存扣减必须幂等(防重复下单)"
             - "库存锁定需超时释放(防占用不支付)"
             - "多仓库存需考虑就近发货原则"
-          
+
         - id: "fulfillment"
           name: "履约管理"
+          knowledge_file: "oms-knowledge.yml"
           keywords: ["发货", "签收", "拒收", "补发"]
           standard_flows: ["发货流程", "签收确认流程", "拒收处理流程"]
-          
+
         - id: "reverse"
           name: "逆向流程"
+          knowledge_file: "oms-knowledge.yml"
           keywords: ["退货", "退款", "换货", "质检"]
           standard_flows: ["退货退款流程", "换货流程", "质检入库流程"]
           standard_state_machines:
             - name: "退款状态机"
               states: ["refund_requested", "refund_approved", "return_shipped", "quality_checked", "refunding", "refunded", "refund_failed"]
-          
+
         - id: "wave"
           name: "波次管理"
+          knowledge_file: "oms-knowledge.yml"
           keywords: ["拣货波次", "发货波次", "批量处理"]
           standard_flows: ["波次生成流程", "波次拣货流程", "波次发货流程"]
 
     - id: "erp"
-      name: "企业资源计划(ERP)"
+      name: "ERP进销存与MRP核心"
       path: "./erp/"
-      keywords: ["财务", "供应链", "制造", "人力资源", "客户关系", "项目"]
+      knowledge_file: "erp-knowledge.yml"
+      keywords: ["ERP", "进销存", "MRP", "物料齐套", "以销定采", "虚拟仓", "库存调拨", "盘点"]
       sub_domains:
-        - id: "finance"
-          name: "财务管理"
-          keywords: ["应收", "应付", "总账", "成本", "预算", "结算"]
-          standard_flows: ["应收账款流程", "应付账款流程", "月结流程"]
-          
-        - id: "supplychain"
-          name: "供应链"
-          keywords: ["采购", "供应商", "入库", "出库", "调拨"]
-          standard_flows: ["采购流程", "供应商准入流程", "入库流程"]
-          
         - id: "inventory"
-          name: "进销存核心"
+          name: "电商进销存核心"
           knowledge_file: "erp-inventory-knowledge.yml"
           source: "电商ERP进销存通用业务建模提炼（17类核心场景）"
-          keywords: ["以销定采", "备货采购", "智能采购建议", "采购单", "采购退货", "库存调拨", "库存锁定", "安全库存", "虚拟库存", "虚拟仓", "备货建议", "发票管理", "应付", "库存预警"]
-          standard_flows: ["智能采购建议流程(缺货/备货双模式)", "采购单全流程(创建→审核→发货→入库→完成)", "库存调拨流程(仓内/跨仓)", "采购退货流程", "发票开票流程", "虚拟仓团队归属流程"]
+          keywords: ["以销定采", "备货采购", "智能采购建议", "采购单", "采购退货", "库存调拨", "库存锁定", "安全库存", "虚拟库存", "虚拟仓", "备货建议", "库存预警"]
+          standard_flows: ["智能采购建议流程(缺货/备货双模式)", "采购单全流程(创建→审核→发货→入库→完成)", "库存调拨流程(仓内/跨仓)", "采购退货流程", "虚拟仓团队归属流程"]
           standard_state_machines:
             - name: "采购单状态机"
               states: ["待审核", "已确认", "部分发货", "已发货", "部分收货", "已收货", "完成", "作废"]
@@ -151,120 +163,141 @@ registry:
             - "可用数≤0且开启库存同步→店铺商品自动下架"
             - "跨仓调拨调拨中取消→生成完成单+红冲单"
             - "采购退货一个仓库一个单，确认生效扣减库存"
-          
-        - id: "manufacturing"
-          name: "制造执行"
-          keywords: ["工单", "BOM", "工序", "报工", "质检"]
-          standard_flows: ["工单下达流程", "报工流程", "质检流程"]
-          standard_state_machines: ["工单状态机(计划/下达/执行/完成/关闭)"]
+
+        - id: "mrp_procurement"
+          name: "ERP采购与MRP物料计划"
+          knowledge_file: "erp-knowledge.yml"
+          keywords: ["MRP", "物料需求计划", "物料齐套", "领料", "盘点差异", "采购申请", "采购入库"]
+          standard_flows: ["ERP采购申请与入库流程", "MRP展开与领料齐套流程", "仓库定期盘点与差异审批流程"]
+          standard_state_machines: ["采购申请单状态机", "物料在库/领用/在制状态机"]
 
     - id: "live"
       name: "直播(非电商)"
       path: "./live/"
+      knowledge_file: "live-knowledge.yml"
       keywords: ["推流", "拉流", "弹幕", "礼物", "连麦", "PK", "公会"]
       sub_domains:
         - id: "streaming"
           name: "直播推流"
+          knowledge_file: "live-knowledge.yml"
           keywords: ["RTMP", "HLS", "WebRTC", "转码", "录制"]
           standard_apis: ["腾讯云直播API", "阿里云直播API", "声网API"]
-          
+
         - id: "interaction"
           name: "互动"
+          knowledge_file: "live-knowledge.yml"
           keywords: ["弹幕", "礼物", "红包", "投票", "抽奖"]
           standard_flows: ["弹幕发送流程", "礼物打赏流程", "红包发放流程"]
-          
+
         - id: "guild"
           name: "公会体系"
+          knowledge_file: "live-knowledge.yml"
           keywords: ["公会", "家族", "签约", "分成"]
           standard_flows: ["公会签约流程", "公会分成结算流程"]
 
     - id: "game"
       name: "游戏/娱乐"
       path: "./game/"
+      status: "planned"
       keywords: ["用户体系", "经济系统", "匹配", "排行榜", "公会", "充值"]
       sub_domains:
         - id: "user_system"
           name: "用户体系"
+          status: "planned"
           keywords: ["注册", "登录", "角色", "属性", "装备"]
-          
+
         - id: "economy"
           name: "经济系统"
+          status: "planned"
           keywords: ["金币", "钻石", "道具", "交易", "充值", "消耗"]
           standard_flows: ["充值流程", "道具购买流程", "道具交易流程"]
           key_rules:
             - "虚拟货币消耗必须幂等"
             - "充值金额校验必须严格(防刷)"
             - "道具交易需考虑回滚机制"
-          
+
         - id: "matching"
           name: "匹配机制"
+          status: "planned"
           keywords: ["匹配", "ELO", "段位", "排行"]
           standard_flows: ["匹配流程", "结算流程", "段位升降流程"]
 
     - id: "saas"
       name: "SaaS平台"
       path: "./saas/"
+      knowledge_file: "saas-knowledge.yml"
       keywords: ["多租户", "订阅", "计费", "权限", "API限流", "用量"]
       sub_domains:
         - id: "multi_tenant"
           name: "多租户"
+          knowledge_file: "saas-knowledge.yml"
           keywords: ["租户隔离", "租户管理", "资源配额"]
           standard_patterns: ["Schema隔离", "数据库隔离", "混合隔离"]
-          
+
         - id: "subscription"
           name: "订阅计费"
+          knowledge_file: "saas-knowledge.yml"
           keywords: ["订阅", "续费", "升级", "降级", "退款", "用量计量"]
           standard_flows: ["订阅开通流程", "续费流程", "升降级流程", "退款流程"]
           standard_state_machines:
             - name: "订阅状态机"
               states: ["trial", "active", "past_due", "cancelled", "expired"]
               key_transitions: ["trial→active(试用转正)", "active→past_due(支付失败)", "past_due→cancelled(超时未付)"]
-          
+
         - id: "api_metering"
           name: "API限流计量"
+          knowledge_file: "saas-knowledge.yml"
           keywords: ["限流", "配额", "计量", "超额"]
           standard_patterns: ["令牌桶算法", "漏桶算法", "滑动窗口"]
 
     - id: "scrm"
       name: "SCRM客户管理"
       path: "./scrm/"
+      knowledge_file: "scrm-knowledge.yml"
       keywords: ["客户", "跟进", "标签", "画像", "触达", "私域"]
       sub_domains:
         - id: "customer"
           name: "客户管理"
+          knowledge_file: "scrm-knowledge.yml"
           keywords: ["客户档案", "客户分层", "客户生命周期"]
           standard_flows: ["客户入网流程", "客户分配流程", "客户转移流程"]
           standard_state_machines:
             - name: "客户状态机"
               states: ["lead", "contacted", "qualified", "customer", "churned", "lost"]
-          
+
         - id: "follow_up"
           name: "跟进管理"
+          knowledge_file: "scrm-knowledge.yml"
           keywords: ["跟进记录", "跟进计划", "跟进提醒", "跟进日历"]
           standard_flows: ["跟进记录流程", "跟进计划生成流程"]
-          
+
         - id: "touchpoint"
           name: "触达管理"
+          knowledge_file: "scrm-knowledge.yml"
           keywords: ["短信", "邮件", "微信", "电话", "企业微信"]
           standard_apis: ["阿里云短信API", "腾讯云短信API", "企业微信API", "微信公众号API"]
 
     - id: "payment"
       name: "支付"
       path: "./payment/"
+      knowledge_file: "payment-knowledge.yml"
       keywords: ["支付", "退款", "对账", "清算", "结算"]
       sub_domains:
         - id: "wechat_pay"
           name: "微信支付"
+          knowledge_file: "payment-knowledge.yml"
           keywords: ["统一下单", "JSAPI", "Native", "APP支付", "退款"]
           standard_apis: ["微信支付统一下单API", "微信支付退款API", "微信支付查询API"]
-          
+
         - id: "alipay"
           name: "支付宝"
+          knowledge_file: "payment-knowledge.yml"
           keywords: ["当面付", "APP支付", "电脑网站支付", "退款"]
           standard_apis: ["支付宝alipay.trade.pay", "支付宝alipay.trade.refund"]
-          
+
         - id: "yeepay"
           name: "易宝支付"
+          knowledge_file: "payment-knowledge.yml"
           keywords: ["协议支付", "代收", "代付"]
           standard_apis: ["易宝协议支付API"]
 
@@ -303,16 +336,19 @@ registry:
     - id: "marketing"
       name: "营销"
       path: "./marketing/"
+      knowledge_file: "marketing-knowledge.yml"
       keywords: ["活动", "优惠券", "满减", "秒杀", "拼团", "裂变"]
       sub_domains:
         - id: "coupon"
           name: "优惠券"
+          knowledge_file: "marketing-knowledge.yml"
           keywords: ["发放", "核销", "过期", "退回"]
           standard_flows: ["优惠券发放流程", "优惠券核销流程"]
           standard_state_machines: ["优惠券状态机(unused/used/expired/refunded)"]
-          
+
         - id: "seckill"
           name: "秒杀"
+          knowledge_file: "marketing-knowledge.yml"
           keywords: ["秒杀", "抢购", "限购", "库存预扣"]
           standard_flows: ["秒杀活动流程"]
           key_tech_notes:
@@ -321,112 +357,293 @@ registry:
             - "秒杀需考虑防刷(限流/验证码/风控)"
 
     - id: "finance"
-      name: "财务"
+      name: "业财税票一体化（财务）"
       path: "./finance/"
-      keywords: ["账单", "发票", "对账", "结算", "报表"]
+      knowledge_file: "finance-knowledge.yml"
+      keywords: ["账单", "发票", "数电票", "红冲", "对账", "总账", "凭证", "关账", "月结", "资金池", "银企直连", "费控", "报销"]
       sub_domains:
         - id: "billing"
-          name: "账单"
-          keywords: ["账单生成", "账单核销", "逾期"]
-          standard_flows: ["账单生成流程", "账单核销流程", "逾期处理流程"]
-          
+          name: "账单与应收应付"
+          knowledge_file: "finance-knowledge.yml"
+          keywords: ["账单生成", "账单核销", "应收", "应付", "逾期"]
+          standard_flows: ["账单生成与核销流程", "会计期间关账校验流程"]
+
         - id: "invoice"
-          name: "发票"
-          keywords: ["开票", "红冲", "作废"]
-          standard_flows: ["开票流程", "红冲流程"]
-          standard_apis: ["航天金税API", "百望云API"]
+          name: "数电票与税务"
+          knowledge_file: "finance-knowledge.yml"
+          keywords: ["开票", "数电票", "红冲", "作废", "税率", "价税分离"]
+          standard_flows: ["数电票开票与红冲流程", "费控报销与三员分离付款流程"]
+          standard_apis: ["乐企/数电票接口", "航天金税API", "百望云API"]
 
     - id: "thirdparty"
       name: "第三方集成"
       path: "./thirdparty/"
-      keywords: ["微信", "支付宝", "抖音", "京东", "淘宝", "企业微信"]
+      keywords: ["微信", "支付宝", "抖音", "京东", "淘宝", "企业微信", "快递100"]
       sub_domains:
         - id: "kuaidi100"
           name: "快递100"
-          knowledge_file: "kuaidi100-knowledge.yml"
+          knowledge_file: "kuaidi100/kuaidi100-knowledge.yml"
           source: "api.kuaidi100.com官方接口文档中心深度学习 V1.0.0 2026-08-12"
           keywords: ["快递查询", "物流轨迹", "运单查询", "订阅推送", "物流状态", "快递单号识别", "电子面单", "物流跟踪", "快递100"]
           standard_flows: ["实时查询流程", "订阅推送流程(状态变化回调)", "智能单号识别流程"]
           standard_apis: ["快递信息实时查询(poll/query.do)", "快递信息订阅推送(poll)", "智能单号识别(autonumber/auto)"]
-          
+
         - id: "wechat_mp"
           name: "微信小程序"
+          status: "planned"
           keywords: ["小程序", "订阅消息", "微信登录", "微信支付"]
           standard_apis: ["微信小程序登录API", "订阅消息API", "微信支付API"]
-          
+
         - id: "wechat_work"
           name: "企业微信"
+          status: "planned"
           keywords: ["企微", "客户联系", "外部联系人", "会话存档"]
           standard_apis: ["企业微信客户联系API", "企业微信会话存档API"]
-          
+
         - id: "douyin"
           name: "抖音开放平台"
+          status: "planned"
           keywords: ["抖音", "视频", "直播", "电商"]
           standard_apis: ["抖音开放平台视频API", "抖音直播API"]
 
     - id: "logistics"
       name: "物流"
       path: "./logistics/"
+      status: "planned"
       keywords: ["快递", "运单", "轨迹", "签收", "拒收"]
       sub_domains:
         - id: "express"
           name: "快递"
+          status: "planned"
           keywords: ["下单", "揽收", "运输", "派送", "签收"]
           standard_apis: ["顺丰API", "圆通API", "中通API", "菜鸟API"]
           standard_flows: ["快递下单流程", "揽收流程", "派送流程"]
           standard_state_machines: ["运单状态机(待揽收/运输中/派送中/已签收/拒收)"]
 
-    - id: "ai_customer_service"
-      name: "AI智能客服"
-      path: "./ai_customer_service/"
-      keywords: ["AI客服", "智能客服", "客服系统", "工单系统", "知识库", "RAG", "转人工", "意图识别", "自动解决率", "满意度"]
+    - id: "fintech"
+      name: "金融科技与信贷风控"
+      path: "./fintech/"
+      knowledge_file: "fintech-knowledge.yml"
+      keywords: ["金融", "信贷", "授信", "用信", "放款", "还款", "风控", "反欺诈", "反洗钱", "AML", "KYC", "征信", "催收", "助贷", "理赔"]
       sub_domains:
-        - id: "ai_service"
-          name: "AI客服与工单"
-          keywords: ["AI客服", "智能客服", "转人工", "知识库", "RAG", "工单", "SLA", "满意度", "解决率", "幻觉"]
-          standard_flows: ["AI接待与意图识别流程", "低置信度澄清与转人工流程", "工单指派与SLA升级流程", "知识库发布与过期下线流程"]
-          standard_rules: ["转人工必须携带上下文摘要", "无知识命中时拒答或转人工禁止编造", "高风险意图直接走人工或强校验"]
-          knowledge_file: "ai-customer-service-knowledge.yml"
+        - id: "credit_loan"
+          name: "授信与放款"
+          knowledge_file: "fintech-knowledge.yml"
+          keywords: ["授信", "用信", "放款", "利息", "APR", "IRR", "等额本息", "幂等放款"]
+          standard_flows: ["授信审批流程", "用信放款幂等流程", "还款冲账顺序(罚息→违约金→利息→本金)"]
+          standard_state_machines: ["借据状态机(applying/approved/disbursing/repaying/overdue/settled)"]
+        - id: "risk_aml"
+          name: "风控与合规"
+          knowledge_file: "fintech-knowledge.yml"
+          keywords: ["风控", "黑名单", "反洗钱", "KYC", "征信报送", "双录"]
+          standard_flows: ["实时风控决策流", "可疑交易监测与上报流程"]
 
-  # 领域匹配规则
+    - id: "cross_border"
+      name: "跨境电商与外贸"
+      path: "./cross_border/"
+      knowledge_file: "cross_border-knowledge.yml"
+      keywords: ["跨境", "出海", "外贸", "多币种", "汇率", "清关", "报关", "三单对碰", "海外仓", "FBA", "VAT", "IOSS", "跨境结算"]
+      sub_domains:
+        - id: "fx_tax"
+          name: "多币种汇率与税费"
+          knowledge_file: "cross_border-knowledge.yml"
+          keywords: ["多币种", "ISO4217", "锁汇", "汇率快照", "VAT", "关税"]
+          standard_flows: ["汇率锁汇与尾差归集流程", "多币种退款原汇率退回流程"]
+        - id: "customs_overseas"
+          name: "清关与海外仓"
+          knowledge_file: "cross_border-knowledge.yml"
+          keywords: ["清关", "三单对碰", "海外仓", "FBA头程", "尾程派送"]
+          standard_flows: ["跨境三单对碰清关流程", "海外仓头程调拨与备货流程"]
+
+    - id: "supply_chain"
+      name: "供应链与SRM/WMS/TMS"
+      path: "./supply_chain/"
+      knowledge_file: "supply_chain-knowledge.yml"
+      keywords: ["供应链", "SRM", "供应商", "招投标", "寻源", "WMS", "TMS", "批次", "效期", "FEFO", "三单匹配", "承运商", "回单"]
+      sub_domains:
+        - id: "srm_procurement"
+          name: "SRM寻源与招投标"
+          knowledge_file: "supply_chain-knowledge.yml"
+          keywords: ["供应商准入", "招投标", "比价", "三单匹配", "对账"]
+          standard_flows: ["封闭招标开标隔离流程", "PO-收货-发票三单匹配流程"]
+        - id: "wms_tms"
+          name: "仓储批次与运输TMS"
+          knowledge_file: "supply_chain-knowledge.yml"
+          keywords: ["批次", "效期", "FEFO", "先进先出", "TMS", "电子回单", "货损理赔"]
+          standard_flows: ["FEFO批次拣货流程", "TMS签收POD与货损理赔流程"]
+
+    - id: "b2b_distribution"
+      name: "B2B分销与订货渠道"
+      path: "./b2b_distribution/"
+      knowledge_file: "b2b_distribution-knowledge.yml"
+      keywords: ["B2B", "经销商", "分销", "订货", "一客一价", "阶梯价", "信用额度", "账期", "返利", "控价", "窜货", "代客下单"]
+      sub_domains:
+        - id: "pricing_credit"
+          name: "价格体系与信用账期"
+          knowledge_file: "b2b_distribution-knowledge.yml"
+          keywords: ["一客一价", "阶梯价", "信用额度", "账期", "超期锁单"]
+          standard_flows: ["价格优先级解析流程", "信用额度预占与超期锁单流程"]
+        - id: "rebate_channel"
+          name: "返利与渠道管控"
+          knowledge_file: "b2b_distribution-knowledge.yml"
+          keywords: ["返利", "返点", "窜货", "代客下单", "经销分级"]
+          standard_flows: ["阶梯返利计提与退货冲回流程", "业务员代客下单审计流程"]
+
+    - id: "oa_hrm"
+      name: "OA审批与HRM人事"
+      path: "./oa_hrm/"
+      knowledge_file: "oa_hrm-knowledge.yml"
+      keywords: ["OA", "BPM", "工作流", "审批", "会签", "或签", "组织架构", "HRM", "考勤", "排班", "假期", "薪酬", "算薪", "绩效"]
+      sub_domains:
+        - id: "bpm_workflow"
+          name: "BPM审批流引擎"
+          knowledge_file: "oa_hrm-knowledge.yml"
+          keywords: ["审批流", "会签", "或签", "加签", "转办", "版本快照", "空审批人"]
+          standard_flows: ["流程版本快照隔离执行流程", "离职空审批人兜底转发流程"]
+        - id: "hrm_payroll"
+          name: "考勤假期与薪酬"
+          knowledge_file: "oa_hrm-knowledge.yml"
+          keywords: ["考勤", "年假", "调休", "算薪", "个税", "薪资保密"]
+          standard_flows: ["假期额度锁扣与撤回释放流程", "算薪封账与加密工资条流程"]
+
+    - id: "data_bi"
+      name: "数据平台与商业智能(BI)"
+      path: "./data_bi/"
+      knowledge_file: "data_bi-knowledge.yml"
+      keywords: ["BI", "数据看板", "指标", "数仓", "ETL", "血缘", "数据质量", "DQC", "行级权限", "脱敏导出", "异步导出", "标签画像"]
+      sub_domains:
+        - id: "metric_governance"
+          name: "指标口径与数据质量"
+          knowledge_file: "data_bi-knowledge.yml"
+          keywords: ["指标字典", "派生指标", "血缘", "DQC", "口径一致"]
+          standard_flows: ["指标发布血缘校验流程", "DQC异常阻断看板刷新流程"]
+        - id: "data_security_export"
+          name: "数据权限与安全导出"
+          knowledge_file: "data_bi-knowledge.yml"
+          keywords: ["行级权限", "列级脱敏", "异步导出", "水印", "下载审计"]
+          standard_flows: ["行列级权限SQL重写流程", "大数据异步脱敏水印导出流程"]
+
+    - id: "healthcare"
+      name: "医疗健康与HIS"
+      path: "./healthcare/"
+      knowledge_file: "healthcare-knowledge.yml"
+      keywords: ["医疗", "医院", "HIS", "EMR", "电子病历", "处方", "审方", "医保", "挂号", "分诊", "互联网医院", "PHI", "CA签名"]
+      sub_domains:
+        - id: "clinical_rx"
+          name: "诊疗与电子处方"
+          knowledge_file: "healthcare-knowledge.yml"
+          keywords: ["电子处方", "审方", "配伍禁忌", "CA签名", "病历封存"]
+          standard_flows: ["医生开方+药师审方双CA签章流程", "电子病历归档锁定与修订留痕流程"]
+        - id: "medical_insurance"
+          name: "医保结算与隐私合规"
+          knowledge_file: "healthcare-knowledge.yml"
+          keywords: ["医保", "统筹", "个人账户", "医保退费", "PHI脱敏"]
+          standard_flows: ["医保四项拆账与冲正退费流程", "患者PHI最小权限审计流程"]
+
+    - id: "industrial"
+      name: "工业制造与MES"
+      path: "./industrial/"
+      knowledge_file: "industrial-knowledge.yml"
+      keywords: ["MES", "BOM", "工艺路线", "工单", "排产", "APS", "报工", "追溯", "序列号", "SN", "质检", "MRB", "不良品", "设备OEE"]
+      sub_domains:
+        - id: "mes_execution"
+          name: "BOM工艺与工单报工"
+          knowledge_file: "industrial-knowledge.yml"
+          keywords: ["BOM版本", "工艺防跳站", "报工", "批次追溯", "SN序列号"]
+          standard_flows: ["工单锁定BOM版本执行流程", "工序防跳站校验与SN全链追溯流程"]
+        - id: "quality_mrb"
+          name: "质检与MRB不良处置"
+          knowledge_file: "industrial-knowledge.yml"
+          keywords: ["IQC", "PQC", "FQC", "MRB", "返工", "报废", "物料守恒"]
+          standard_flows: ["MRB评审让步/返工/报废数量守恒流程"]
+
+    - id: "education"
+      name: "教育培训与教务"
+      path: "./education/"
+      knowledge_file: "education-knowledge.yml"
+      keywords: ["教育", "教培", "排课", "消课", "课消", "教室冲突", "预收款", "递延收入", "退费", "赠课", "转班", "教务"]
+      sub_domains:
+        - id: "scheduling_attendance"
+          name: "排课与课消管理"
+          knowledge_file: "education-knowledge.yml"
+          keywords: ["排课", "三方冲突", "点名", "消课", "补课"]
+          standard_flows: ["教师-教室-学员三方排课判重流程", "上课点名确认课消流程"]
+        - id: "tuition_refund"
+          name: "预收款与退费核算"
+          knowledge_file: "education-knowledge.yml"
+          keywords: ["预收款", "递延收入", "退费", "赠课", "转班"]
+          standard_flows: ["课消确认递延收入流程", "退费冻结排课与赠课剔除核算流程"]
+
+    - id: "gov"
+      name: "政务服务与信创"
+      path: "./gov/"
+      knowledge_file: "gov-knowledge.yml"
+      keywords: ["政务", "一网通办", "审批大厅", "承诺办结", "工作日", "补正", "特殊程序", "信创", "国密", "SM2", "SM3", "SM4", "OFD", "三员分立"]
+      sub_domains:
+        - id: "gov_sla"
+          name: "政务审批与SLA计时"
+          knowledge_file: "gov-knowledge.yml"
+          keywords: ["工作日计时", "挂起", "补正", "特别程序", "办结时限"]
+          standard_flows: ["政务审批工作日SLA计时暂停与恢复流程", "电子证照OFD签章归档流程"]
+        - id: "xinchuang_sec"
+          name: "信创适配与等保三员"
+          knowledge_file: "gov-knowledge.yml"
+          keywords: ["信创", "国产化", "国密", "三员分立", "等保"]
+          standard_flows: ["三员分立权责互斥流程", "国密SM2/3/4传输存储加密规范"]
+
+    - id: "ai_product"
+      name: "AI产品与大模型应用(LLM/RAG/Agent)"
+      path: "./ai_product/"
+      knowledge_file: "ai_product-knowledge.yml"
+      keywords: ["AI", "大模型", "LLM", "RAG", "Agent", "智能体", "Copilot", "Workflow", "Prompt", "知识库问答", "评测", "Eval", "幻觉", "Token", "护栏", "Human-in-the-loop"]
+      sub_domains:
+        - id: "rag_knowledge"
+          name: "RAG知识库与引用溯源"
+          knowledge_file: "ai_product-knowledge.yml"
+          keywords: ["RAG", "切片", "混合检索", "重排", "Pre-filtering", "权限隔离", "引用溯源", "拒答"]
+          standard_flows: ["检索前ACL权限过滤流程", "低分拒答与Chunk引用溯源流程"]
+        - id: "agent_workflow"
+          name: "Agent工具调用与编排"
+          knowledge_file: "ai_product-knowledge.yml"
+          keywords: ["Agent", "Function Call", "Tool", "Human-in-the-loop", "二次确认", "最大步数", "流式中断"]
+          standard_flows: ["Agent写操作Human-in-the-loop确认流程", "流式输出与中断恢复状态机"]
+        - id: "eval_guardrails"
+          name: "AI评测门禁与安全护栏"
+          knowledge_file: "ai_product-knowledge.yml"
+          keywords: ["Eval", "黄金评测集", "忠实度", "注入攻击", "Token预算", "主备降级", "数据飞轮"]
+          standard_flows: ["黄金评测集上线阻断门禁流程", "Badcase回流与主备模型熔断降级流程"]
+
   matching:
     strategy: "keyword_match + semantic_match"
-    
     keyword_match:
       description: "基于关键词精确匹配"
-      threshold: 3  # 命中≥3个关键词即匹配
+      threshold: 3
       weight: 0.6
-      
     semantic_match:
       description: "AI语义理解匹配(关键词不足时触发)"
       weight: 0.4
       trigger: "关键词命中<3个时触发AI语义分析"
 
-  # 知识应用层配置
   application:
     auto_load:
       trigger: "BA开始需求分析时 + Arch开始架构决策时"
       strategy: "Tier1项目知识库 > Tier2领域知识库 > Tier3通用知识库"
-      
     ba_usage:
       - "加载标准业务流程模板作为需求分析基准线"
       - "加载标准状态机作为状态机设计校验基准"
       - "加载API参数字典作为接口设计参考"
       - "加载行业标准BR作为业务规则补充"
-      
     arch_usage:
       - "加载领域技术特征作为架构决策输入"
       - "加载领域常见NFR作为NFR识别参考"
       - "加载领域标准API作为契约设计参考"
 
-  # 学习入口
   learning:
     command: "pm-domain-learn"
-    description: "从外部URL学习领域知识，补充到注册中心"
+    description: "从外部文档或API学习领域知识，补充到注册中心"
     sources:
       - "API文档URL"
       - "网页文档URL"
-      - "视频教程URL(ASR提取字幕)"
       - "PDF/Word规格书"
-      - "Axure原型HTML"
-    output_structure: "13部分结构化知识(业务泳道/流程/信息流/操作矩阵/解决方案/API参数字典等)"
+      - "存量项目源码与设计稿"
+    output_structure: "结构化领域知识YAML（概念、流程、状态机、公式、避坑点与API契约）"

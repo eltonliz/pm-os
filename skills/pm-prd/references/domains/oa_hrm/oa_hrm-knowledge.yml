@@ -1,0 +1,107 @@
+# ============================================
+# oa_hrm-knowledge.yml — 企业内部协同（OA/BPM审批与HRM人事薪税）领域知识库
+# 版本：v1.0.0 | 覆盖：动态审批流、组织架构与汇报线、入转调离、考勤算薪与个税合规
+# ============================================
+
+domain:
+  name: "企业内部协同（OA/BPM 审批流与 HRM 人事薪税）"
+  category: "oa_hrm"
+  version: "v1.0.0"
+  created: "2026-12-15"
+  last_updated: "2026-12-15"
+  sources: ["企业级 BPM 工作流引擎与 HRIS/考勤算薪通用标准"]
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+
+  part1_swimlanes:
+    description: "OA/HRM 多角色职责与敏感数据隔离"
+    roles:
+      - id: "ROLE_EMP"
+        name: "普通员工"
+        responsibilities: ["发起请假/报销/采购等流程", "查看本人考勤与加密工资条"]
+        permissions: ["仅查看本人发起及被抄送的流程、本人人事档案"]
+      - id: "ROLE_MANAGER"
+        name: "部门主管 / 审批人"
+        responsibilities: ["执行审批（同意/驳回/转审/加签）", "管理直属下属排班"]
+        permissions: ["查看所辖部门非薪资类出勤与流程数据"]
+      - id: "ROLE_HRBP"
+        name: "HRBP / 薪酬专员"
+        responsibilities: ["办理入转调离", "核对考勤异常与算薪发薪"]
+        permissions: ["按管辖组织范围查看薪酬（严禁跨子公司越权看高管/他部门薪资）"]
+
+  part2_flows:
+    description: "BPM 审批实例与员工生命周期状态机"
+    standard_flows:
+      - id: "FL-OA-001"
+        name: "动态审批流路由与异常处理流程"
+        trigger: "员工提交表单并锁定发起时刻的流程版本（Process Definition Version）"
+        steps:
+          - "1. 表单条件网关动态计算审批节点（支持串签、并签/会签、或签、角色/汇报线逐级找人）"
+          - "2. 审批节点找不到审批人（如部门负责人空缺）时按兜底策略：自动转交上级负责人或指定流程管理员，严禁卡死"
+          - "3. 支持加签（前加签/后加签）、转审、退回修改（退回发起人或指定节点）与发起人撤回"
+          - "4. 终审通过后幂等触发下游业务回调（如请假通过扣减年假额度、报销通过推送财务付款）"
+    state_machines:
+      - entity: "审批流程实例（ENT_BPM_INSTANCE）"
+        states: ["draft", "running", "returned", "approved", "rejected", "withdrawn", "terminated"]
+        transitions:
+          - from: "draft"
+            to: "running"
+            trigger: "提交审批"
+            postaction: "绑定流程定义版本号快照，生成首个待办任务"
+          - from: "running"
+            to: "returned"
+            trigger: "审批人退回修改"
+          - from: "returned"
+            to: "running"
+            trigger: "发起人修改后重提"
+          - from: "running"
+            to: "approved"
+            trigger: "最后一个审批节点全部通过"
+            postaction: "幂等执行下游业务回调（如扣假/生凭证）"
+          - from: "running"
+            to: "rejected"
+            trigger: "任意节点拒绝"
+            postaction: "释放流程占用资源（如回滚预扣年假）"
+          - from: "running"
+            to: "withdrawn"
+            trigger: "发起人在审批结束前撤回"
+
+  part5_solution:
+    description: "OA/HRM 最佳实践与常见深坑"
+    best_practices:
+      - "流程实例必须绑定“发起时刻的流程版本快照”，运行中修改审批流模板绝不能影响已经在途的审批单"
+      - "连续同一审批人自动去重（仅首次审批）与“发起人即审批人时自动跳过”必须显式可配置"
+      - "员工离职（Offboarding）状态生效瞬间，自动触发统一身份（SSO/RBAC）会话吊销、待办任务转交与在途报销/资产归还核查"
+      - "薪资、身份证号、银行卡号在数据库加密存储，前端默认掩码展示，查看工资条强制二次密码/短信验证"
+    common_pitfalls:
+      - "组织架构调整或主管离职后，未做兜底转交导致上百张在途审批单永久卡死"
+      - "请假审批中直接扣减了年假，被驳回或撤销时忘记归还假期额度"
+      - "算薪与考勤封账未锁定，HR 核完薪资后员工补卡审批通过导致实发与账单不一致"
+
+  part17_business_data_objects:
+    description: "OA 与 HRM 核心实体"
+    data_objects:
+      - object_id: "ENT_BPM_INSTANCE"
+        name: "审批实例"
+        fields:
+          - { field_name: "instance_id", field_type: "string", required: true, description: "流程实例ID" }
+          - { field_name: "proc_def_version", field_type: "int", required: true, description: "发起时绑定的流程定义版本号" }
+          - { field_name: "applicant_id", field_type: "string", required: true, description: "发起人ID" }
+          - { field_name: "status", field_type: "enum", required: true, description: "流程状态" }
+      - object_id: "ENT_PAYSLIP"
+        name: "员工薪资明细"
+        fields:
+          - { field_name: "payslip_id", field_type: "string", required: true, description: "工资单ID" }
+          - { field_name: "emp_id", field_type: "string", required: true, description: "员工ID" }
+          - { field_name: "net_pay_fen", field_type: "bigint", required: true, description: "实发金额（分，加密存储）" }
+
+  part19_business_rules:
+    description: "OA 与 HRM 核心规则"
+    rules:
+      - rule_id: "BR-OA-001"
+        name: "审批节点空人兜底与离职转交"
+        action: "任意审批节点解析出的审批人为空或已离职时，自动按配置升级至其直属上级或流程管理员，严禁流程悬空死锁。"
+      - rule_id: "BR-OA-002"
+        name: "假期额度预占与逆向释放"
+        action: "提交请假即预占可用假期额度；审批拒绝、发起人撤回或已批准后发起销假时，立即释放对应额度。"

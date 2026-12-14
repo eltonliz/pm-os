@@ -15,15 +15,15 @@ jobs:
         run: |
           bash -n install.sh
           ruby -ryaml -rdate -e '
-            files = (Dir.glob("**/*.yml") + [".github/workflows/validate.yml"]).uniq.sort
+            files = (Dir.glob("**/*.yml") + Dir.glob("**/*.yaml") + [".github/workflows/validate.yml"]).uniq.sort
             files.each { |f| YAML.safe_load(File.read(f), permitted_classes: [Date, Time], aliases: true) }
             puts "All #{files.size} YAML files strictly valid!"
           '
 
-      - name: Validate 5-layer manifests, commands, agents, skills & refs
+      - name: Validate 5-layer manifests, agents, skills, shared-file sync & domain registry
         run: |
           python3 - <<'PY'
-          import json, re
+          import hashlib, json, re, yaml
           from pathlib import Path
 
           root = Path(".")
@@ -40,33 +40,104 @@ jobs:
               json.loads((root / jf).read_text(encoding="utf-8"))
               print(f"JSON OK: {jf}")
 
+          # Shared dual-platform / self-contained file sync check
+          for a, b in [
+              (".mcp.json", "mcp_config.json"),
+              ("skills/pm-prd/references/domains/_TEMPLATE.yml", "skills/pm-domain-learn/references/domain-template.yml"),
+              ("skills/pm-discover/references/value-assessment-standards.yml", "skills/pm-plan/references/value-assessment-standards.yml"),
+          ]:
+              ha = hashlib.sha256((root / a).read_bytes()).hexdigest()
+              hb = hashlib.sha256((root / b).read_bytes()).hexdigest()
+              assert ha == hb, f"Shared file drift detected: {a} != {b}"
+
           cmds = sorted((root / "commands").glob("pm-*.md"))
-          assert len(cmds) == 9, f"Expected 9 commands, found {len(cmds)}"
+          assert len(cmds) == 7, f"Expected 7 commands, found {len(cmds)}"
 
           agents = sorted((root / "agents").glob("*.md"))
-          assert len(agents) == 4, f"Expected 4 agents, found {len(agents)}"
+          assert len(agents) == 6, f"Expected 6 agents, found {len(agents)}"
           for ag in agents:
               txt = ag.read_text(encoding="utf-8")
               assert re.match(r"^---\nname: [a-z-]+\ndescription: .+", txt), f"Invalid agent frontmatter: {ag}"
+              fm = txt.split("---", 2)[1]
+              assert "run_command" not in fm, f"Reviewer agent must be read-only (found run_command): {ag}"
+              assert "tools: Read, Grep, Glob" in fm, f"Reviewer agent must declare read-only tools: {ag}"
 
           skills = sorted((root / "skills").glob("pm-*/SKILL.md"))
-          assert len(skills) == 13, f"Expected 13 skills, found {len(skills)}"
+          assert len(skills) == 11, f"Expected 11 skills, found {len(skills)}"
           for sm in skills:
               txt = sm.read_text(encoding="utf-8")
               assert re.match(r"^---\nname: pm-[a-z-]+\ndescription: .+\n---", txt), f"Invalid frontmatter: {sm}"
               for ref in re.findall(r"`((?:references|scripts|assets)/[^`]+)`", txt):
                   assert (sm.parent / ref.rstrip("/")).exists(), f"Broken ref {ref} in {sm}"
-          print(f"All 5 layers validated: {len(cmds)} commands, {len(agents)} agents, {len(skills)} skills!")
+
+          # Validate DOMAIN-REGISTRY.yml references and coverage
+          domains_dir = root / "skills/pm-prd/references/domains"
+          reg = yaml.safe_load((domains_dir / "DOMAIN-REGISTRY.yml").read_text(encoding="utf-8"))
+          referenced = set()
+          def check_sub(base: Path, sub: dict):
+              kf = sub.get("knowledge_file")
+              if kf:
+                  target = (base / kf).resolve()
+                  assert target.exists(), f"Missing knowledge_file {kf} under {base}"
+                  referenced.add(target)
+              for child_key in ("sub_domains", "sub_sub_domains"):
+                  for child in (sub.get(child_key) or []):
+                      check_sub(base, child)
+          for cat in reg["registry"]["categories"]:
+              base = domains_dir / cat["id"]
+              if cat.get("knowledge_file"):
+                  target = (base / cat["knowledge_file"]).resolve()
+                  assert target.exists(), f"Missing category knowledge_file {cat['knowledge_file']}"
+                  referenced.add(target)
+              for sub in (cat.get("sub_domains") or []):
+                  check_sub(base, sub)
+          actual = {
+              p.resolve() for p in domains_dir.rglob("*.yml")
+              if p.name not in ("DOMAIN-REGISTRY.yml", "_TEMPLATE.yml")
+          }
+          missing_in_reg = actual - referenced
+          assert not missing_in_reg, f"Unregistered domain files: {missing_in_reg}"
+
+          print(f"All 5 layers validated: {len(cmds)} commands, {len(agents)} agents, {len(skills)} skills, {len(actual)} domain files!")
           PY
 
       - name: Regression test scripts & non-blocking hooks
         run: |
           python3 skills/pm-prd/scripts/domain_match.py "会员降级 积分 退款 逆分账 直播秒杀" --json > /tmp/dm.json
           python3 -c 'import json; d=json.load(open("/tmp/dm.json")); assert len(d["matches"]) >= 2, d'
+          python3 skills/pm-prd/scripts/domain_match.py "微信小程序 登录" --json > /tmp/dm_mp.json
+          python3 -c 'import json; d=json.load(open("/tmp/dm_mp.json")); files=[f for m in d["matches"] for f in m["recommended_files"]]; assert not any("kuaidi100" in f for f in files), files'
+
           python3 skills/pm-handoff/scripts/render_prd.py skills/pm-prd/assets/prd-deep-template.md -o /tmp/test-prd.html
           test -s /tmp/test-prd.html
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, "skills/pm-handoff/scripts")
+          import render_prd
+          md = "Code: `a * b * c` and `P0` and [doc](https://example.com/P0/UC-001) and [bad](javascript:alert(1))\n##### H5\n- A\n  - B\n"
+          out, _ = render_prd.markdown_to_html(md)
+          assert "<code>a * b * c</code>" in out, out
+          assert 'href="https://example.com/P0/UC-001"' in out, out
+          assert "javascript:" not in out, out
+          assert "<h5 " in out, out
+          assert "<ul><li>A</li><ul><li>B</li></ul></ul>" in out, out
+          PY
+
           mkdir -p /tmp/hook-test/docs/02-prd
           printf "# PRD\nTODO 待补充\n" > /tmp/hook-test/docs/02-prd/PRD-demo.md
           echo '{"tool_input":{"file_path":"/tmp/hook-test/docs/02-prd/PRD-demo.md"}}' | python3 hooks/prd_guard.py | grep -q "additionalContext"
           echo '{"hookEventName":"PreInvocation","cwd":"/tmp/hook-test"}' | python3 hooks/prd_guard.py | grep -q "injectSteps"
-          echo "All CLI & Hook regression tests passed!"
+          printf "# PRD\n严禁出现 TODO 或待补充占位符。\n```\n# TODO inside code\n```\n" > /tmp/hook-test/docs/02-prd/PRD-clean.md
+          test "$(echo '{"tool_input":{"file_path":"/tmp/hook-test/docs/02-prd/PRD-clean.md"}}' | python3 hooks/prd_guard.py)" = "{}"
+          python3 skills/pm-prd/scripts/spec_lint.py skills/pm-prd/assets/example-order-refund-points.spec.yaml
+          python3 skills/pm-prd/scripts/spec_lint.py skills/pm-prd/assets/example-ai-enterprise-rag-agent.spec.yaml
+          python3 skills/pm-prd/scripts/spec_to_prd.py skills/pm-prd/assets/example-order-refund-points.spec.yaml -o /tmp/spec-prd.md --html /tmp/spec-prd.html --openapi-out /tmp/openapi.yaml --ts-out /tmp/spec.ts --tests-out /tmp/spec-tests.json
+          python3 skills/pm-prd/scripts/spec_to_prd.py skills/pm-prd/assets/example-ai-enterprise-rag-agent.spec.yaml -o /tmp/ai-spec-prd.md --html /tmp/ai-spec-prd.html
+          python3 skills/pm-handoff/scripts/render_prd.py skills/pm-prd/assets/prd-ai-template.md -o /tmp/test-ai-prd.html
+          test -s /tmp/spec-prd.md && test -s /tmp/spec-prd.html && test -s /tmp/openapi.yaml && test -s /tmp/spec.ts && test -s /tmp/spec-tests.json && test -s /tmp/ai-spec-prd.md && test -s /tmp/test-ai-prd.html
+          python3 skills/pm-change/scripts/baseline_extract.py skills/pm-prototype/assets -o /tmp/baseline.spec.yaml
+          python3 skills/pm-change/scripts/spec_diff.py /tmp/baseline.spec.yaml skills/pm-prd/assets/example-order-refund-points.spec.yaml -o /tmp/delta.md
+          python3 skills/pm-redteam/scripts/gen_attack_tests.py skills/pm-prd/assets/example-order-refund-points.spec.yaml --playwright-out /tmp/rt.spec.ts --pytest-out /tmp/test_rt.py
+          python3 skills/pm-redteam/scripts/gen_attack_tests.py skills/pm-prd/assets/example-ai-enterprise-rag-agent.spec.yaml --playwright-out /tmp/ai_rt.spec.ts --pytest-out /tmp/test_ai_rt.py
+          python3 -m py_compile /tmp/test_rt.py /tmp/test_ai_rt.py && test -s /tmp/rt.spec.ts && test -s /tmp/ai_rt.spec.ts && test -s /tmp/delta.md
+          echo "All CLI, Spec Engine, Brownfield Diff, RedTeam & Hook regression tests passed!"

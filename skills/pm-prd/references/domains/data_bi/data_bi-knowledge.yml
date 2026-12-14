@@ -1,0 +1,95 @@
+# ============================================
+# data_bi-knowledge.yml — 数据中台与 BI 商业智能领域知识库
+# 版本：v1.0.0 | 覆盖：指标体系治理、ETL调度与血缘、行列级权限脱敏、口径变更与导出风控
+# ============================================
+
+domain:
+  name: "数据中台与 BI 商业智能"
+  category: "data_bi"
+  version: "v1.0.0"
+  created: "2026-12-15"
+  last_updated: "2026-12-15"
+  sources: ["企业级指标平台、数据治理与自助式 BI 通用架构"]
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+
+  part1_swimlanes:
+    description: "数据生产、治理与消费多角色职责"
+    roles:
+      - id: "ROLE_DATA_ENG"
+        name: "数据开发 / 指标管理员"
+        responsibilities: ["定义原子指标/派生指标口径", "维护 ETL DAG 调度与血缘", "处理数据质量告警"]
+        permissions: ["发布/变更指标定义（需变更审批）", "重跑回刷历史分区"]
+      - id: "ROLE_BIZ_ANALYST"
+        name: "业务分析师"
+        responsibilities: ["拖拽生成自助报表与看板", "配置异常波动订阅"]
+        permissions: ["仅在授权数据集与行列级权限内查询分析"]
+      - id: "ROLE_EXEC_VIEWER"
+        name: "管理层 / 业务查看者"
+        responsibilities: ["查看经营看板与下钻归因"]
+        permissions: ["只读看板；导出明文受审批与水印限制"]
+
+  part2_flows:
+    description: "指标发布生命周期与 ETL 任务状态机"
+    standard_flows:
+      - id: "FL-BI-001"
+        name: "指标口径变更与下游影响通知流程"
+        trigger: "数据管理员申请修改已上线指标的计算口径"
+        steps:
+          - "1. 系统沿血缘图谱自动扫描引用该指标的所有下游看板、取数 API 与定时推送"
+          - "2. 弹出影响面清单并决定：原地升级（重刷历史分区）或新建版本（如 GMV_v2 并存过渡）"
+          - "3. 审批通过后触发历史数据回刷，并向订阅该看板的负责人发送口径变更通知"
+    state_machines:
+      - entity: "ETL 调度实例（ENT_ETL_RUN）"
+        states: ["waiting_upstream", "queued", "running", "dq_checking", "success", "dq_blocked", "failed"]
+        transitions:
+          - from: "waiting_upstream"
+            to: "queued"
+            trigger: "上游依赖分区全部就绪"
+          - from: "queued"
+            to: "running"
+            trigger: "调度引擎分配计算资源"
+          - from: "running"
+            to: "dq_checking"
+            trigger: "计算完成，进入数据质量 DQC 校验"
+          - from: "dq_checking"
+            to: "success"
+            trigger: "主键唯一/非空/波动阈值全部通过"
+          - from: "dq_checking"
+            to: "dq_blocked"
+            trigger: "命中强阻断规则（如主键重复或环比暴跌 >50%）"
+            postaction: "阻断推送至线上看板并触发值班告警，防止错数污染决策"
+
+  part5_solution:
+    description: "数据中台与 BI 最佳实践与避坑清单"
+    best_practices:
+      - "所有指标遵循 原子指标 + 修饰词 + 时间周期 组合生成，严禁同一名字在不同看板各写一套 SQL 口径"
+      - "核心经营看板必须挂接 DQC 强阻断：上游同步异常或空跑时宁可保留昨日快照+顶部红条提示“今日数据延迟”，绝不展示 0 或翻倍脏数"
+      - "行列级权限（Row/Column-Level Security）在语义查询层强制注入过滤条件，确保无论看板、下钻还是导出都不能越权"
+      - "大查询（如导出 > 1 万行）走异步离线导出队列，生成文件自动加盖下载人姓名+工号+时间戳暗水印并记审计日志"
+    common_pitfalls:
+      - "同步导出百万行明细直接打死 OLAP 查询库，拖垮全公司上午 9 点的经营晨会看板"
+      - "口径悄悄改了（例如 GMV 改为剔除退货），但历史趋势图没重刷，导致本周曲线看起来断崖暴跌"
+      - "预览看板时做了脱敏，结果点“导出 Excel”直接把明文手机号导出来了"
+
+  part17_business_data_objects:
+    description: "指标与数据治理核心实体"
+    data_objects:
+      - object_id: "ENT_METRIC_DEF"
+        name: "指标元数据定义"
+        fields:
+          - { field_name: "metric_code", field_type: "string", required: true, description: "指标唯一编码" }
+          - { field_name: "formula_sql", field_type: "string", required: true, description: "标准计算逻辑" }
+          - { field_name: "version", field_type: "int", required: true, description: "口径版本号" }
+          - { field_name: "security_level", field_type: "enum", required: true, description: "数据密级（L1公开/L2内部/L3机密/L4绝密）" }
+
+  part19_business_rules:
+    description: "数据平台安全与治理硬规则"
+    rules:
+      - rule_id: "BR-BI-001"
+        name: "查询与导出权限同源且强制脱敏"
+        action: "L3/L4 敏感字段在自助取数与导出时默认脱敏；明文导出必须经过审批流并注入个人水印及下载审计。"
+      - rule_id: "BR-BI-002"
+        name: "大查询熔断与异步导出"
+        action: "单次交互式查询超时 > 30s 或扫描行数超阈值自动熔断引导缩小筛选范围；> 10,000 行导出强制转异步任务。"

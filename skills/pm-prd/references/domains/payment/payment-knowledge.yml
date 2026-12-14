@@ -1,3 +1,15 @@
+# === SECTION INDEX (按需分段读取，避免整文件加载消耗上下文) ===
+# 总行数约 1538 行；顶层章节定位：
+#   - domain: L23
+#   - business_flows: L36
+#   - state_machines: L366
+#   - data_entities: L708
+#   - business_rules: L1034
+#   - role_permission_matrix: L1217
+#   - industry_references: L1364
+#   - knowledge_sources: L1497
+#   - usage_guide: L1520
+# === END SECTION INDEX ===
 # ============================================================
 # payment-knowledge.yml - 支付领域知识库
 # 版本: 1.0.0

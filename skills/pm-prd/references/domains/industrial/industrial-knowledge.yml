@@ -1,0 +1,100 @@
+# ============================================
+# industrial-knowledge.yml — 工业制造（MES/BOM/IoT质量追溯）领域知识库
+# 版本：v1.0.0 | 覆盖：多级BOM展算、工单排产报工、不良品返工与报废、设备IoT点检与批次正反向追溯
+# ============================================
+
+domain:
+  name: "工业制造（MES、BOM、质量追溯与设备 IoT）"
+  category: "industrial"
+  version: "v1.0.0"
+  created: "2026-12-15"
+  last_updated: "2026-12-15"
+  sources: ["离散与流程制造业 MES 车间执行、ISA-95 建模与质量追溯实践"]
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+
+  part1_swimlanes:
+    description: "生产计划、车间执行与质量多角色职责"
+    roles:
+      - id: "ROLE_PMC"
+        name: "生产计划员（PMC）"
+        responsibilities: ["基于 BOM 与工艺路线下达生产工单", "齐套性检查与插单调度"]
+        permissions: ["下达/暂停/关闭生产工单"]
+      - id: "ROLE_OPERATOR"
+        name: "产线操作工"
+        responsibilities: ["工序首检申请、扫码投料与报工", "设备异常安灯呼叫"]
+        permissions: ["仅操作所分配工位/机台的当前工单报工"]
+      - id: "ROLE_QE"
+        name: "质量工程师（IPQC / FQC）"
+        responsibilities: ["首检/巡检/终检判定", "不良品处置（返工/特采/报废）", "SPC 异常处置"]
+        permissions: ["锁定不良批次", "批准返工路线或报废核销"]
+
+  part2_flows:
+    description: "生产工单与不良品处置状态机"
+    standard_flows:
+      - id: "FL-IND-001"
+        name: "工单排产、领料报工与全流程追溯"
+        trigger: "PMC 依据销售/备货计划生成生产工单"
+        steps:
+          - "1. 展算有效版本 BOM（含替代料优先级）与物料齐套性检查，触发线边仓领料"
+          - "2. 工序首件检验（FAI）通过后允许批量开机生产，防止整批报废"
+          - "3. 每次报工强制绑定 原材料批次码 + 设备机台号 + 操作工 + 工艺参数，写入正反向追溯链"
+          - "4. 出现不良品时按不合格品审理单（MRB）决定返工回流指定工序、降级特采或报废扣账"
+    state_machines:
+      - entity: "生产工单（ENT_WORK_ORDER）"
+        states: ["planned", "released", "material_ready", "in_production", "paused", "qc_hold", "completed", "closed"]
+        transitions:
+          - from: "planned"
+            to: "released"
+            trigger: "下达车间并锁定 BOM 版本"
+          - from: "released"
+            to: "material_ready"
+            trigger: "齐套领料确认"
+          - from: "material_ready"
+            to: "in_production"
+            trigger: "首件检验合格并开工"
+          - from: "in_production"
+            to: "qc_hold"
+            trigger: "巡检不合格或 IoT 工艺参数越限"
+            postaction: "自动锁定机台暂停继续报工，等待 QE 判定"
+          - from: "qc_hold"
+            to: "in_production"
+            trigger: "QE 解除锁定或完成返工"
+          - from: "in_production"
+            to: "completed"
+            trigger: "末道工序报工数 + 报废数 == 投产数且完工入库"
+
+  part5_solution:
+    description: "工业制造 MES 最佳实践与防踩坑清单"
+    best_practices:
+      - "工单下达瞬间固化 BOM 版本快照（ECN 工程变更不自动污染已经在制工单，除非显式触发在制换版）"
+      - "前后工序防跳站校验（Routing Check）：上一道必须工序未报工合格或处于返工锁定中，下一道工序扫码直接拦截"
+      - "报工严禁超报：累计 合格数 + 不良返工待判数 + 报废数 严禁超过本工单实领投料上限（防虚报计件工资）"
+      - "IoT 采集高频时序数据（温度/压力/震动）与业务关系库分离，仅将越限告警与关键工艺均值快照写入追溯档案"
+    common_pitfalls:
+      - "未建立“不良品返工”回流子路径，导致返工品再次经过终检时重复计算产量（虚增入库）"
+      - "原材料批次扫码允许手输且不校验是否在有效期内，出事后无法 10 秒内反向召回同批次成品"
+      - "断网/车间弱网环境下未设计本地离线缓存队列，导致产线扫码停摆"
+
+  part17_business_data_objects:
+    description: "制造执行核心实体"
+    data_objects:
+      - object_id: "ENT_WORK_ORDER"
+        name: "生产工单"
+        fields:
+          - { field_name: "wo_no", field_type: "string", required: true, description: "工单号" }
+          - { field_name: "bom_version", field_type: "string", required: true, description: "锁定 BOM 版本号" }
+          - { field_name: "plan_qty", field_type: "bigint", required: true, description: "计划生产数量" }
+          - { field_name: "good_qty", field_type: "bigint", required: true, description: "累计合格完工数" }
+          - { field_name: "scrap_qty", field_type: "bigint", required: true, description: "累计报废数" }
+
+  part19_business_rules:
+    description: "工业制造核心规则"
+    rules:
+      - rule_id: "BR-IND-001"
+        name: "工单物料平衡与防超报"
+        action: "任意工序报工数 <= 上一道工序累计合格转出数；完工结案时严格核对 实领物料 == 成品消耗 + 报废消耗 + 退料归仓。"
+      - rule_id: "BR-IND-002"
+        name: "正反向质量追溯链必填"
+        action: "关键物料投料与成品入库必须关联唯一 Lot/SN 码，支持按成品 SN 10 秒内反查原材料批次、机台与操作员。"

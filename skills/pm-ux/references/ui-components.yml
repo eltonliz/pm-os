@@ -14,7 +14,7 @@
 #   - ux-agent.md Round 2 视觉定义引用本库做组件规格
 # ============================================
 
-version: "2.1.0"
+version: "2.0.0"
 last_updated: "2026-08-14"
 description: |
   V10.2.0新增——10类组件变体库。
@@ -472,18 +472,18 @@ component_categories:
           - "文件上传/批量操作"
 
 # ============================================
-# ★V2.1.0 深度颗粒度补充（V12.1.0设计工作内容9大盲区）
+# ★V2.0.0 深度颗粒度补充（V12.0.0设计工作内容9大盲区）
 # 根因：V1.0.0组件变体粒度粗（只有"数据表格/服务端分页表格"层），
 #   缺少列表的"批量操作/固定列/列溢出"、表单的"分步/组装/关联/动态显隐"、
 #   详情页组织、模态框3类分类、抽屉使用规则等深度字段。
-# 补充：V2.1.0在原有10类基础上补充深度字段+新增详情页/抽屉类别。
+# 补充：V2.0.0在原有10类基础上补充深度字段+新增详情页/抽屉类别。
 # ============================================
 
 v2_0_0_depth_supplements:
 
   # 列表组件深度补充
   list_depth:
-    description: "★V2.1.0 列表组件深度颗粒度——补充搜索/排序/批量/翻页/列溢出/固定列6类深度字段"
+    description: "★V2.0.0 列表组件深度颗粒度——补充搜索/排序/批量/翻页/列溢出/固定列6类深度字段"
     b_end_depth_features:
       search_modes: ["inline_filter(列头筛选)", "top_search_bar(顶部搜索)", "filter_panel(筛选面板)", "advanced_search(高级搜索)"]
       sort_modes: ["single_column(单列排序)", "multi_column(多列排序)", "server_side(服务端排序)", "client_side(客户端排序)"]
@@ -500,7 +500,7 @@ v2_0_0_depth_supplements:
 
   # 表单组件深度补充
   form_depth:
-    description: "★V2.1.0 表单组件深度颗粒度——补充分步/组装/关联/多选/动态显隐/校验/错误提示7类深度字段"
+    description: "★V2.0.0 表单组件深度颗粒度——补充分步/组装/关联/多选/动态显隐/校验/错误提示7类深度字段"
     b_end_depth_features:
       step_modes: ["single_page(单页)", "stepper(分步向导)", "wizard(向导式)"]
       info_grouping: ["basic_info(基础信息)", "business_info(业务信息)", "related_data(关联数据)", "attachment(附件)", "log(操作日志)"]
@@ -519,7 +519,7 @@ v2_0_0_depth_supplements:
 
   # 详情页组件新增（V1.0.0无详情页类别）
   detail_page:
-    description: "★V2.1.0 新增详情页组件类别——V1.0.0无此类别"
+    description: "★V2.0.0 新增详情页组件类别——V1.0.0无此类别"
     b_end_variants:
       - id: "DTL-B-001"
         name: "业务单据详情页"
@@ -541,9 +541,9 @@ v2_0_0_depth_supplements:
           - "规格属性表格展示"
           - "关联推荐卡片网格"
 
-  # 模态框组件深度补充（V1.0.0只分确认弹窗/详情弹窗，V2.1.0补充3类分类）
+  # 模态框组件深度补充（V1.0.0只分确认弹窗/详情弹窗，V2.0.0补充3类分类）
   modal_depth:
-    description: "★V2.1.0 模态框3类分类——V1.0.0只分确认/详情，V2.1.0按用途分3类"
+    description: "★V2.0.0 模态框3类分类——V1.0.0只分确认/详情，V2.0.0按用途分3类"
     classification:
       form_dialog:
         id: "DLG-FORM-001"
@@ -575,7 +575,7 @@ v2_0_0_depth_supplements:
 
   # 抽屉组件新增（V1.0.0无抽屉类别）
   drawer:
-    description: "★V2.1.0 新增抽屉组件类别——V1.0.0无此类别"
+    description: "★V2.0.0 新增抽屉组件类别——V1.0.0无此类别"
     b_end_variants:
       - id: "DRW-001"
         name: "详情抽屉"

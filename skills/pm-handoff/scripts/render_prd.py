@@ -17,18 +17,140 @@ import sys
 from pathlib import Path
 from typing import List, Tuple
 
+SAFE_URL_RE = re.compile(r"^(?:https?://|mailto:|#|/|\./|\.\./|[A-Za-z0-9_.-]+(?:/|$))", re.IGNORECASE)
+UNSAFE_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
-def md_inline(text: str) -> str:
-    s = html.escape(text)
-    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
-    s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
-    s = re.sub(r"\*([^*]+)\*", r"<em>\1</em>", s)
-    s = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2" target="_blank" rel="noopener">\1</a>', s)
+
+def _is_safe_url(url: str) -> bool:
+    u = url.strip()
+    if not u:
+        return False
+    if u.lower().startswith(("http://", "https://", "mailto:", "#", "/", "./", "../")):
+        return True
+    if UNSAFE_SCHEME_RE.match(u):
+        return False
+    return bool(SAFE_URL_RE.match(u))
+
+
+def _apply_badges_and_emphasis(escaped: str) -> str:
+    s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
+    s = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", s)
+    s = re.sub(r"~~([^~]+)~~", r"<del>\1</del>", s)
     s = re.sub(r"\b(P0)\b", r'<span class="badge badge-p0">\1</span>', s)
     s = re.sub(r"\b(P1)\b", r'<span class="badge badge-p1">\1</span>', s)
     s = re.sub(r"\b(P2)\b", r'<span class="badge badge-p2">\1</span>', s)
     s = re.sub(r"\b((?:UC|BR|FR|EVT|US)-[A-Za-z0-9_-]+)\b", r'<span class="badge badge-id">\1</span>', s)
     return s
+
+
+def md_inline(text: str) -> str:
+    """安全渲染行内 Markdown：隔离行内代码与链接属性，防止徽章/斜体破坏 DOM 与危险协议注入。"""
+    tokens: List[str] = []
+
+    def stash(html_snippet: str) -> str:
+        idx = len(tokens)
+        tokens.append(html_snippet)
+        return f"\x00TOK{idx}\x00"
+
+    def repl_code(m: re.Match[str]) -> str:
+        return stash(f"<code>{html.escape(m.group(1))}</code>")
+
+    work = re.sub(r"`([^`]+)`", repl_code, text)
+
+    def repl_link(m: re.Match[str]) -> str:
+        label_raw = m.group(1)
+        url_raw = m.group(2).strip()
+        label_html = _apply_badges_and_emphasis(html.escape(label_raw))
+        for idx, tok in enumerate(tokens):
+            label_html = label_html.replace(f"\x00TOK{idx}\x00", tok)
+        if not _is_safe_url(url_raw):
+            return stash(label_html)
+        safe_href = html.escape(url_raw, quote=True)
+        return stash(f'<a href="{safe_href}" target="_blank" rel="noopener noreferrer">{label_html}</a>')
+
+    work = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", repl_link, work)
+    work = _apply_badges_and_emphasis(html.escape(work))
+
+    for idx, tok in enumerate(tokens):
+        work = work.replace(f"\x00TOK{idx}\x00", tok)
+    return work
+
+
+def split_table_row(line: str) -> List[str]:
+    """切分 Markdown 表格行，正确忽略反引号内及转义 \\| 的竖线。"""
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|") and not s.endswith("\\|"):
+        s = s[:-1]
+    cells: List[str] = []
+    buf: List[str] = []
+    in_code = False
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "\\" and i + 1 < len(s) and s[i + 1] == "|":
+            buf.append("|")
+            i += 2
+            continue
+        if ch == "`":
+            in_code = not in_code
+            buf.append(ch)
+        elif ch == "|" and not in_code:
+            cells.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+        i += 1
+    cells.append("".join(buf).strip())
+    return cells
+
+
+def render_list_block(lines: List[str], start: int) -> Tuple[str, int]:
+    """支持缩进嵌套的有序/无序列表渲染。"""
+    n = len(lines)
+    i = start
+    items: List[Tuple[int, str, str]] = []
+    while i < n:
+        ln = lines[i]
+        m_ul = re.match(r"^(\s*)[-*+]\s+(.*)$", ln)
+        m_ol = re.match(r"^(\s*)\d+\.\s+(.*)$", ln)
+        if m_ul:
+            indent = len(m_ul.group(1).replace("\t", "  "))
+            t = m_ul.group(2)
+            t = re.sub(r"^\[x\]\s*", "✅ ", t, flags=re.IGNORECASE)
+            t = re.sub(r"^\[\s\]\s*", "⬜ ", t)
+            items.append((indent, "ul", t))
+            i += 1
+        elif m_ol:
+            indent = len(m_ol.group(1).replace("\t", "  "))
+            items.append((indent, "ol", m_ol.group(2)))
+            i += 1
+        else:
+            break
+
+    html_parts: List[str] = []
+    stack: List[Tuple[int, str]] = []
+
+    for indent, tag, content in items:
+        if not stack or indent > stack[-1][0]:
+            html_parts.append(f"<{tag}>")
+            stack.append((indent, tag))
+        else:
+            while len(stack) > 1 and indent < stack[-1][0]:
+                _, prev_tag = stack.pop()
+                html_parts.append(f"</{prev_tag}>")
+            if stack[-1][1] != tag:
+                _, prev_tag = stack.pop()
+                html_parts.append(f"</{prev_tag}><{tag}>")
+                stack.append((indent, tag))
+        html_parts.append(f"<li>{md_inline(content)}</li>")
+
+    while stack:
+        _, prev_tag = stack.pop()
+        html_parts.append(f"</{prev_tag}>")
+
+    return "".join(html_parts), i
 
 
 def markdown_to_html(md_text: str) -> Tuple[str, List[Tuple[int, str, str]]]:
@@ -56,7 +178,7 @@ def markdown_to_html(md_text: str) -> Tuple[str, List[Tuple[int, str, str]]]:
                 out.append(f'<pre><code class="lang-{html.escape(lang)}">{html.escape(code)}</code></pre>')
             continue
 
-        hm = re.match(r"^(#{1,4})\s+(.+)$", line)
+        hm = re.match(r"^(#{1,6})\s+(.+)$", line)
         if hm:
             lvl = len(hm.group(1))
             title = hm.group(2).strip()
@@ -74,11 +196,17 @@ def markdown_to_html(md_text: str) -> Tuple[str, List[Tuple[int, str, str]]]:
             continue
 
         if "|" in line and i + 1 < n and re.match(r"^\s*\|?[\s:-]+\|[\s|:-]*$", lines[i + 1]):
-            headers = [c.strip() for c in line.strip().strip("|").split("|")]
+            headers = split_table_row(line)
+            col_count = len(headers)
             i += 2
             rows = []
             while i < n and "|" in lines[i] and lines[i].strip():
-                rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
+                r = split_table_row(lines[i])
+                if len(r) < col_count:
+                    r.extend([""] * (col_count - len(r)))
+                elif len(r) > col_count:
+                    r = r[:col_count]
+                rows.append(r)
                 i += 1
             th = "".join(f"<th>{md_inline(h)}</th>" for h in headers)
             tbody = "".join("<tr>" + "".join(f"<td>{md_inline(c)}</td>" for c in r) + "</tr>" for r in rows)
@@ -93,24 +221,9 @@ def markdown_to_html(md_text: str) -> Tuple[str, List[Tuple[int, str, str]]]:
             out.append(f"<blockquote>{'<br/>'.join(md_inline(x) for x in qs)}</blockquote>")
             continue
 
-        if re.match(r"^\s*[-*+]\s+", line):
-            items = []
-            while i < n and re.match(r"^\s*[-*+]\s+", lines[i]):
-                t = re.sub(r"^\s*[-*+]\s+", "", lines[i])
-                t = re.sub(r"^\[x\]\s*", "✅ ", t, flags=re.IGNORECASE)
-                t = re.sub(r"^\[\s\]\s*", "⬜ ", t)
-                items.append(f"<li>{md_inline(t)}</li>")
-                i += 1
-            out.append(f"<ul>{''.join(items)}</ul>")
-            continue
-
-        if re.match(r"^\s*\d+\.\s+", line):
-            items = []
-            while i < n and re.match(r"^\s*\d+\.\s+", lines[i]):
-                t = re.sub(r"^\s*\d+\.\s+", "", lines[i])
-                items.append(f"<li>{md_inline(t)}</li>")
-                i += 1
-            out.append(f"<ol>{''.join(items)}</ol>")
+        if re.match(r"^\s*(?:[-*+]|\d+\.)\s+", line):
+            list_html, i = render_list_block(lines, i)
+            out.append(list_html)
             continue
 
         if not stripped:
@@ -119,7 +232,7 @@ def markdown_to_html(md_text: str) -> Tuple[str, List[Tuple[int, str, str]]]:
 
         ps = [line]
         i += 1
-        while i < n and lines[i].strip() and not re.match(r"^(#{1,4}\s|```|>|\s*[-*+]\s|\s*\d+\.\s|[-*_]{3,}$)", lines[i]):
+        while i < n and lines[i].strip() and not re.match(r"^(#{1,6}\s|\s*```|>|\s*[-*+]\s|\s*\d+\.\s|[-*_]{3,}$)", lines[i]):
             if "|" in lines[i] and i + 1 < n and re.match(r"^\s*\|?[\s:-]+\|[\s|:-]*$", lines[i + 1]):
                 break
             ps.append(lines[i])
@@ -184,6 +297,7 @@ def main() -> int:
   h1 {{ font-size: 28px; margin-top: 0; }}
   h2 {{ font-size: 21px; margin-top: 36px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }}
   h3 {{ font-size: 17px; margin-top: 24px; }}
+  h4, h5, h6 {{ font-size: 15px; margin-top: 18px; }}
   code {{ background: var(--code-bg); padding: 2px 6px; border-radius: 5px; font-size: 0.9em; }}
   pre {{ background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--border); }}
   pre code {{ background: none; padding: 0; }}
@@ -204,7 +318,7 @@ def main() -> int:
 </head>
 <body>
   <aside>
-    <div class="brand">PM-OS 2.1 HTML PRD</div>
+    <div class="brand">PM-OS 3.0 HTML PRD</div>
     <input class="search-box" id="tocSearch" placeholder="过滤目录章节..." />
     <nav class="toc" id="tocNav">{toc_html}</nav>
   </aside>

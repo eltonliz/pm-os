@@ -1,0 +1,127 @@
+# ============================================
+# ai_product-knowledge.yml — AI 产品经理工程领域知识库
+# 版本：v1.0.0 | 覆盖：Copilot/RAG/Agent/Workflow 范式、模型路由与降级、幻觉拦截、Eval评测门禁、Token成本SLA与数据飞轮
+# ============================================
+
+domain:
+  name: "AI 产品经理（LLM 应用、RAG、Agent 与评测飞轮）"
+  category: "ai_product"
+  version: "v1.0.0"
+  created: "2026-12-15"
+  last_updated: "2026-12-15"
+  sources: ["企业级 LLM/RAG/Agent 工程落地实践、Eval 评测体系与 AI 安全护栏标准"]
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+
+  part1_swimlanes:
+    description: "AI 产品开发、评测、安全与业务协作角色"
+    roles:
+      - id: "ROLE_AI_USER"
+        name: "终端用户（业务人员/消费者）"
+        responsibilities: ["发起自然语言提问或任务指令", "核对引用溯源与确认高危操作", "提交 👍/👎 与修正反馈"]
+        permissions: ["仅检索自身权限范围内的知识库文档（RAG 权限前置过滤）"]
+      - id: "ROLE_AI_PM_EVAL"
+        name: "AI 产品经理 / 评测标注员"
+        responsibilities: ["维护黄金评测集（Golden Dataset）", "定义上线准确率与幻觉率门禁", "标注 Badcase 驱动迭代"]
+        permissions: ["配置 Prompt 版本、发布灰度路由与拦截发布不达标版本"]
+      - id: "ROLE_AI_PLATFORM"
+        name: "模型网关与安全护栏系统"
+        responsibilities: ["主备模型路由与超时熔断降级", "PII 脱敏、Prompt 注入检测与输出格式校验", "Token 计量与租户配额限流"]
+        permissions: ["阻断越权工具调用", "触发预算熔断降级"]
+
+  part2_flows:
+    description: "RAG + Agent 执行与人机协同状态机"
+    standard_flows:
+      - id: "FL-AI-001"
+        name: "带权限过滤的 RAG 检索增强与溯源回答流程"
+        trigger: "用户发起知识问答或分析请求"
+        steps:
+          - "1. 输入护栏（Input Guard）：检测 Prompt 注入、敏感词与 PII 脱敏（如手机号/银行卡掩码后送模型）"
+          - "2. 权限前置检索（Pre-filter RAG）：先按 user_id / tenant_id / doc_acl 过滤可访问文档，再做向量+关键词（BM25）混合召回与 Rerank 重排"
+          - "3. 置信度拒答判断：若 Top-K 最高相关性分数低于阈值，直接回复“知识库暂无依据”并引导转人工/反馈，严禁模型强行编造"
+          - "4. 流式输出带可点击原文引用锚点 `[cite]` 的回答，并异步记录 Trace_ID 供评测与飞轮回流"
+      - id: "FL-AI-002"
+        name: "Agent 工具调用与 Human-in-the-loop 高危确认流程"
+        trigger: "Agent 规划出需要调用外部工具（查库/创建单据/退款/发邮件）的步骤"
+        steps:
+          - "1. 校验工具白名单与用户自身权限（Agent 权限 <= 当前登录用户权限，严禁提权）"
+          - "2. 只读类工具（查询/检索）直接执行并记录入参出参；写操作/资金/外发类工具进入 pending_human_confirm 状态"
+          - "3. 向用户展示结构化确认卡片（明确即将执行的参数、影响对象与不可逆风险），人工点击确认后才真正执行工具"
+          - "4. 单次任务达到 max_steps（如 8 步）或 Token 上限强制优雅终止并返回已收集的中间结论"
+    state_machines:
+      - entity: "AI 任务执行会话（ENT_AI_RUN）"
+        states: ["guard_checking", "retrieving", "reasoning", "awaiting_confirm", "tool_executing", "streaming", "fallback_degraded", "completed", "blocked", "failed"]
+        transitions:
+          - from: "guard_checking"
+            to: "blocked"
+            trigger: "命中 Prompt 注入或合规红线"
+            postaction: "返回标准拒答话术，不调用大模型"
+          - from: "guard_checking"
+            to: "retrieving"
+            trigger: "输入安全校验通过"
+          - from: "retrieving"
+            to: "reasoning"
+            trigger: "权限过滤后召回上下文完成"
+          - from: "reasoning"
+            to: "awaiting_confirm"
+            trigger: "命中高危写操作工具调用"
+            precondition: "生成人类可读参数预览卡片"
+          - from: "awaiting_confirm"
+            to: "tool_executing"
+            trigger: "用户显式点击确认执行"
+          - from: "awaiting_confirm"
+            to: "completed"
+            trigger: "用户拒绝或超时取消（默认 10 分钟超时自动取消）"
+          - from: "reasoning"
+            to: "fallback_degraded"
+            trigger: "主模型超时(>15s)/限流/返回非法 JSON"
+            postaction: "自动切换备用小模型或传统规则模板兜底"
+          - from: "tool_executing"
+            to: "streaming"
+            trigger: "工具返回结果继续生成总结"
+          - from: "streaming"
+            to: "completed"
+            trigger: "输出完整通过 Output Guard，写入 Trace 日志"
+
+  part5_solution:
+    description: "AI 产品工程核心最佳实践与致命反模式"
+    best_practices:
+      - "先有评测集（Eval）再上线 Prompt：每次改 Prompt/切模型/换切片参数，必须跑通黄金测试集（Faithfulness/Answer Relevance/Tool Accuracy），不达标严禁全量发布"
+      - "RAG 权限必须在检索前（Pre-filtering）注入，绝对不能先召回全库 Top-10 再事后过滤权限（会导致无权用户看到空结果或通过回答泄露机密）"
+      - "把模型当作不可靠外部依赖：所有结构化输出必须经过 Schema 校验 + 最多 1~2 次自动修复重试 + 降级兜底；流式输出中遇到错误不能中断卡死"
+      - "明确任务自动化边界：能用确定性规则/SQL 算的绝不让 LLM 估算（例如金额加减、库存扣减必须调工具或确定性代码）"
+      - "建立数据飞轮：将用户的 👎 点踩、手动修改采纳率（Edit Distance）、超时放弃转化为下周回归测试集用例"
+    common_pitfalls:
+      - "用“我觉得效果还不错”代替量化 Eval 评测，换个模型版本线上准确率暴跌没人知道"
+      - "给 Agent 挂载高危写接口（删除/退款/发邮件）却不做 Human-in-the-loop 二次确认，被一句话 Prompt 注入打穿"
+      - "企业内部 RAG 没做文档 ACL 隔离，实习生一问“高管今年奖金方案”全被检索出来"
+      - "未设单轮/单日 Token 预算和 Agent 最大循环步数，遇到死循环一晚上烧光月度 API 额度"
+
+  part17_business_data_objects:
+    description: "AI 产品核心追踪实体"
+    data_objects:
+      - object_id: "ENT_AI_TRACE"
+        name: "AI 请求全链路 Trace"
+        fields:
+          - { field_name: "trace_id", field_type: "string", required: true, description: "全链路追踪 ID" }
+          - { field_name: "tenant_id", field_type: "string", required: true, description: "租户隔离标识" }
+          - { field_name: "model_used", field_type: "string", required: true, description: "实际路由命中的模型" }
+          - { field_name: "prompt_version", field_type: "string", required: true, description: "Prompt 版本号" }
+          - { field_name: "input_tokens", field_type: "int", required: true, description: "输入 Token 消耗" }
+          - { field_name: "output_tokens", field_type: "int", required: true, description: "输出 Token 消耗" }
+          - { field_name: "latency_ms", field_type: "int", required: true, description: "首字延迟 TTFT 与总耗时" }
+          - { field_name: "user_feedback", field_type: "enum", required: false, description: "用户反馈（up/down/edited/none）" }
+
+  part19_business_rules:
+    description: "AI 产品工程硬性红线"
+    rules:
+      - rule_id: "BR-AI-001"
+        name: "RAG 权限前置与低置信度拒答"
+        action: "检索前强制过滤文档 ACL（doc_acl ∩ user_roles != empty）；Top-K 相关性低于阈值时必须拒答或转人工，严禁无依据幻觉编造。"
+      - rule_id: "BR-AI-002"
+        name: "Agent 权限降级与高危二次确认"
+        action: "Agent 工具调用严格继承当前用户最小权限；任何写库、资金、外发类工具必须经用户点击结构化确认卡片后方可执行。"
+      - rule_id: "BR-AI-003"
+        name: "Eval 门禁与主备模型降级"
+        action: "Prompt/模型变更上线前必须在黄金评测集通过准确率与幻觉率阈值；主模型超时或 429 限流时自动降级备选模型，单任务严格受 max_steps 与 Token 预算约束。"

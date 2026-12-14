@@ -1,0 +1,99 @@
+# ============================================
+# finance-knowledge.yml — 企业财务、业财融合与数电票领域知识库
+# 版本：v1.0.0 | 覆盖：业财自动凭证、数电票开票与红冲、银企直连付款、月结关账与账期锁
+# ============================================
+
+domain:
+  name: "企业财务（业财融合、数电票与关账）"
+  category: "finance"
+  version: "v1.0.0"
+  created: "2026-12-15"
+  last_updated: "2026-12-15"
+  sources: ["业财一体化、国家数电票（全电发票）规范与企业总账关账实践"]
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+
+  part1_swimlanes:
+    description: "财务核算、开票与出纳多岗位分离矩阵"
+    roles:
+      - id: "ROLE_BIZ_APPLICANT"
+        name: "业务申请方（发起开票/报销/请款）"
+        responsibilities: ["提交业务单据与开票信息", "核对合同与实收明细"]
+        permissions: ["发起开票/付款申请（无审核与打款权）"]
+      - id: "ROLE_FIN_ACCOUNTANT"
+        name: "总账与税务会计"
+        responsibilities: ["凭证模板配置与过账审核", "数电票开具与红冲", "月结对账与关账"]
+        permissions: ["审核单据与凭证", "操作会计期间开闭（严禁兼任出纳付款）"]
+      - id: "ROLE_CASHIER"
+        name: "出纳专员"
+        responsibilities: ["银企直连复核付款", "银行回单认领与流水勾对"]
+        permissions: ["执行银行付款指令（严禁修改业务单据金额）"]
+
+  part2_flows:
+    description: "数电票开票与红冲状态机"
+    standard_flows:
+      - id: "FL-FNC-001"
+        name: "数电票自动开票与退货红冲流程"
+        trigger: "订单确认收货过售后期或客户发起开票申请"
+        steps:
+          - "1. 校验可开票余额 = 已实收金额 - 累计已开蓝票净额（含红冲回滚额）"
+          - "2. 校验商品税收分类编码与税率（如 13% / 9% / 6%），价税分离计算不含税价与税额"
+          - "3. 调用税控/数电票平台接口开具蓝字发票并回传版式文件（OFD/PDF/XML）"
+          - "4. 发生全额或部分退货时，必须先开具《红字发票信息确认单》再开具红字数电票，回补可开票余额"
+    state_machines:
+      - entity: "发票申请单（ENT_INVOICE）"
+        states: ["pending_audit", "issuing", "issued_blue", "issue_failed", "red_confirming", "red_issued"]
+        transitions:
+          - from: "pending_audit"
+            to: "issuing"
+            trigger: "税务审核通过并提交开票"
+            precondition: "绑定幂等键 invoice_req_no"
+          - from: "issuing"
+            to: "issued_blue"
+            trigger: "税局返回发票号码与版式文件"
+          - from: "issuing"
+            to: "issue_failed"
+            trigger: "税号无效/授信额度不足/接口异常"
+            postaction: "释放占用可开票余额并通知申请人修改抬头"
+          - from: "issued_blue"
+            to: "red_confirming"
+            trigger: "业务退货/开票有误发起红冲"
+          - from: "red_confirming"
+            to: "red_issued"
+            trigger: "购方确认红字确认单且红票开具成功"
+            postaction: "释放对应金额的可开票余额"
+
+  part5_solution:
+    description: "业财融合核心最佳实践与合规红线"
+    best_practices:
+      - "所有已过账财务凭证与会计流水绝对不可物理删除或原地 UPDATE，错账必须生成红字冲销凭证（Reversal）"
+      - "严格执行会计期间锁（Period Lock）：某月关账后，禁止向该已关账期间补录业务单据或倒签日期，调整统一计入当前开放期间"
+      - "数电票开票价税合计拆解必须校验：不含税金额 + 税额 == 价税合计，尾差按税局规范吸收至不含税金额"
+      - "银企直连付款单必须实现 制单（业务）≠ 复核（会计）≠ 付款（出纳）三岗分离"
+    common_pitfalls:
+      - "部分退款未同步触发红冲导致客户白拿发票同时退回现金"
+      - "跨月退货直接修改上月已关账凭证，导致财务报表期初期末永远对不上"
+      - "银企直连状态为“银行处理中”时超时重试再次打款，引发重复对外付款"
+
+  part17_business_data_objects:
+    description: "财务核算核心实体"
+    data_objects:
+      - object_id: "ENT_VOUCHER"
+        name: "会计凭证"
+        fields:
+          - { field_name: "voucher_id", field_type: "string", required: true, description: "凭证主键" }
+          - { field_name: "accounting_period", field_type: "string", required: true, description: "会计期间（YYYY-MM）" }
+          - { field_name: "debit_total_fen", field_type: "bigint", required: true, description: "借方合计（分）" }
+          - { field_name: "credit_total_fen", field_type: "bigint", required: true, description: "贷方合计（分）" }
+          - { field_name: "is_posted", field_type: "boolean", required: true, description: "是否已过账（过账后只读）" }
+
+  part19_business_rules:
+    description: "财务会计与税务红线规则"
+    rules:
+      - rule_id: "BR-FNC-001"
+        name: "借贷必相等与已过账不可变"
+        action: "任意凭证必须严格满足 debit_total_fen == credit_total_fen；is_posted == true 或所属 accounting_period 已关账时严禁修改或删除，只允许生成冲销凭证。"
+      - rule_id: "BR-FNC-002"
+        name: "开票余额校验与红冲前置"
+        action: "开票额 <= 实收可开票余额；已开蓝票订单全额退款时，必须前置校验已开红票或拦截退款待税务确认。"

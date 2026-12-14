@@ -1,0 +1,103 @@
+# ============================================
+# cross_border-knowledge.yml — 跨境电商领域知识库
+# 版本：v1.0.0 | 覆盖：多币种汇率锁汇、三单对碰清关、保税/直邮/海外仓、退税与关税计算
+# ============================================
+
+domain:
+  name: "跨境电商（多币种、清关与海外仓）"
+  category: "cross_border"
+  version: "v1.0.0"
+  created: "2026-12-15"
+  last_updated: "2026-12-15"
+  sources: ["跨境电商进口三单对碰（1210保税/9610直邮）与出海独立站/海外仓通用建模"]
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+
+  part1_swimlanes:
+    description: "跨境交易与关务多角色职责"
+    roles:
+      - id: "ROLE_OVERSEAS_BUYER"
+        name: "跨境买家"
+        responsibilities: ["实名订购人信息核验（进口）", "多币种结算下单"]
+        permissions: ["选择结算币种", "查看物流清关轨迹", "申请跨境售后"]
+      - id: "ROLE_CUSTOMS_SYSTEM"
+        name: "海关/电子口岸系统"
+        responsibilities: ["接收订单/支付单/运单三单对碰", "核验年度个人跨境额度", "放行/查验/退单"]
+        permissions: ["下发清关放行或退单回执"]
+      - id: "ROLE_OVERSEAS_WMS"
+        name: "海外仓 / 保税仓系统"
+        responsibilities: ["头程备货入库", "海关放行后拣货出库", "退货海外仓质检"]
+        permissions: ["上报库存与出库单号"]
+      - id: "ROLE_CROSS_FINANCE"
+        name: "跨境财务专员"
+        responsibilities: ["锁汇与汇兑损益核算", "出口退税单证匹配", "渠道外币结算对账"]
+        permissions: ["配置汇率加点与锁汇规则", "导出结汇对账单"]
+
+  part2_flows:
+    description: "跨境清关与海外仓履约状态机"
+    standard_flows:
+      - id: "FL-CB-001"
+        name: "跨境进口三单对碰清关主流程"
+        trigger: "买家完成外币或人民币锁汇支付"
+        steps:
+          - "1. 校验订购人与支付人实名一致性 + 个人年度跨境额度（如单次/年度限额）"
+          - "2. 锁定下单快照汇率，计算商品税费（综合税/行邮税）与实付总额"
+          - "3. 异步并发推送 订单电子数据 + 支付单（由支付机构直推） + 物流运单至电子口岸"
+          - "4. 海关三单对碰放行后通知保税仓出库；若查验/实名不一致则进入清关异常人工/退款流程"
+    state_machines:
+      - entity: "跨境清关单（ENT_CUSTOMS_DECLARATION）"
+        states: ["pending_push", "pushed", "customs_inspecting", "cleared", "rejected_by_customs", "cancelled"]
+        transitions:
+          - from: "pending_push"
+            to: "pushed"
+            trigger: "三单推送成功"
+            precondition: "订购人姓名/身份证/手机号与支付人实名一致"
+          - from: "pushed"
+            to: "cleared"
+            trigger: "海关放行回执"
+          - from: "pushed"
+            to: "customs_inspecting"
+            trigger: "命中海关布控查验"
+          - from: "customs_inspecting"
+            to: "cleared"
+            trigger: "查验通过放行"
+          - from: "pushed"
+            to: "rejected_by_customs"
+            trigger: "实名不符/超额/违禁退单"
+            postaction: "触发原路原币种退款并释放保税库存"
+
+  part5_solution:
+    description: "跨境电商核心最佳实践与高发深坑"
+    best_practices:
+      - "下单瞬间生成汇率快照（rate_snapshot_id + 锁汇有效期，如 15 分钟），支付与退款均按快照汇率或原币种原路退回，严禁用实时汇率直接退款产生套利"
+      - "订单表同时记录 原币种金额（如 USD 分）+ 本位币折算金额（CNY 分）+ 汇率精度（8位小数或万分位），独立核算汇兑损益"
+      - "进口电商下单页必须前置提示“订购人须与付款人一致”，避免支付后三单对碰失败导致高额退单客服成本"
+      - "海外仓头程调拨与尾程派送拆分两段物流轨迹，支持预售转现与多时区 SLA 计算"
+    common_pitfalls:
+      - "用人民币展示但以外币扣款时未锁定汇率窗口，汇率波动导致退款金额高于实收或低于实付"
+      - "多货币金额混用同一整型字段未带 currency 币种枚举（ISO 4217），导致 USD 与 JPY 100 倍换算灾难（JPY 无小数位）"
+      - "跨境退货逆向物流成本高于货值，未设置“仅退款不退货”或“海外仓本地销毁/折价二次上架”阈值规则"
+
+  part17_business_data_objects:
+    description: "跨境交易核心实体"
+    data_objects:
+      - object_id: "ENT_CB_ORDER"
+        name: "跨境订单"
+        fields:
+          - { field_name: "order_id", field_type: "string", required: true, description: "跨境订单号" }
+          - { field_name: "currency_code", field_type: "string", required: true, description: "结算币种 ISO 4217（USD/EUR/JPY/CNY）" }
+          - { field_name: "minor_unit_amount", field_type: "bigint", required: true, description: "最小货币单位金额（如 USD 分、JPY 元）" }
+          - { field_name: "fx_rate_micro", field_type: "bigint", required: true, description: "下单锁定汇率（放大 10^6 倍整数存储）" }
+          - { field_name: "tax_amount_minor", field_type: "bigint", required: true, description: "跨境税费（最小货币单位）" }
+          - { field_name: "hs_code", field_type: "string", required: true, description: "海关商品编码 HS Code" }
+
+  part19_business_rules:
+    description: "跨境业务核心规则"
+    rules:
+      - rule_id: "BR-CB-001"
+        name: "币种最小精度与原币种原路退款"
+        action: "所有外币金额按 ISO 4217 最小精度（USD=2位, JPY=0位）存储整数；退款严格按原支付币种与原支付渠道退回，汇兑损益记入独立财务科目。"
+      - rule_id: "BR-CB-002"
+        name: "三单一致性与限额拦截"
+        action: "推送海关前强制校验支付实名与订购人身份证一致；年度跨境消费超限额时提前阻断下单并引导转一般贸易链路。"
