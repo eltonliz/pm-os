@@ -41,7 +41,7 @@ jobs:
               print(f"JSON OK: {jf}")
 
           cmds = sorted((root / "commands").glob("pm-*.md"))
-          assert len(cmds) == 8, f"Expected 8 commands, found {len(cmds)}"
+          assert len(cmds) == 9, f"Expected 9 commands, found {len(cmds)}"
 
           agents = sorted((root / "agents").glob("*.md"))
           assert len(agents) == 4, f"Expected 4 agents, found {len(agents)}"
@@ -50,7 +50,7 @@ jobs:
               assert re.match(r"^---\nname: [a-z-]+\ndescription: .+", txt), f"Invalid agent frontmatter: {ag}"
 
           skills = sorted((root / "skills").glob("pm-*/SKILL.md"))
-          assert len(skills) == 12, f"Expected 12 skills, found {len(skills)}"
+          assert len(skills) == 13, f"Expected 13 skills, found {len(skills)}"
           for sm in skills:
               txt = sm.read_text(encoding="utf-8")
               assert re.match(r"^---\nname: pm-[a-z-]+\ndescription: .+\n---", txt), f"Invalid frontmatter: {sm}"

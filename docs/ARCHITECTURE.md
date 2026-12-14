@@ -1,12 +1,12 @@
-# PM-OS 2.1 体系架构与团队扩展指南
+# PM-OS 2.2 体系架构与团队扩展指南
 
-> 本文档面向技术型产品经理、研发负责人与效能工程师，说明 PM-OS 2.1 的**五层插件架构设计原理**、**跨 AI IDE 适配机制**以及**二次定制扩展规范**。
+> 本文档面向技术型产品经理、研发负责人与效能工程师，说明 PM-OS 2.2 的**五层插件架构设计原理**、**跨 AI IDE 适配机制**以及**二次定制扩展规范**。
 
 ---
 
 ## 一、设计演进：从重型规则仓到五层轻盈插件
 
-传统 AI 工作流常见问题是把所有提示词、门禁和标准塞进上万行 YAML，导致上下文爆炸、多文件同步断裂、且只能锁死在单一 IDE 中。PM-OS 2.1 通过以下 4 项核心架构重构解决这些痛点：
+传统 AI 工作流常见问题是把所有提示词、门禁和标准塞进上万行 YAML，导致上下文爆炸、多文件同步断裂、且只能锁死在单一 IDE 中。PM-OS 2.2 通过以下 4 项核心架构重构解决这些痛点：
 
 1. **自包含与渐进式披露（Progressive Disclosure）**：遵循 AAIF / `agentskills.io` 开放标准，平时仅注入轻量规则与 Skill 一句话元数据，真正命中阶段才加载对应 `SKILL.md`、模板与行业库，避免一次性加载全部参考资料。
 2. **领域知识随 Skill 打包**：15 份实战行业知识 YAML 与零依赖检索器直接内嵌在 `skills/pm-prd/` 中，用户通过任何方式安装到任意目录都能直接运行，彻底告别固定工作区绑定。
@@ -57,7 +57,7 @@ flowchart TD
 每次更新或合并 PR 自动执行 5 项校验：
 1. `install.sh` Shell 语法检查（`bash -n`）
 2. 全仓 39 份 `.yml` 严格 YAML 语法解析
-3. 全部 8 份 JSON 清单 + 8 Commands + 4 Subagents + 12 Skills Frontmatter 与内部文件引用检查
+3. 全部 8 份 JSON 清单 + 9 Commands + 4 Subagents + 13 Skills Frontmatter 与内部文件引用检查
 4. `domain_match.py` 与 `render_prd.py` 回归测试
 5. `hooks/prd_guard.py` 双端协议（Claude Code + Antigravity）触发测试
 

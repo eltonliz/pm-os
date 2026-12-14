@@ -1,5 +1,5 @@
 # PM-OS 行为评测用例：发布前在至少一个目标 IDE 中逐条跑，记录通过/失败与产物链接。
-version: "2.1.0"
+version: "2.2.0"
 cases:
   - id: quick-one-pager
     prompt: "/pm-prd 给现有商城加一个优惠券过期前 3 天提醒，Quick 档"
@@ -19,3 +19,6 @@ cases:
   - id: measure-after-launch
     prompt: "/pm-measure 复盘会员积分体系上线两周的数据"
     expect: ["先对齐指标口径", "样本量与时间窗", "护栏指标检查", "放量/观察/回滚决策"]
+  - id: intake-one-liner
+    prompt: "/pm-run 我想做一个记账APP"
+    expect: ["先展示 D1-D8 完整度评分", "选择题追问每轮至多4题带推荐项", "未确认前不脑暴不写PRD", "产出需求澄清确认稿过拍板点0"]

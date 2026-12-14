@@ -32,8 +32,8 @@ cmds = sorted((ROOT / "commands").glob("pm-*.md"))
 skills = sorted((ROOT / "skills").glob("pm-*/SKILL.md"))
 agents = sorted((ROOT / "agents").glob("*.md"))
 agents_claude = sorted((ROOT / "agents-claude").glob("*.md"))
-check(len(cmds) == 8, f"commands = {len(cmds)} (expect 8)")
-check(len(skills) == 12, f"skills = {len(skills)} (expect 12)")
+check(len(cmds) == 9, f"commands = {len(cmds)} (expect 9)")
+check(len(skills) == 13, f"skills = {len(skills)} (expect 13)")
 check(len(agents) == 4 and len(agents_claude) == 4,
       f"agents antigravity={len(agents)} claude={len(agents_claude)} (expect 4/4)")
 

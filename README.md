@@ -1,7 +1,7 @@
-# PM-OS 2.1 — 五层一体开源跨平台 AI 产品经理工作流插件
+# PM-OS 2.2 — 五层一体开源跨平台 AI 产品经理工作流插件
 
 > **免配置直接安装、没有繁琐门禁卡死、不绑定特定工作区。**  
-> 不是零散的 Prompt 合集，而是一套完整的 **五层架构 AI 产品经理工作流插件（Commands + 独立 Subagent 评审团 + 12 个自包含 Skills & 16 份行业知识库 + 无感质量护栏 Hooks + Playwright/Context7 MCP）**。  
+> 不是零散的 Prompt 合集，而是一套完整的 **五层架构 AI 产品经理工作流插件（Commands + 独立 Subagent 评审团 + 13 个自包含 Skills & 16 份行业知识库 + 无感质量护栏 Hooks + Playwright/Context7 MCP）**。  
 > 原生支持 **Claude Code · Google Antigravity · OpenAI Codex · Cursor · Windsurf · 字节 Trae · 腾讯 CodeBuddy · 阿里 Qoder**。
 
 ---
@@ -10,16 +10,16 @@
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ Layer 1: Commands（8 个一键快捷入口）                                     │
-│   /pm-run（一句话端到端全自动流水线，仅在 3 个拍板点停下）                 │
-│   /pm-brainstorm · /pm-prd · /pm-redteam · /pm-prototype · /pm-change   │
+│ Layer 1: Commands（9 个一键快捷入口）                                     │
+│   /pm-run（一句话先追问澄清确认，再端到端流水线，拍板点 ⓪①②③）                 │
+│   /pm-intake（需求澄清追问）· /pm-brainstorm · /pm-prd · /pm-redteam · /pm-prototype · /pm-change   │
 │   /pm-handoff · /pm-measure（上线复盘）                                  │
 ├─────────────────────────────────────────────────────────────────────────┤
 │ Layer 2: Subagents（4 个真正隔离上下文的独立评审官）                      │
 │   redteam-breaker(破坏者) · redteam-bypasser(绕过者)                     │
 │   arch-reviewer(首席架构官) · ux-reviewer(体验总监)                       │
 ├─────────────────────────────────────────────────────────────────────────┤
-│ Layer 3: Skills（12 个 AAIF 标准自包含 Skill，按需渐进加载按需加载） │
+│ Layer 3: Skills（13 个 AAIF 标准自包含 Skill，按需渐进加载按需加载） │
 │   内置 16 份行业领域知识库 · 3 档实体 PRD 模板 · React/Vue 原型套件       │
 │   内置零依赖 domain_match.py（领域检索）与 render_prd.py（HTML PRD 渲染）│
 ├─────────────────────────────────────────────────────────────────────────┤
@@ -79,6 +79,7 @@ AI 会自动展示进度条并串行推进，只在 **3 个核心决策点** 停
 
 | 命令 / 自然语言 | 作用 | 核心产物 |
 | :--- | :--- | :--- |
+| `/pm-intake` / “我想做个记账APP” | 8 维完整度评分 + 选择题连续追问，确认稿把关后才脑暴 | `docs/00-intake/` |
 | `/pm-brainstorm` / “帮我脑暴” | 多视角脑暴 + 机会树 OST + 竞品拆解 | `docs/00-discover/` |
 | `/pm-prd` / “写份 PRD” | 自动检索 16 份行业库 + Quick/Standard/Deep 三档建模 | `docs/02-prd/` |
 | `/pm-redteam` / “拉红队挑刺” | 并行拉起 4 个独立 Subagent 深度找死锁/越权/套利漏洞 | `docs/03-redteam/` |
@@ -112,9 +113,9 @@ AI 会自动展示进度条并串行推进，只在 **3 个核心决策点** 停
 pm-os/
 ├── plugin.json / hooks.json / mcp_config.json   # Antigravity 原生五层插件配置
 ├── .claude-plugin/ + .mcp.json + hooks/         # Claude Code 原生五层插件配置
-├── commands/                                    # Layer 1: 8 个快捷命令（含 /pm-run 总控）
+├── commands/                                    # Layer 1: 9 个快捷命令（含 /pm-run 总控）
 ├── agents/ + agents-claude/                     # Layer 2: 4 个评审 Subagent（Antigravity / Claude Code 双格式）
-├── skills/                                      # Layer 3: 12 个自包含 AAIF 标准 Skill
+├── skills/                                      # Layer 3: 13 个自包含 AAIF 标准 Skill
 ├── docs/                                        # 产品经理使用手册 & 五层架构扩展指南
 ├── rules/AGENTS.md                              # 跨平台核心协作规则
 ├── install.sh / install.ps1                     # macOS/Linux/Windows 零依赖一键安装脚本
