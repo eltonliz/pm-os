@@ -1,6 +1,6 @@
 ---
 name: pm-prd
-description: 专业 PRD 撰写与深度业务建模，自带 16 份行业领域知识库（电商/支付清结算/ERP/OMS/会员/直播/SCRM/SaaS/营销/物流），支持 Quick 一页纸 / Standard 常规迭代 / Deep 复杂系统三档模式，涵盖生命周期 7 环、时间驱动状态机、事件目录与正逆联动矩阵、UC 用例与 Mermaid 五类图。当用户说“写 PRD”“需求文档”“做业务建模”“画状态机和流程图”“梳理用例和规则”时使用。
+description: 专业 PRD 撰写与深度业务建模，自带 16 份行业领域知识库（电商/支付清结算/ERP/OMS/会员/直播/SCRM/SaaS/营销/物流），先区分产品类型选模板（B 端确定性系统 / AI 概率性产品 / 混合型），再按 Quick / Standard / Deep 三档定深度，涵盖生命周期 7 环、时间驱动状态机、事件目录与正逆联动矩阵、UC 用例与 Mermaid 五类图。当用户说“写 PRD”“需求文档”“做业务建模”“画状态机和流程图”“梳理用例和规则”时使用。
 ---
 
 # PM PRD — 三档自适应 PRD 与硬核业务建模
@@ -16,10 +16,20 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
 若命中 `references/domains/` 中的行业知识文件（电商、直播电商、OMS、ERP 进销存、支付清结算/备付金/逆分账、会员生命周期六环、SCRM、SaaS 多租户、营销秒杀、快递 100），按需读取对应 `.yml`，在 PRD 开头显式引用其标准状态机、公式与避坑规则。
 
 如需实体模板或规范参考，按需查阅本 Skill 目录下的：
-- 三档实体模板：`assets/prd-quick-template.md`、`assets/prd-standard-template.md`、`assets/prd-deep-template.md`
+- 实体模板：`assets/prd-quick-template.md`、`assets/prd-standard-template.md`、`assets/prd-b2b-template.md`（B 端完整版，含字段字典/接口/埋点/验收/回滚）、`assets/prd-ai-template.md`（AI 产品版，含能力边界/评测标准/失败兜底/成本预算）、`assets/prd-deep-template.md`（深度建模节选，与 B 端版配合）
 - 通用规范：`references/metrics-standards.yml`、`references/uml-standards.yml`
 
-## 2. 三档 PRD 模板（按复杂度选用）
+## 2. 先选产品类型模板，再定档位
+
+| 类型 | 判断标准 | 模板 | 核心章 |
+|---|---|---|---|
+| B 端确定性系统 | 规则可写死、状态可枚举、涉资金/库存/权限 | `prd-b2b-template.md` | 生命周期、正逆联动、字段字典、接口、对账、验收 |
+| AI 概率性产品 | 输出不确定、质量靠评测、调用有成本 | `prd-ai-template.md` | 能力边界、评测标准、失败兜底、成本预算、灰度校准 |
+| 混合型 | B 端系统内嵌 AI 功能（如 AI 客服） | B 端为主干 + AI 模板第 4-10 章 | 两套核心章都不得删减 |
+
+选错模板是评审事故：用 B 端模板写 AI 功能会漏评测与兜底，用 AI 模板写交易系统会漏对账与逆向。
+
+## 3. 三档深度（按复杂度选用）
 
 ### A. Quick 档（一页纸需求卡）
 1. 背景、目标与 1~3 个量化指标
@@ -44,7 +54,7 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
 3. **生命周期事件目录（`EVT-xxx`）与正逆联动矩阵**：每个正向动作（如支付加积分/发权益/分账），成对定义逆向动作（退款/取消/降级时如何扣减、冻结、预警）。
 4. **二维交叉决策矩阵**：两个状态维度叠加的复杂逆向场景（如 `退款进度 × 分账状态`），用二维矩阵写死每格动作。
 
-## 3. 输出与交付自检
+## 4. 输出与交付自检
 
 - 写入 `docs/02-prd/PRD-<需求名>-v1.0.md`（或用户指定路径）。
-- 交付前快速自检：无占位符、Mermaid 围栏闭合、UC 与 BR 编号无冲突；完成后建议用 `pm-redteam` 做独立红队挑刺。
+- 交付前按所选模板末尾的完整性自检逐项打勾，并快速自检：无占位符、Mermaid 围栏闭合、UC 与 BR 编号无冲突；完成后建议用 `pm-redteam` 做独立红队挑刺。

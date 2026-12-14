@@ -1,4 +1,4 @@
-# PM-OS 2.2 — 五层一体 AI 产品经理工作流协作规则
+# PM-OS 2.3 — 五层一体 AI 产品经理工作流协作规则
 
 > 适用于 Antigravity、Claude Code、Codex、Cursor、Windsurf、Trae、CodeBuddy、Qoder。
 > 开箱即用，无重型门禁负担——在任意项目目录直接用自然语言或 `/pm-run` 调用即可。
