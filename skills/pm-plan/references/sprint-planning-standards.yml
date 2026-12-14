@@ -1,0 +1,246 @@
+# Sprint 拆解标准（V10.3.0 用户旅程闭环版）
+# 版本: V1.0.0
+# 核心原则: 6种拆解策略 + ★用户旅程闭环拆解 + VCU模型 + 版本大小硬约束+解锁
+#
+# ★V10.3.0 新增：
+#   1. 第6种拆解策略：用户旅程闭环拆解（基于po-3.5 VCU）
+#   2. VCU（版本闭环单元）模型定义
+#   3. 版本大小硬约束+解锁机制
+#   4. 配置优先于开发原则
+#
+# V5.1.3 保留：
+#   1. 5种拆解策略（流程闭环/终端/模块/MVP/混合）
+#   2. 版本粒度三级定义
+#   3. 小版本快迭代策略
+
+version: "V1.0.0"
+name: sprint-planning-standards
+description: Sprint拆解标准——6种策略+VCU模型+版本大小硬约束+解锁机制
+
+# ============================================================
+# 一、6种拆解策略
+# ============================================================
+strategies:
+
+  strategy_1_process_closure:
+    name: "流程闭环拆解"
+    description: "按业务流程闭环拆解——每个Sprint完成一个流程闭环"
+    suitable: "业务流程清晰、各流程相对独立的项目"
+    example: "Sprint1: 商品管理闭环 / Sprint2: 订单管理闭环 / Sprint3: 支付闭环"
+
+  strategy_2_terminal:
+    name: "终端拆解"
+    description: "按终端拆解——每个Sprint完成一个终端"
+    suitable: "多终端项目，各终端功能差异大"
+    example: "Sprint1: PC端管理后台 / Sprint2: H5端用户前台 / Sprint3: APP端"
+
+  strategy_3_module:
+    name: "模块拆解"
+    description: "按模块拆解——每个Sprint完成一个模块"
+    suitable: "模块边界清晰、模块间耦合低"
+    example: "Sprint1: 用户模块 / Sprint2: 商品模块 / Sprint3: 订单模块"
+
+  strategy_4_mvp:
+    name: "MVP拆解"
+    description: "按MVP拆解——先做最小可用版本，逐步增强"
+    suitable: "新项目、需求不明确、需要快速验证"
+    example: "Sprint1: MVP核心功能 / Sprint2: 增强1 / Sprint3: 增强2"
+
+  strategy_5_hybrid:
+    name: "混合拆解"
+    description: "多种策略组合——不同Sprint用不同策略"
+    suitable: "复杂项目，单一策略无法覆盖"
+    example: "Sprint1: MVP(策略4) / Sprint2: 流程闭环(策略1) / Sprint3: 终端(策略2)"
+
+  # ★V10.3.0 新增策略
+  strategy_6_user_journey_closure:
+    name: "★用户旅程闭环拆解"
+    description: "★V10.3.0新增——基于po-3.5 VCU拆解，每个Sprint完成一个用户旅程闭环"
+    suitable: "所有项目（推荐默认策略）——用户可感知价值闭环"
+    example: "Sprint1: Type-A单角色单场景闭环 / Sprint2: Type-B单角色多场景串联闭环 / Sprint3: Type-C多角色协作闭环"
+    advantage: "每个Sprint交付的是用户可感知的价值闭环，不是'做完了一批功能'"
+    prerequisite: "po-3.5 用户旅程闭环规划已完成（VCU列表已识别）"
+
+# ============================================================
+# 二、★V10.3.0 VCU（版本闭环单元）模型
+# ============================================================
+vcu_model:
+  name: "版本闭环单元"
+  description: "从用户旅程地图中提取的最小可发版闭环单元"
+  producer: "po-3.5 用户旅程闭环规划 step_4"
+  consumer: "po-4 Sprint拆解"
+
+  types:
+
+    type_a:
+      name: "单角色单场景闭环"
+      description: "一个角色在一个场景中完成一个完整任务"
+      example: "客服创建工单 → 工单流转 → 工单关闭"
+      estimated_sprints: 1
+      complexity: "低"
+      mvc_requirement: "至少1个VCU"
+
+    type_b:
+      name: "单角色多场景串联闭环"
+      description: "一个角色串联多个场景完成一个完整任务"
+      example: "运营创建活动 → 配置规则 → 发布 → 看数据"
+      estimated_sprints: 2
+      complexity: "中"
+      mvc_requirement: "至少1个VCU + 场景串联完整"
+
+    type_c:
+      name: "多角色协作串联闭环"
+      description: "多个角色协作串联完成一个完整任务"
+      example: "销售创建订单 → 主管审批 → 财务确认"
+      estimated_sprints: 2
+      complexity: "中"
+      mvc_requirement: "至少1个VCU + 角色协作链完整"
+
+    type_d:
+      name: "多角色×多场景矩阵闭环"
+      description: "多个角色在多个场景中协作完成一个完整业务闭环"
+      example: "买家下单 → 卖家发货 → 平台结算 → 买家收货 → 评价"
+      estimated_sprints: 3
+      complexity: "高"
+      mvc_requirement: "至少1个VCU + 矩阵闭环完整"
+
+  vcu_schema:
+    fields:
+      - "vcu_id: VCU编号"
+      - "type: 闭环类型(type_a/b/c/d)"
+      - "journey_ref: 关联的用户旅程ID"
+      - "roles: 涉及的角色"
+      - "scenarios: 涉及的场景"
+      - "entry: 旅程入口"
+      - "exit: 旅程出口"
+      - "closure_status: 闭环状态（closed/open）"
+      - "estimated_sprints: 预估Sprint数"
+      - "mvc_met: 是否满足MVC要求"
+
+# ============================================================
+# 三、版本粒度定义（V5.1.3 保留+V10.3.0硬约束）
+# ============================================================
+version_granularity:
+
+  patch:
+    name: "补丁版本"
+    sprint_range: "1-2 Sprint"
+    description: "配置调整、Bug修复、小功能增强"
+    examples: ["配置活动规则", "修复支付Bug", "新增导出功能"]
+    ★hard_constraint: "≤2 Sprint（超出需IP-PO-02用户确认）"
+
+  minor:
+    name: "次版本"
+    sprint_range: "2-4 Sprint"
+    description: "新功能、新模块、新场景"
+    examples: ["新增会员体系", "新增直播模块", "新增营销中心"]
+    ★hard_constraint: "≤4 Sprint（超出需IP-PO-02用户确认）"
+
+  major:
+    name: "主版本"
+    sprint_range: "5-10 Sprint"
+    description: "新产品线、重大架构调整、核心能力升级"
+    examples: ["全新产品线", "架构重构", "核心能力升级"]
+    ★hard_constraint: "≤10 Sprint（超出需IP-PO-02用户确认）"
+
+# ============================================================
+# 四、★V10.3.0 版本大小硬约束+解锁机制
+# ============================================================
+hard_constraints:
+  description: "版本大小硬约束——超出需用户确认解锁"
+  rule: "Patch≤2Sprint / Minor≤4Sprint / Major≤10Sprint"
+
+  constraints:
+    patch_max: 2
+    minor_max: 4
+    major_max: 10
+
+  unlock_mechanism:
+    trigger: "版本大小超出硬约束"
+    interaction_point: "IP-PO-02"
+    user_action: "用户确认解锁（确认超出原因 + 确认接受风险）"
+    required_info:
+      - "超出原因（为什么需要超出硬约束）"
+      - "超出范围（超出多少Sprint）"
+      - "风险评估（超出对交付质量/进度的影响）"
+      - "缓解措施（如何降低超出风险）"
+    auto_confirm: false
+    log_to: "po-decisions-log.yml"
+
+  constraint_check_flow:
+    - "1. 计算版本预估Sprint数"
+    - "2. 匹配版本粒度（patch/minor/major）"
+    - "3. 校验硬约束（预估≤max？）"
+    - "4. 超出→触发IP-PO-02用户确认"
+    - "5. 用户确认→解锁→记录决策"
+    - "6. 用户拒绝→调整版本范围→重新校验"
+
+# ============================================================
+# 五、"配置优先于开发"原则（V5.1.3 保留）
+# ============================================================
+config_first_principle:
+  name: "配置优先于开发"
+  description: "可通过后台配置实现的功能不开发代码"
+  rule: "每个Backlog项必须先评估实现方式，backend_config优先于code_development"
+
+  evaluation_order:
+    - "1. 评估是否可backend_config（后台配置实现）"
+    - "2. 评估是否可hybrid（配置+少量开发）"
+    - "3. 只有无法配置的功能才code_development"
+
+  examples:
+    backend_config: "配置活动规则阈值 → 后台配置即可，无需开发"
+    hybrid: "配置规则+开发触发逻辑 → 配置规则用后台，触发逻辑开发"
+    code_development: "新增直播模块 → 必须开发代码"
+
+# ============================================================
+# 六、Sprint规划流程
+# ============================================================
+sprint_planning_flow:
+  - step_1: "加载po-3.5 VCU列表 + po-3 Backlog"
+  - step_2: "选择拆解策略（推荐策略6用户旅程闭环拆解）"
+  - step_3: "将VCU映射到Sprint（每个Sprint完成1-N个VCU）"
+  - step_4: "计算每个Sprint的预估工作量"
+  - step_5: "版本大小判定（patch/minor/major）"
+  - step_6: "硬约束校验（超出触发IP-PO-02）"
+  - step_7: "里程碑对齐（确保版本对齐里程碑deadline）"
+  - step_8: "MVC校验（版本包含的VCU满足MVC要求）"
+  - step_9: "PO确认Sprint计划"
+
+# ============================================================
+# 七、Sprint计划格式
+# ============================================================
+sprint_plan_format:
+  version: "V10.3.0"
+  fields:
+    - "sprint_id: Sprint编号"
+    - "sprint_name: Sprint名称"
+    - "goals: Sprint目标（1-2个）"
+    - "backlog_items: 包含的Backlog项"
+    - "strategy: 拆解策略"
+    - "granularity: 版本粒度(patch/minor/major)"
+    - "★vcu_ref: 关联的VCU ID"
+    - "★mvc_met: 是否满足MVC要求"
+    - "★milestone_aligned: 是否对齐里程碑"
+    - "★constraint_status: 硬约束状态(satisfied/unlock_required/unlocked)"
+    - "estimated_effort: 预估工作量"
+    - "dependencies: 依赖项"
+
+# ============================================================
+# 八、DoD（Definition of Done）
+# ============================================================
+dod:
+  sprint_level:
+    - "所有Backlog项开发完成"
+    - "★V10.3.0 VCU闭环可走通"
+    - "★V10.3.0 MVC满足"
+    - "五层自检通过"
+    - "种子数据验证通过"
+    - "PM仪表盘写回完成"
+  version_level:
+    - "所有Sprint完成"
+    - "★V10.3.0 版本闭环完成（所有VCU闭环）"
+    - "★V10.3.0 里程碑对齐"
+    - "Demo用户验收通过"
+    - "验收通过"
+    - "知识沉淀完成"

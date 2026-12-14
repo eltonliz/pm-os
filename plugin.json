@@ -1,0 +1,18 @@
+{
+  "name": "pm-os",
+  "displayName": "PM-OS 2.0",
+  "version": "2.0.0",
+  "description": "PM-OS 2.0 — 五层一体跨平台 AI 产品经理工作流插件（Commands 一键全链路 + 4 独立评审 Subagent + 11 自包含 Skills 与 16+ 行业知识库 + 无感提醒 Hooks + Playwright/Context7 MCP）。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "帮我跑一套电商会员积分体系的完整产品流程（Deep 档）",
+    "拉起 4 个独立红队和架构体验专家，帮我给当前 PRD 挑刺",
+    "按这份 PRD 生成可交互的 React 高保真原型，带角色切换和用例验收卡"
+  ],
+  "author": {
+    "name": "eltonliz",
+    "url": "https://github.com/eltonliz"
+  },
+  "homepage": "https://github.com/eltonliz/pm-os",
+  "repository": "https://github.com/eltonliz/pm-os"
+}

@@ -1,0 +1,337 @@
+# ============================================
+# 快递100 第三方接口领域知识 V1.0.0
+# ============================================
+# 领域分类: thirdparty
+# 来源: api.kuaidi100.com 官方接口文档中心（目录树5大分类）深度学习
+# 学习日期: 2026-08-12
+# 覆盖接口: 实时查询 / 订阅推送 / 智能单号识别（核心三接口，无登录屏障全文获取）
+# 局限: 地图轨迹/电子面单/寄件服务等产品线正文需登录或懒加载未获取，仅收录产品线清单
+# ============================================
+
+version: "1.0.0"
+source: "https://api.kuaidi100.com/document（官方接口文档中心，目录树结构）"
+category: "thirdparty"
+sub_domain: "kuaidi100"
+
+# ============================================
+# Part 1: 服务概览
+# ============================================
+service_overview:
+  provider: "深圳前海百递网络有限公司（快递100，百递网络）"
+  api_base: "https://poll.kuaidi100.com"
+  auth_mode: "企业版授权码 key + customer，请求需携带 MD5 签名"
+  product_lines:
+    - name: "快递查询"
+      desc: "物流轨迹查询核心产品线"
+      products: ["快递信息实时查询", "快递信息订阅推送", "快递查询地图轨迹", "地图轨迹推送服务", "物流MCP Server", "物流Skills"]
+    - name: "电子面单与云打印"
+      desc: "面单生成与打印"
+      products: ["电子面单", "订单导入", "自定义打印"]
+    - name: "寄件服务"
+      desc: "在线寄件能力"
+      products: ["寄件服务产品总览", "上门取件线上支付", "上门取件线下支付", "免开发寄件组件", "同城急送", "国际寄件", "电动车托运"]
+    - name: "跨境服务"
+      desc: "国际物流能力"
+      products: ["国际电子面单", "国际地址解析"]
+    - name: "增值服务"
+      desc: "物流增值能力"
+      products: ["智能地址解析", "智能时效预估", "拦截改址", "运单附件查询", "短信发送", "智能单号识别", "快递可用性", "面单OCR识别", "快递价格预估", "驿站取件码", "物流全链路监控"]
+  core_usage_scenarios:
+    - "电商订单物流跟踪（发货后自动查询+轨迹展示）"
+    - "物流状态主动推送（订阅回调，状态变化实时通知）"
+    - "快递公司自动识别（用户只输入单号，系统识别归属公司）"
+    - "物流时效预测（智能预计线路+到达时间）"
+
+# ============================================
+# Part 2: 接口清单
+# ============================================
+api_catalog:
+  - api_id: "KD-01"
+    name: "快递信息实时查询"
+    desc: "根据快递公司编码+运单号实时查询物流轨迹，支持高级状态与智能预计线路"
+    method: "POST"
+    endpoint: "https://poll.kuaidi100.com/poll/query.do"
+    content_type: "application/x-www-form-urlencoded"
+    async: false
+    related_products: ["快递信息实时查询"]
+  - api_id: "KD-02"
+    name: "快递信息订阅推送"
+    desc: "订阅运单监控，物流状态变化时向回调地址主动推送"
+    method: "POST"
+    endpoint: "https://poll.kuaidi100.com/poll"
+    content_type: "application/x-www-form-urlencoded"
+    async: true
+    callback: "由请求参数 parameters.callbackurl 指定（接收方POST接口）"
+    related_products: ["快递信息订阅推送"]
+  - api_id: "KD-03"
+    name: "智能单号识别"
+    desc: "根据运单号自动识别所属快递公司，无需用户手动选择"
+    method: "GET"
+    endpoint: "http://www.kuaidi100.com/autonumber/auto?num=[单号]&key=[key]"
+    content_type: "application/x-www-form-urlencoded"
+    async: false
+    related_products: ["智能单号识别"]
+
+# ============================================
+# Part 3: API 参数字典（12语义角色）
+# ============================================
+api_parameter_dictionary:
+
+  # ---------- KD-01 实时查询 ----------
+  KD-01:
+    request_params:
+      - { field: "customer", type: "string", required: true, description: "授权码（企业版获取）", source_type: "config", semantic_role: "PRIMARY_KEY", encryption: "none" }
+      - { field: "sign", type: "string", required: true, description: "签名 = MD5(param + key + customer) 32位大写", source_type: "computed", semantic_role: "SIGNATURE", encryption: "none" }
+      - { field: "signType", type: "string", required: false, enum_values: ["MD5", "SHA256", "SM3", "SM3-HMAC"], description: "签名算法类型，默认MD5", source_type: "config", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param", type: "object", required: true, description: "JSON字符串，业务参数集合", source_type: "computed", semantic_role: "BUSINESS_PARAM" }
+    param_nested:
+      - { field: "param.com", type: "string", required: true, description: "快递公司编码，一律小写（如 yuantong/ems），下载官方编码表", source_type: "user_input", semantic_role: "REFERENCE", validation: "编码表内取值" }
+      - { field: "param.num", type: "string", required: true, description: "快递单号", source_type: "user_input", semantic_role: "PRIMARY_KEY", validation: "6-32字符" }
+      - { field: "param.phone", type: "string", required: false, description: "手机号后4位，顺丰/中通等需验证手机号的快递公司必填", source_type: "user_input", semantic_role: "SENSITIVE", encryption: "mask" }
+      - { field: "param.from", type: "string", required: false, description: "出发地，标准省市区格式", source_type: "user_input", semantic_role: "QUERY_FILTER" }
+      - { field: "param.to", type: "string", required: false, description: "目的地，标准省市区格式；resultv2=8 时效预测时必填", source_type: "user_input", semantic_role: "QUERY_FILTER" }
+      - { field: "param.resultv2", type: "string", required: false, enum_values: ["1", "2", "8"], default: "1", description: "1基础状态/2高级状态/8智能预计线路（含时效预测）", source_type: "config", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param.show", type: "string", required: false, description: "返回结果是否包含子公司数据（0/1）", source_type: "config", semantic_role: "QUERY_FILTER" }
+      - { field: "param.order", type: "string", required: false, enum_values: ["desc", "asc"], description: "轨迹排序，默认desc（最新在前）", source_type: "config", semantic_role: "QUERY_FILTER" }
+      - { field: "param.lang", type: "string", required: false, description: "语言，默认简体中文", source_type: "config", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param.needCourierInfo", type: "string", required: false, enum_values: ["0", "1"], description: "是否返回快递员信息", source_type: "config", semantic_role: "QUERY_FILTER" }
+    response_params:
+      - { field: "message", type: "string", description: "返回消息", semantic_role: "RESPONSE_META" }
+      - { field: "state", type: "string", enum_values: ["0在途", "1揽收", "2疑难", "3签收", "4退签", "5派件", "8清关", "14拒签"], description: "快递单当前基础状态", semantic_role: "STATUS" }
+      - { field: "status", type: "string", description: "通讯状态（200成功），请忽略业务判断", semantic_role: "RESPONSE_META" }
+      - { field: "condition", type: "string", description: "快递单明细状态标记，暂未实现，请忽略", semantic_role: "STATUS" }
+      - { field: "ischeck", type: "string", enum_values: ["0未签收", "1已签收"], description: "是否签收标记", semantic_role: "STATUS" }
+      - { field: "com", type: "string", description: "快递公司编码，一律小写", semantic_role: "REFERENCE" }
+      - { field: "nu", type: "string", description: "快递单号", semantic_role: "PRIMARY_KEY" }
+      - { field: "data[]", type: "array", description: "物流轨迹数组（倒序）", semantic_role: "BUSINESS_PARAM" }
+      - { field: "data[].context", type: "string", description: "轨迹内容（如：上海分拨中心/装件入车扫描）", semantic_role: "BUSINESS_PARAM" }
+      - { field: "data[].time", type: "string", description: "时间，原始格式 yyyy-MM-dd HH:mm:ss", semantic_role: "TIMESTAMP" }
+      - { field: "data[].ftime", type: "string", description: "格式化后时间", semantic_role: "TIMESTAMP" }
+      - { field: "data[].status", type: "string", description: "该条轨迹状态码", semantic_role: "STATUS" }
+      - { field: "data[].statusCode", type: "string", description: "高级状态码（resultv2=2 时返回）", semantic_role: "STATUS" }
+      - { field: "data[].areaCode", type: "string", description: "行政区划编码", semantic_role: "REFERENCE" }
+      - { field: "data[].areaName", type: "string", description: "行政区名称", semantic_role: "BUSINESS_PARAM" }
+      - { field: "data[].areaCenter", type: "string", description: "区域中心坐标", semantic_role: "BUSINESS_PARAM" }
+      - { field: "data[].location", type: "string", description: "位置信息", semantic_role: "BUSINESS_PARAM" }
+      - { field: "data[].areaPinYin", type: "string", description: "行政区拼音", semantic_role: "BUSINESS_PARAM" }
+    advanced_response_params:  # resultv2=2 高级状态
+      - { field: "arrivalTime", type: "string", description: "到达时间", semantic_role: "TIMESTAMP" }
+      - { field: "totalTime", type: "string", description: "全程耗时", semantic_role: "BUSINESS_PARAM" }
+      - { field: "remainTime", type: "string", description: "剩余耗时", semantic_role: "BUSINESS_PARAM" }
+      - { field: "probability", type: "string", description: "预计到达准确率", semantic_role: "BUSINESS_PARAM" }
+      - { field: "predictedRoute[]", type: "array", description: "智能预计线路", semantic_role: "BUSINESS_PARAM" }
+      - { field: "courierInfo[]", type: "array", description: "快递员信息", semantic_role: "BUSINESS_PARAM" }
+
+  # ---------- KD-02 订阅推送 ----------
+  KD-02:
+    request_params:
+      - { field: "schema", type: "string", required: false, enum_values: ["json", "xml"], default: "json", description: "返回数据格式", source_type: "config", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param", type: "object", required: true, description: "业务参数集合", source_type: "computed", semantic_role: "BUSINESS_PARAM" }
+    param_nested:
+      - { field: "param.company", type: "string", required: true, description: "订阅的快递公司编码，一律小写", source_type: "user_input", semantic_role: "REFERENCE", validation: "编码表内取值" }
+      - { field: "param.number", type: "string", required: true, description: "订阅的快递单号", source_type: "user_input", semantic_role: "PRIMARY_KEY", validation: "最小6字符，最大32字符" }
+      - { field: "param.from", type: "string", required: false, description: "出发地，标准省市区格式，有助于提高签收判断准确率", source_type: "user_input", semantic_role: "QUERY_FILTER" }
+      - { field: "param.to", type: "string", required: false, description: "目的地；resultv2=8 时效预测时必填", source_type: "user_input", semantic_role: "QUERY_FILTER" }
+      - { field: "param.key", type: "string", required: true, description: "授权码（企业版获取）", source_type: "config", semantic_role: "PRIMARY_KEY" }
+      - { field: "param.parameters", type: "object", required: true, description: "附加参数", source_type: "computed", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param.parameters.callbackurl", type: "string", required: true, description: "回调地址（贵司接收推送的POST接口）", source_type: "config", semantic_role: "REFERENCE" }
+      - { field: "param.parameters.salt", type: "string", required: false, description: "签名随机串；salt值不为null时推送数据将包含签名 md5(param+salt) 32位大写", source_type: "system_generated", semantic_role: "SIGNATURE" }
+      - { field: "param.parameters.resultv2", type: "string", required: false, enum_values: ["1", "2", "8"], description: "同实时查询，控制推送的轨迹级别", source_type: "config", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param.parameters.autoCom", type: "string", required: false, enum_values: ["0", "1"], description: "自动识别快递公司（company可留空）", source_type: "config", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param.parameters.interCom", type: "string", required: false, enum_values: ["0", "1"], description: "国际版（1开启）", source_type: "config", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param.parameters.departureCountry", type: "string", required: false, description: "出发国（国际版）", source_type: "user_input", semantic_role: "QUERY_FILTER" }
+      - { field: "param.parameters.departureCom", type: "string", required: false, description: "出发国快递公司编码（国际版）", source_type: "user_input", semantic_role: "REFERENCE" }
+      - { field: "param.parameters.destinationCountry", type: "string", required: false, description: "目的国（国际版）", source_type: "user_input", semantic_role: "QUERY_FILTER" }
+      - { field: "param.parameters.destinationCom", type: "string", required: false, description: "目的国快递公司编码（国际版）", source_type: "user_input", semantic_role: "REFERENCE" }
+    callback_params:  # 推送回调（body，application/x-www-form-urlencoded）
+      - { field: "sign", type: "string", description: "签名 = md5(param + salt) 32位大写；salt为空串时也包含sign", semantic_role: "SIGNATURE" }
+      - { field: "param.status", type: "string", enum_values: ["polling", "shutdown", "abort", "updateall"], description: "监控状态：polling监控中/shutdown结束(已签收)/abort中止(3天无记录或60天无变化)/updateall重新推送", semantic_role: "STATUS" }
+      - { field: "param.billstatus", type: "string", enum_values: ["got", "sending", "check"], description: "已弃用，请忽略", semantic_role: "STATUS" }
+      - { field: "param.message", type: "string", description: "监控状态消息（3天查询无记录/60天无变化/顺丰中通手机号错误等）", semantic_role: "RESPONSE_META" }
+      - { field: "param.autoCheck", type: "string", enum_values: ["0", "1"], description: "快递公司编码是否纠正：0=原始编码正确，1=已纠正", semantic_role: "STATUS" }
+      - { field: "param.comOld", type: "string", description: "贵司提交的原始快递公司编码", semantic_role: "REFERENCE" }
+      - { field: "param.comNew", type: "string", description: "纠正后的新快递公司编码", semantic_role: "REFERENCE" }
+      - { field: "param.lastResult", type: "object", description: "最新查询结果（国际版时为出发国查询结果，全量倒序）", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param.lastResult.state", type: "string", enum_values: ["0在途", "1揽收", "2疑难", "3签收", "4退签", "5派件", "8清关", "14拒签"], description: "快递单当前状态", semantic_role: "STATUS" }
+      - { field: "param.lastResult.ischeck", type: "string", enum_values: ["0未签收", "1已签收"], description: "是否签收标记", semantic_role: "STATUS" }
+      - { field: "param.lastResult.com", type: "string", description: "快递公司编码", semantic_role: "REFERENCE" }
+      - { field: "param.lastResult.nu", type: "string", description: "单号", semantic_role: "PRIMARY_KEY" }
+      - { field: "param.isLoop", type: "boolean", description: "是否存在环路", semantic_role: "STATUS" }
+      - { field: "param.routeInfo", type: "object", description: "路由信息（出发地/当前地/目的地行政区）", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param.routeInfo.from.number", type: "string", description: "出发地政区信息编码（如 CN441900119000）", semantic_role: "REFERENCE" }
+      - { field: "param.routeInfo.from.name", type: "string", description: "出发地政区信息名（如 广东,东莞市,长安镇）", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param.routeInfo.cur.number", type: "string", description: "当前地政区信息编码", semantic_role: "REFERENCE" }
+      - { field: "param.routeInfo.cur.name", type: "string", description: "当前地政区信息名", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param.routeInfo.to.number", type: "string", description: "目的地政区信息编码", semantic_role: "REFERENCE" }
+      - { field: "param.routeInfo.to.name", type: "string", description: "目的地政区信息名", semantic_role: "BUSINESS_PARAM" }
+      - { field: "param.data[]", type: "array", description: "轨迹数组（与实时查询 data[] 结构一致）", semantic_role: "BUSINESS_PARAM" }
+
+  # ---------- KD-03 智能单号识别 ----------
+  KD-03:
+    request_params:
+      - { field: "num", type: "string", required: true, description: "快递单号", source_type: "user_input", semantic_role: "PRIMARY_KEY", validation: "合法单号格式" }
+      - { field: "key", type: "string", required: true, description: "授权码（企业版获取）", source_type: "config", semantic_role: "PRIMARY_KEY" }
+    response_params:
+      - { field: "lengthPre", type: "string", description: "单号的长度", semantic_role: "RESPONSE_META" }
+      - { field: "comCode", type: "string", description: "快递公司对应的编码", semantic_role: "REFERENCE" }
+      - { field: "name", type: "string", description: "快递公司名称", semantic_role: "BUSINESS_PARAM" }
+    usage_note: |
+      通常与实时查询配合：先用智能识别得到 comCode，再调用实时查询（param.com=comCode）。
+
+# ============================================
+# Part 4: 参数流转图
+# ============================================
+param_flow:
+
+  intra_scene_flows:
+    - scene: "快递轨迹查询场景"
+      flow: |
+        KD-03 智能单号识别(num, key) → comCode
+        → KD-01 实时查询(param.com=comCode, param.num, param.phone, sign) → data[] 轨迹 + state
+    - scene: "物流状态主动监控场景"
+      flow: |
+        KD-02 订阅推送(company, number, parameters.callbackurl, parameters.salt)
+        → 快递100 监控服务轮询
+        → 状态变化时 POST 回调 callbackurl(param + sign)
+        → 贵司应答
+    - scene: "时效预测场景"
+      flow: |
+        KD-01 实时查询(param.resultv2=8, param.to 必填) → predictedRoute[] + arrivalTime + probability
+
+  cross_scene_param_flow:
+    - { from_api: "KD-03", from_field: "comCode", to_api: "KD-01", to_field: "param.com", note: "识别结果直接驱动查询" }
+    - { from_api: "KD-03", from_field: "comCode", to_api: "KD-02", to_field: "param.company", note: "识别结果直接驱动订阅" }
+    - { from_api: "KD-02 订阅时", from_field: "parameters.callbackurl", to_api: "贵司回调接口", to_field: "接收推送", note: "回调地址在订阅时提供" }
+    - { from_api: "KD-02 订阅时", from_field: "parameters.salt", to_api: "回调签名", to_field: "sign=md5(param+salt)", note: "salt用于回调验签" }
+
+  param_source_trace:
+    - { key_param: "sign(查询)", source_chain: "param + key + customer → MD5 → 32位大写", role: "SIGNATURE" }
+    - { key_param: "sign(回调)", source_chain: "param + salt → MD5 → 32位大写", role: "SIGNATURE" }
+    - { key_param: "num/单号", source_chain: "用户输入(KD-01/KD-02/KD-03 均为核心输入)", role: "PRIMARY_KEY" }
+    - { key_param: "phone", source_chain: "用户输入 → 顺丰/中通等需验证快递公司必填", role: "SENSITIVE" }
+
+  param_security_analysis:
+    signature_analysis:
+      - { scenario: "查询请求", algorithm: "MD5(param+key+customer) 32位大写", sign_scope: "param(业务参数) + key(授权码) + customer(授权码)", verify_scope: "服务端验签" }
+      - { scenario: "订阅回调", algorithm: "MD5(param+salt) 32位大写", sign_scope: "param(推送内容) + salt(随机串)", verify_scope: "贵司回调接口验签，防止伪造推送" }
+      - { scenario: "签名算法扩展", algorithm: "signType 支持 MD5/SHA256/SM3/SM3-HMAC", sign_scope: "可配置", verify_scope: "企业版可选" }
+    sensitive_fields:
+      - { param_name: "phone", api_id: "KD-01", encryption: "mask", risk: "手机号隐私，建议仅传后4位", note: "快递100文档要求手机号后4位" }
+    idempotent_keys:
+      - { param_name: "number(单号)", api_id: "KD-02", uniqueness_mechanism: "同公司同单号每月最多订阅4次，超出报重复订阅" }
+
+  param_rule_association:
+    - { param: "param.to", rule: "resultv2=8 时效预测时 to 必填" }
+    - { param: "param.phone", rule: "顺丰/中通等需验证手机号快递公司必填，错误会通过回调 message 返回异常" }
+    - { param: "schema", rule: "json(默认)/xml 二选一" }
+    - { param: "company/number", rule: "单号最小6字符最大32字符；编码一律小写" }
+
+# ============================================
+# Part 5: 状态机与业务规则
+# ============================================
+state_machines:
+
+  - name: "快递物流状态机（基础10态）"
+    states: ["0在途", "1揽收", "2疑难", "3签收", "4退签", "5派件", "8清关", "14拒签", "7转投", "10待清关"]
+    state_notes:
+      - "0在途：运输中（最常驻状态）"
+      - "1揽收：已揽收"
+      - "5派件：派送中"
+      - "3签收：已签收（ischeck=1）"
+      - "14拒签：拒签"
+      - "8清关/10待清关：跨境件海关环节"
+
+  - name: "快递物流高级状态机（resultv2=2）"
+    states: ["101已下单", "102待揽收", "103已揽收", "1001到达派件城市", "1002干线", "1003转递", "501投柜或驿站", "301本人签收", "302派件异常后签收", "201超时未签收", "202超时未更新", "203拒收", "204派件异常", "205柜或驿站超时未取", "206无法联系", "207超区", "208滞留", "209破损", "210销单", "400已销单"]
+    state_notes:
+      - "301本人签收/302派件异常后签收：签收细分"
+      - "501投柜或驿站：柜/驿站代收"
+      - "201-210：异常状态（超时/拒收/派件异常/滞留/破损/销单）"
+
+  - name: "订阅监控状态机"
+    states: ["polling监控中", "shutdown结束", "abort中止", "updateall重新推送"]
+    transitions:
+      - { from: "polling", trigger: "快递已签收", to: "shutdown", note: "已签收后推送结束" }
+      - { from: "polling", trigger: "3天查询无记录 或 60天无变化", to: "abort", note: "abort 需增加额外处理逻辑" }
+      - { from: "polling", trigger: "快递公司编码错误被纠正", to: "abort + 重新订阅", note: "autoCheck=1 + comOld/comNew，用正确编码重新订阅并开启监控" }
+
+business_rules:
+  - id: "K100-RULE-01"
+    rule: "同一快递公司同一快递单号每月最大订阅次数4次，超过报重复订阅"
+    severity: "blocker"
+  - id: "K100-RULE-02"
+    rule: "查询/订阅的公司编码一律小写，需用官方编码表"
+    severity: "blocker"
+  - id: "K100-RULE-03"
+    rule: "status=abort（3天无记录/60天无变化）需要额外的处理逻辑（如通知用户或停止监控）"
+    severity: "major"
+  - id: "K100-RULE-04"
+    rule: "autoCheck 机制：连续3天查不到结果 → (1)判断编码是否正确，正确则推送 autoCheck=0；错误则用正确编码+原单号重新订阅开启监控，推送 autoCheck=1 + comOld/comNew"
+    severity: "major"
+  - id: "K100-RULE-05"
+    rule: "回调必须校验 sign（md5(param+salt)），防止伪造推送"
+    severity: "blocker"
+  - id: "K100-RULE-06"
+    rule: "resultv2=8 智能预计线路时 param.to（目的地）必填"
+    severity: "blocker"
+  - id: "K100-RULE-07"
+    rule: "顺丰/中通等需验证手机号的快递公司，phone 必传且为后4位，传错时回调 message 返回异常"
+    severity: "major"
+  - id: "K100-RULE-08"
+    rule: "智能识别错误码：601 KEY已过期/701 KEY缺失/201 不是有效的快递单号"
+    severity: "major"
+  - id: "K100-RULE-09"
+    rule: "实时查询智能识别联动：KD-03 识别 → comCode 注入 KD-01/KD-02"
+    severity: "suggestion"
+  - id: "K100-RULE-10"
+    rule: "接口需要企业版授权（key + customer），个人版不可用查询/订阅"
+    severity: "major"
+
+# ============================================
+# Part 6: 错误码表
+# ============================================
+error_codes:
+
+  # KD-01 实时查询
+  KD-01:
+    - { code: "200", message: "提交成功", handling: "正常处理返回" }
+    - { code: "400", message: "快递公司编码不存在或过期", handling: "检查 com 参数编码是否在官方编码表内" }
+    - { code: "408", message: "验证签名失败", handling: "检查 sign = MD5(param+key+customer) 32位大写 计算逻辑" }
+    - { code: "500", message: "服务器错误", handling: "重试/联系客服" }
+    - { code: "501", message: "签名为空", handling: "检查 sign 参数是否传" }
+    - { code: "502", message: "key 不正确", handling: "检查授权码 key" }
+    - { code: "503", message: "快递公司参数错误", handling: "检查 com 参数" }
+    - { code: "601", message: "KEY 已过期", handling: "续费/申请企业版" }
+
+  # KD-03 智能识别
+  KD-03:
+    - { code: "601", message: "POLL: KEY 已过期", handling: "未开通智能单号识别接口，正式充值查询与订阅套餐后自动开通，免费使用" }
+    - { code: "701", message: "POLL: KEY 缺失", handling: "请求参数缺少 key" }
+    - { code: "201", message: "不是有效的快递单号", handling: "检查 num 单号格式" }
+
+# ============================================
+# Part 7: 集成注意事项与示例
+# ============================================
+integration_notes:
+  - "签名生成：sign = MD5(param + key + customer).toUpperCase()，param 为 JSON 字符串（MD5 后 32 位大写）"
+  - "回调验签：推送 body 中 sign = MD5(param + salt).toUpperCase()，param 为推送的 JSON 字符串；salt 为空串时也包含 sign"
+  - "回调应答：收到推送后需及时应答，避免快递100重试"
+  - "回调地址必须是公网可达的 POST 接口"
+  - "国际版订阅：interCom=1 时回调 lastResult 为出发国查询结果（全量倒序），无 comOld/comNew 字段"
+  - "地图轨迹/电子面单/寄件服务等产品线接口未在本文件覆盖，需要时单独学习"
+
+signature_example:
+  query_sign: "sign = MD5('{\"com\":\"yuantong\",\"num\":\"V030344422\"}' + key + customer) → 32位大写"
+  callback_sign: "sign = MD5(param_json + salt) → 32位大写"
+
+integration_flow_example:
+  - step: "1. 用户输入运单号"
+    api: "KD-03"
+  - step: "2. 智能识别快递公司 comCode"
+    api: "KD-03"
+  - step: "3. 实时查询轨迹展示（初次）"
+    api: "KD-01"
+  - step: "4. 订阅推送（长期监控，状态变化回调通知）"
+    api: "KD-02"
+  - step: "5. 回调签收（ischeck=1）→ 通知用户签收，结束监控"
+    api: "KD-02 callback"

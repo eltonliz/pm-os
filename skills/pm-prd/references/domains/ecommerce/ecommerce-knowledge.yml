@@ -1,0 +1,1282 @@
+# ============================================================
+# ecommerce-knowledge.yml - 电商零售领域知识库
+# 版本: 1.0.0
+# 创建时间: 2026-08-04
+# 说明: 覆盖B2C/B2B/C2C/O2O电商全链路
+# ============================================================
+
+domain:
+  name: "电商零售"
+  key: "ecommerce"
+  description: "B2C/B2B/C2C/O2O 交易平台，覆盖商品→订单→支付→履约→售后全链路"
+  version: "1.0.0"
+  created: "2026-08-04"
+  last_updated: "2026-08-04"
+  status: "ready"
+
+# ============================================================
+# 模块1: 业务流程
+# ============================================================
+business_flows:
+
+  # ========== 正向交易流 ==========
+  shopping_flow:
+    description: "正向交易主流程：浏览→加购→下单→支付→发货→签收→完成"
+    trigger: "用户浏览商品并决定购买"
+    swimlanes: ["用户", "商品系统", "购物车", "订单系统", "支付系统", "库存系统", "物流系统"]
+    main_steps:
+      - step: 1
+        action: "用户浏览商品详情页"
+        actor: "用户"
+        type: "[手动]"
+        input: "商品ID"
+        output: "商品详情"
+      - step: 2
+        action: "用户选择SKU规格，加入购物车"
+        actor: "用户"
+        type: "[手动]"
+        input: "SKU ID+数量"
+        output: "购物车项"
+      - step: 3
+        action: "用户确认购物车商品，提交订单"
+        actor: "用户"
+        type: "[手动]"
+        input: "购物车选中项+收货地址+优惠券"
+        output: "订单创建请求"
+      - step: 4
+        action: "订单系统创建订单，锁定库存（预扣）"
+        actor: "订单系统"
+        type: "[系统自动]"
+        input: "订单创建请求"
+        output: "订单+库存锁定"
+      - step: 5
+        action: "用户选择支付方式，完成支付"
+        actor: "用户"
+        type: "[手动]"
+        input: "订单号+支付方式"
+        output: "支付成功"
+      - step: 6
+        action: "订单系统更新订单状态为已支付，通知发货"
+        actor: "订单系统"
+        type: "[系统自动]"
+        input: "支付回调"
+        output: "订单状态更新"
+      - step: 7
+        action: "仓库拣货打包，物流系统创建运单"
+        actor: "物流系统"
+        type: "[系统自动]"
+        input: "发货通知"
+        output: "运单"
+      - step: 8
+        action: "物流配送，用户签收"
+        actor: "物流系统"
+        type: "[事件驱动]"
+        input: "运单"
+        output: "签收状态"
+      - step: 9
+        action: "订单状态更新为已完成"
+        actor: "订单系统"
+        type: "[系统自动]"
+        input: "签收回调"
+        output: "订单完成"
+    exception_paths:
+      - name: "库存不足"
+        trigger: "下单时库存不足"
+        handling: "提示库存不足，引导选择其他SKU或减少数量"
+        recovery: "用户调整后重试"
+      - name: "支付超时"
+        trigger: "订单创建后30分钟未支付"
+        handling: "自动取消订单，释放库存"
+        recovery: "不可恢复，用户需重新下单"
+      - name: "地址无效"
+        trigger: "收货地址不在配送范围"
+        handling: "提示不可配送，引导更换地址"
+        recovery: "用户更换地址"
+      - name: "物流异常"
+        trigger: "配送过程中物流异常（丢失/损坏）"
+        handling: "物流系统标记异常，客服介入"
+        recovery: "补发或退款"
+    branch_paths:
+      - name: "直接购买"
+        condition: "用户跳过购物车直接下单"
+        flow: "商品详情页直接提交订单"
+        next_flow: null
+      - name: "拼团购买"
+        condition: "用户选择拼团"
+        flow: "发起拼团→邀请好友→成团后进入支付"
+        next_flow: null
+
+  # ========== 逆向售后流-仅退款 ==========
+  refund_only_flow:
+    description: "仅退款流程：用户申请退款不退货"
+    trigger: "用户在订单详情页申请退款"
+    swimlanes: ["用户", "售后系统", "商家", "支付系统"]
+    main_steps:
+      - step: 1
+        action: "用户选择仅退款，填写退款原因"
+        actor: "用户"
+        type: "[手动]"
+        input: "订单号+退款原因"
+        output: "退款申请"
+      - step: 2
+        action: "售后系统创建售后单，通知商家审核"
+        actor: "售后系统"
+        type: "[系统自动]"
+        input: "退款申请"
+        output: "售后单"
+      - step: 3
+        action: "商家审核退款申请（同意/拒绝/协商）"
+        actor: "商家"
+        type: "[手动]"
+        input: "售后单"
+        output: "审核结果"
+      - step: 4
+        action: "同意退款，支付系统执行退款"
+        actor: "支付系统"
+        type: "[系统自动]"
+        input: "审核通过"
+        output: "退款成功"
+      - step: 5
+        action: "售后单关闭，订单状态更新"
+        actor: "售后系统"
+        type: "[系统自动]"
+        input: "退款成功"
+        output: "售后完成"
+    exception_paths:
+      - name: "商家拒绝退款"
+        trigger: "商家审核不通过"
+        handling: "用户可申请平台介入"
+        recovery: "平台客服介入裁决"
+      - name: "已发货不可仅退款"
+        trigger: "订单已发货但用户申请仅退款"
+        handling: "引导用户改为退货退款"
+        recovery: "用户改为退货退款"
+
+  # ========== 逆向售后流-退货退款 ==========
+  return_refund_flow:
+    description: "退货退款流程：用户退货后退款"
+    trigger: "用户申请退货退款"
+    swimlanes: ["用户", "售后系统", "商家", "物流系统", "支付系统"]
+    main_steps:
+      - step: 1
+        action: "用户申请退货退款，填写退货原因"
+        actor: "用户"
+        type: "[手动]"
+        input: "订单号+退货原因"
+        output: "退货申请"
+      - step: 2
+        action: "商家审核退货申请"
+        actor: "商家"
+        type: "[手动]"
+        input: "退货申请"
+        output: "审核结果"
+      - step: 3
+        action: "审核通过，用户填写退货物流单号"
+        actor: "用户"
+        type: "[手动]"
+        input: "退货地址"
+        output: "退货物流单"
+      - step: 4
+        action: "商家确认收货"
+        actor: "商家"
+        type: "[手动]"
+        input: "退货物流签收"
+        output: "收货确认"
+      - step: 5
+        action: "支付系统执行退款"
+        actor: "支付系统"
+        type: "[系统自动]"
+        input: "收货确认"
+        output: "退款成功"
+      - step: 6
+        action: "售后单关闭，库存回补"
+        actor: "售后系统"
+        type: "[系统自动]"
+        input: "退款成功"
+        output: "售后完成+库存回补"
+    exception_paths:
+      - name: "退货商品损坏"
+        trigger: "商家收货发现商品损坏"
+        handling: "商家拒绝退款，上传凭证"
+        recovery: "平台客服介入"
+      - name: "超时未退货"
+        trigger: "审核通过后7天未填写物流单号"
+        handling: "自动关闭售后单"
+        recovery: "用户需重新申请"
+
+  # ========== 换货流程 ==========
+  exchange_flow:
+    description: "换货流程：用户申请更换商品"
+    trigger: "用户申请换货"
+    swimlanes: ["用户", "售后系统", "商家", "物流系统"]
+    main_steps:
+      - step: 1
+        action: "用户申请换货，填写换货原因和目标SKU"
+        actor: "用户"
+        type: "[手动]"
+        input: "订单号+换货原因+目标SKU"
+        output: "换货申请"
+      - step: 2
+        action: "商家审核换货申请"
+        actor: "商家"
+        type: "[手动]"
+        input: "换货申请"
+        output: "审核结果"
+      - step: 3
+        action: "用户寄回原商品"
+        actor: "用户"
+        type: "[手动]"
+        input: "退货地址"
+        output: "退货物流单"
+      - step: 4
+        action: "商家确认收货，寄出新商品"
+        actor: "商家"
+        type: "[手动]"
+        input: "退货签收"
+        output: "新商品发货"
+      - step: 5
+        action: "用户签收新商品，换货完成"
+        actor: "用户"
+        type: "[事件驱动]"
+        input: "新商品签收"
+        output: "换货完成"
+
+# ============================================================
+# 模块2: 状态机
+# ============================================================
+state_machines:
+
+  # 订单状态机
+  order:
+    description: "电商订单状态机"
+    initial_state: "待支付"
+    states:
+      - name: "待支付"
+        description: "订单已创建，等待用户支付"
+        is_initial: true
+        is_final: false
+      - name: "已支付"
+        description: "用户已支付，待发货"
+        is_initial: false
+        is_final: false
+      - name: "待发货"
+        description: "订单进入发货队列"
+        is_initial: false
+        is_final: false
+      - name: "已发货"
+        description: "商品已发出，配送中"
+        is_initial: false
+        is_final: false
+      - name: "已完成"
+        description: "用户已签收，订单完成"
+        is_initial: false
+        is_final: true
+      - name: "已取消"
+        description: "订单已取消"
+        is_initial: false
+        is_final: true
+      - name: "售后中"
+        description: "订单处于售后流程"
+        is_initial: false
+        is_final: false
+    transitions:
+      - from: "待支付"
+        to: "已支付"
+        trigger: "支付成功"
+        actor: "系统"
+        pre_condition: "支付金额=订单金额"
+        post_action: "通知发货"
+      - from: "待支付"
+        to: "已取消"
+        trigger: "超时未支付（30分钟）"
+        actor: "系统"
+        pre_condition: "超过支付时效"
+        post_action: "释放库存"
+      - from: "待支付"
+        to: "已取消"
+        trigger: "用户主动取消"
+        actor: "用户"
+        pre_condition: "订单未支付"
+        post_action: "释放库存"
+      - from: "已支付"
+        to: "待发货"
+        trigger: "进入发货队列"
+        actor: "系统"
+        pre_condition: "支付成功"
+        post_action: "生成发货任务"
+      - from: "待发货"
+        to: "已发货"
+        trigger: "仓库发货"
+        actor: "仓库"
+        pre_condition: "拣货打包完成"
+        post_action: "创建运单"
+      - from: "已发货"
+        to: "已完成"
+        trigger: "用户签收"
+        actor: "物流系统"
+        pre_condition: "物流签收"
+        post_action: "触发评价邀请"
+      - from: "已完成"
+        to: "售后中"
+        trigger: "用户申请售后"
+        actor: "用户"
+        pre_condition: "在售后时效内"
+        post_action: "创建售后单"
+      - from: "售后中"
+        to: "已完成"
+        trigger: "售后关闭（拒绝/撤销）"
+        actor: "系统"
+        pre_condition: "售后单关闭"
+        post_action: "恢复订单状态"
+    diagram: |
+      ```mermaid
+      stateDiagram-v2
+        [*] --> 待支付
+        待支付 --> 已支付: 支付成功
+        待支付 --> 已取消: 超时/用户取消
+        已支付 --> 待发货: 进入发货队列
+        待发货 --> 已发货: 仓库发货
+        已发货 --> 已完成: 用户签收
+        已完成 --> 售后中: 申请售后
+        售后中 --> 已完成: 售后关闭
+        已取消 --> [*]
+        已完成 --> [*]
+      ```
+
+  # 售后单状态机
+  aftersale_order:
+    description: "售后单状态机"
+    initial_state: "待审核"
+    states:
+      - name: "待审核"
+        description: "售后单已创建，待商家审核"
+        is_initial: true
+        is_final: false
+      - name: "审核通过"
+        description: "商家同意售后"
+        is_initial: false
+        is_final: false
+      - name: "待退货"
+        description: "退货退款/换货：等待用户寄回商品"
+        is_initial: false
+        is_final: false
+      - name: "待商家收货"
+        description: "用户已寄回，等待商家确认收货"
+        is_initial: false
+        is_final: false
+      - name: "退款中"
+        description: "商家确认收货，执行退款"
+        is_initial: false
+        is_final: false
+      - name: "已完成"
+        description: "售后完成"
+        is_initial: false
+        is_final: true
+      - name: "已取消"
+        description: "售后取消"
+        is_initial: false
+        is_final: true
+      - name: "已拒绝"
+        description: "商家拒绝售后"
+        is_initial: false
+        is_final: false
+    transitions:
+      - from: "待审核"
+        to: "审核通过"
+        trigger: "商家同意"
+        actor: "商家"
+        pre_condition: "售后时效内"
+        post_action: "仅退款→退款中/退货退款→待退货"
+      - from: "待审核"
+        to: "已拒绝"
+        trigger: "商家拒绝"
+        actor: "商家"
+        pre_condition: "无"
+        post_action: "通知用户"
+      - from: "待退货"
+        to: "待商家收货"
+        trigger: "用户填写退货物流单号"
+        actor: "用户"
+        pre_condition: "审核通过"
+        post_action: "等待物流签收"
+      - from: "待商家收货"
+        to: "退款中"
+        trigger: "商家确认收货"
+        actor: "商家"
+        pre_condition: "商品完好"
+        post_action: "执行退款"
+      - from: "退款中"
+        to: "已完成"
+        trigger: "退款成功"
+        actor: "系统"
+        pre_condition: "退款到账"
+        post_action: "关闭售后单"
+      - from: "待审核"
+        to: "已取消"
+        trigger: "用户撤销"
+        actor: "用户"
+        pre_condition: "未审核"
+        post_action: "关闭售后单"
+
+  # 商品SKU状态机
+  product_sku:
+    description: "商品SKU状态机"
+    initial_state: "在售"
+    states:
+      - name: "在售"
+        description: "商品正常销售"
+        is_initial: true
+        is_final: false
+      - name: "下架"
+        description: "商品已下架"
+        is_initial: false
+        is_final: false
+      - name: "售罄"
+        description: "库存为0"
+        is_initial: false
+        is_final: false
+      - name: "预售"
+        description: "预售状态"
+        is_initial: false
+        is_final: false
+    transitions:
+      - from: "在售"
+        to: "售罄"
+        trigger: "库存归零"
+        actor: "系统"
+        pre_condition: "库存=0"
+        post_action: "更新商品状态"
+      - from: "售罄"
+        to: "在售"
+        trigger: "补货"
+        actor: "商家"
+        pre_condition: "库存>0"
+        post_action: "更新商品状态"
+      - from: "在售"
+        to: "下架"
+        trigger: "商家下架"
+        actor: "商家"
+        pre_condition: "无未完成订单"
+        post_action: "更新商品状态"
+      - from: "下架"
+        to: "在售"
+        trigger: "商家上架"
+        actor: "商家"
+        pre_condition: "库存>0"
+        post_action: "更新商品状态"
+      - from: "在售"
+        to: "预售"
+        trigger: "商家设置预售"
+        actor: "商家"
+        pre_condition: "无"
+        post_action: "更新商品状态"
+
+  # 购物车状态机
+  cart:
+    description: "购物车状态机"
+    initial_state: "活跃"
+    states:
+      - name: "活跃"
+        description: "购物车正常使用"
+        is_initial: true
+        is_final: false
+      - name: "已结算"
+        description: "购物车项已生成订单"
+        is_initial: false
+        is_final: true
+      - name: "已移除"
+        description: "购物车项已移除"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "活跃"
+        to: "已结算"
+        trigger: "用户下单"
+        actor: "用户"
+        pre_condition: "库存充足"
+        post_action: "生成订单"
+      - from: "活跃"
+        to: "已移除"
+        trigger: "用户移除"
+        actor: "用户"
+        pre_condition: "无"
+        post_action: "移除购物车项"
+
+# ============================================================
+# 模块3: 数据实体
+# ============================================================
+data_entities:
+
+  user:
+    description: "用户"
+    table_name: "t_user"
+    key_fields:
+      - name: "user_id"
+        type: "string"
+        description: "用户ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "username"
+        type: "string"
+        description: "用户名"
+        is_required: true
+      - name: "phone"
+        type: "string"
+        description: "手机号"
+        is_required: true
+      - name: "email"
+        type: "string"
+        description: "邮箱"
+        is_required: false
+      - name: "status"
+        type: "string"
+        description: "用户状态"
+        is_required: true
+    relationships:
+      - target: "order"
+        type: "1:N"
+        description: "用户有多个订单"
+        foreign_key: "user_id"
+      - target: "address"
+        type: "1:N"
+        description: "用户有多个收货地址"
+        foreign_key: "user_id"
+
+  product_spu:
+    description: "商品SPU（标准化产品单元）"
+    table_name: "t_product_spu"
+    key_fields:
+      - name: "spu_id"
+        type: "string"
+        description: "SPU ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "spu_name"
+        type: "string"
+        description: "商品名称"
+        is_required: true
+      - name: "category_id"
+        type: "string"
+        description: "分类ID"
+        is_required: true
+      - name: "brand_id"
+        type: "string"
+        description: "品牌ID"
+        is_required: false
+      - name: "description"
+        type: "text"
+        description: "商品描述"
+        is_required: false
+      - name: "status"
+        type: "string"
+        description: "商品状态"
+        is_required: true
+    relationships:
+      - target: "product_sku"
+        type: "1:N"
+        description: "一个SPU有多个SKU"
+        foreign_key: "spu_id"
+
+  product_sku:
+    description: "商品SKU（库存量单位）"
+    table_name: "t_product_sku"
+    key_fields:
+      - name: "sku_id"
+        type: "string"
+        description: "SKU ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "spu_id"
+        type: "string"
+        description: "关联SPU ID"
+        is_required: true
+      - name: "sku_name"
+        type: "string"
+        description: "SKU名称（含规格）"
+        is_required: true
+      - name: "price"
+        type: "decimal(18,2)"
+        description: "销售价格"
+        is_required: true
+      - name: "stock"
+        type: "int"
+        description: "库存数量"
+        is_required: true
+      - name: "attributes"
+        type: "json"
+        description: "规格属性（颜色/尺码等）"
+        is_required: false
+      - name: "status"
+        type: "string"
+        description: "SKU状态"
+        is_required: true
+    relationships:
+      - target: "product_spu"
+        type: "N:1"
+        description: "SKU归属SPU"
+        foreign_key: "spu_id"
+      - target: "inventory"
+        type: "1:1"
+        description: "SKU对应库存"
+        foreign_key: "sku_id"
+
+  inventory:
+    description: "库存"
+    table_name: "t_inventory"
+    key_fields:
+      - name: "sku_id"
+        type: "string"
+        description: "SKU ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "total_stock"
+        type: "int"
+        description: "总库存"
+        is_required: true
+      - name: "available_stock"
+        type: "int"
+        description: "可用库存"
+        is_required: true
+      - name: "locked_stock"
+        type: "int"
+        description: "锁定库存（预扣）"
+        is_required: true
+      - name: "safety_stock"
+        type: "int"
+        description: "安全库存"
+        is_required: false
+
+  cart_item:
+    description: "购物车项"
+    table_name: "t_cart_item"
+    key_fields:
+      - name: "cart_id"
+        type: "string"
+        description: "购物车项ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "user_id"
+        type: "string"
+        description: "用户ID"
+        is_required: true
+      - name: "sku_id"
+        type: "string"
+        description: "SKU ID"
+        is_required: true
+      - name: "quantity"
+        type: "int"
+        description: "数量"
+        is_required: true
+      - name: "selected"
+        type: "boolean"
+        description: "是否选中"
+        is_required: true
+
+  order:
+    description: "订单"
+    table_name: "t_order"
+    key_fields:
+      - name: "order_id"
+        type: "string"
+        description: "订单号（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "user_id"
+        type: "string"
+        description: "用户ID"
+        is_required: true
+      - name: "total_amount"
+        type: "decimal(18,2)"
+        description: "订单总金额"
+        is_required: true
+      - name: "actual_amount"
+        type: "decimal(18,2)"
+        description: "实付金额（扣优惠后）"
+        is_required: true
+      - name: "discount_amount"
+        type: "decimal(18,2)"
+        description: "优惠金额"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "订单状态"
+        is_required: true
+      - name: "address_id"
+        type: "string"
+        description: "收货地址ID"
+        is_required: true
+      - name: "payment_method"
+        type: "string"
+        description: "支付方式"
+        is_required: false
+    relationships:
+      - target: "order_item"
+        type: "1:N"
+        description: "订单包含多个订单项"
+        foreign_key: "order_id"
+      - target: "payment"
+        type: "1:1"
+        description: "订单关联支付单"
+        foreign_key: "order_id"
+
+  order_item:
+    description: "订单项"
+    table_name: "t_order_item"
+    key_fields:
+      - name: "item_id"
+        type: "string"
+        description: "订单项ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "order_id"
+        type: "string"
+        description: "订单ID"
+        is_required: true
+      - name: "sku_id"
+        type: "string"
+        description: "SKU ID"
+        is_required: true
+      - name: "quantity"
+        type: "int"
+        description: "购买数量"
+        is_required: true
+      - name: "unit_price"
+        type: "decimal(18,2)"
+        description: "单价"
+        is_required: true
+      - name: "total_price"
+        type: "decimal(18,2)"
+        description: "小计金额"
+        is_required: true
+
+  payment:
+    description: "支付单"
+    table_name: "t_payment"
+    key_fields:
+      - name: "payment_id"
+        type: "string"
+        description: "支付单号（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "order_id"
+        type: "string"
+        description: "订单号"
+        is_required: true
+      - name: "amount"
+        type: "decimal(18,2)"
+        description: "支付金额"
+        is_required: true
+      - name: "payment_method"
+        type: "string"
+        description: "支付方式"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "支付状态"
+        is_required: true
+
+  aftersale_order:
+    description: "售后单"
+    table_name: "t_aftersale_order"
+    key_fields:
+      - name: "aftersale_id"
+        type: "string"
+        description: "售后单号（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "order_id"
+        type: "string"
+        description: "订单号"
+        is_required: true
+      - name: "type"
+        type: "string"
+        description: "售后类型（仅退款/退货退款/换货）"
+        is_required: true
+      - name: "reason"
+        type: "string"
+        description: "售后原因"
+        is_required: true
+      - name: "refund_amount"
+        type: "decimal(18,2)"
+        description: "退款金额"
+        is_required: false
+      - name: "status"
+        type: "string"
+        description: "售后状态"
+        is_required: true
+
+  address:
+    description: "收货地址"
+    table_name: "t_address"
+    key_fields:
+      - name: "address_id"
+        type: "string"
+        description: "地址ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "user_id"
+        type: "string"
+        description: "用户ID"
+        is_required: true
+      - name: "receiver"
+        type: "string"
+        description: "收货人"
+        is_required: true
+      - name: "phone"
+        type: "string"
+        description: "收货电话"
+        is_required: true
+      - name: "province"
+        type: "string"
+        description: "省"
+        is_required: true
+      - name: "city"
+        type: "string"
+        description: "市"
+        is_required: true
+      - name: "district"
+        type: "string"
+        description: "区"
+        is_required: true
+      - name: "detail"
+        type: "string"
+        description: "详细地址"
+        is_required: true
+      - name: "is_default"
+        type: "boolean"
+        description: "是否默认地址"
+        is_required: true
+
+  review:
+    description: "商品评价"
+    table_name: "t_review"
+    key_fields:
+      - name: "review_id"
+        type: "string"
+        description: "评价ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "order_id"
+        type: "string"
+        description: "订单ID"
+        is_required: true
+      - name: "sku_id"
+        type: "string"
+        description: "SKU ID"
+        is_required: true
+      - name: "user_id"
+        type: "string"
+        description: "用户ID"
+        is_required: true
+      - name: "rating"
+        type: "int"
+        description: "评分（1-5星）"
+        is_required: true
+      - name: "content"
+        type: "text"
+        description: "评价内容"
+        is_required: false
+      - name: "images"
+        type: "json"
+        description: "评价图片"
+        is_required: false
+
+# ============================================================
+# 模块4: 业务规则
+# ============================================================
+business_rules:
+
+  BR-EC-001:
+    name: "下单减库存"
+    description: "用户下单时预扣库存（锁定），支付超时取消时释放"
+    trigger: "用户下单"
+    action: "预扣库存（locked_stock+1，available_stock-1）"
+    exception: "库存不足则下单失败"
+    type: "约束"
+    priority: "P0"
+    related_entities: ["inventory", "order"]
+    related_flows: ["shopping_flow"]
+
+  BR-EC-002:
+    name: "支付超时取消"
+    description: "订单创建后30分钟未支付，自动取消并释放库存"
+    trigger: "订单创建30分钟未支付"
+    action: "取消订单，释放预扣库存"
+    exception: "无"
+    type: "流转"
+    priority: "P0"
+    related_entities: ["order", "inventory"]
+
+  BR-EC-003:
+    name: "已发货不可直接取消"
+    description: "订单已发货后不可直接取消，需走退货退款流程"
+    trigger: "用户取消订单"
+    action: "校验订单状态，已发货则引导退货退款"
+    exception: "无"
+    type: "约束"
+    priority: "P0"
+    related_entities: ["order"]
+
+  BR-EC-004:
+    name: "退款原路返回"
+    description: "退款必须原路返回至原支付账户"
+    trigger: "退款执行"
+    action: "通过原支付通道退款"
+    exception: "原通道不可用走退款转付款"
+    type: "约束"
+    priority: "P0"
+    related_entities: ["payment", "aftersale_order"]
+
+  BR-EC-005:
+    name: "SKU级库存管理"
+    description: "库存按SKU粒度管理，非SPU粒度"
+    trigger: "库存操作"
+    action: "按SKU扣减/回补库存"
+    exception: "无"
+    type: "约束"
+    priority: "P0"
+    related_entities: ["inventory", "product_sku"]
+
+  BR-EC-006:
+    name: "优惠叠加规则"
+    description: "优惠券+满减+积分抵扣可叠加，但有上限约束"
+    trigger: "下单计算优惠"
+    action: "按优惠叠加规则计算最终价格"
+    exception: "优惠后金额<0则设为0.01元"
+    type: "计算"
+    priority: "P0"
+
+  BR-EC-007:
+    name: "售后时效"
+    description: "签收后7天内可申请售后（退货退款），15天内可申请仅退款"
+    trigger: "用户申请售后"
+    action: "校验售后时效"
+    exception: "超时效则拒绝"
+    type: "校验"
+    priority: "P0"
+    related_entities: ["aftersale_order", "order"]
+
+  BR-EC-008:
+    name: "7天无理由退货"
+    description: "支持7天无理由退货（特殊商品除外）"
+    trigger: "用户申请退货"
+    action: "校验商品是否支持7天无理由"
+    exception: "生鲜/虚拟商品/定制商品不支持"
+    type: "校验"
+    priority: "P1"
+
+  BR-EC-009:
+    name: "安全库存预警"
+    description: "库存低于安全库存时触发预警"
+    trigger: "库存变更"
+    action: "校验available_stock≤safety_stock"
+    exception: "触发预警通知商家"
+    type: "流转"
+    priority: "P1"
+    related_entities: ["inventory"]
+
+  BR-EC-010:
+    name: "限购规则"
+    description: "特定商品可设置限购数量（如每人限购1件）"
+    trigger: "用户下单"
+    action: "校验用户购买数量≤限购数量"
+    exception: "超限则拒绝下单"
+    type: "校验"
+    priority: "P1"
+
+  BR-EC-011:
+    name: "金额一致性校验"
+    description: "订单总金额=订单项金额之和+运费-优惠金额=实付金额"
+    trigger: "订单创建/支付"
+    action: "校验金额一致性"
+    exception: "不一致则拦截"
+    type: "校验"
+    priority: "P0"
+
+  BR-EC-012:
+    name: "收货地址校验"
+    description: "收货地址必须在配送范围内"
+    trigger: "用户下单"
+    action: "校验地址是否在配送范围"
+    exception: "不在范围则拒绝下单"
+    type: "校验"
+    priority: "P0"
+
+# ============================================================
+# 模块5: 角色权限矩阵
+# ============================================================
+role_permission_matrix:
+
+  roles:
+    - name: "买家"
+      description: "购买商品的用户"
+      permissions: ["浏览商品", "下单", "支付", "申请售后", "评价"]
+      operations: ["浏览商品", "加入购物车", "下单", "支付", "申请售后", "评价", "管理收货地址"]
+
+    - name: "卖家/商家"
+      description: "平台入驻商家"
+      permissions: ["商品管理", "订单管理", "售后处理", "库存管理"]
+      operations: ["发布商品", "管理库存", "处理订单", "处理售后", "发货", "查看销售数据"]
+
+    - name: "平台运营"
+      description: "平台运营人员"
+      permissions: ["商品审核", "商家管理", "活动管理", "类目管理"]
+      operations: ["审核商品", "管理商家", "配置活动", "管理类目", "处理纠纷"]
+
+    - name: "客服"
+      description: "客服人员"
+      permissions: ["订单查询", "售后介入", "退款审批"]
+      operations: ["查询订单", "处理纠纷", "审批退款", "联系用户"]
+
+    - name: "仓库管理员"
+      description: "仓库管理人员"
+      permissions: ["库存管理", "拣货发货"]
+      operations: ["管理库存", "拣货", "打包", "发货", "库存盘点"]
+
+    - name: "财务"
+      description: "财务人员"
+      permissions: ["结算管理", "退款审核", "财务报表"]
+      operations: ["商家结算", "退款审核", "查看财务报表"]
+
+  matrix:
+    - operation: "发布商品"
+      module: "商品"
+      roles:
+        买家: "deny"
+        卖家/商家: "allow"
+        平台运营: "allow"
+        客服: "deny"
+        仓库管理员: "deny"
+        财务: "deny"
+
+    - operation: "下单"
+      module: "订单"
+      roles:
+        买家: "allow"
+        卖家/商家: "deny"
+        平台运营: "deny"
+        客服: "deny"
+        仓库管理员: "deny"
+        财务: "deny"
+
+    - operation: "处理订单"
+      module: "订单"
+      roles:
+        买家: "deny"
+        卖家/商家: "own"
+        平台运营: "allow"
+        客服: "allow"
+        仓库管理员: "deny"
+        财务: "deny"
+
+    - operation: "发货"
+      module: "订单"
+      roles:
+        买家: "deny"
+        卖家/商家: "allow"
+        平台运营: "deny"
+        客服: "deny"
+        仓库管理员: "allow"
+        财务: "deny"
+
+    - operation: "申请售后"
+      module: "售后"
+      roles:
+        买家: "allow"
+        卖家/商家: "deny"
+        平台运营: "deny"
+        客服: "deny"
+        仓库管理员: "deny"
+        财务: "deny"
+
+    - operation: "处理售后"
+      module: "售后"
+      roles:
+        买家: "deny"
+        卖家/商家: "own"
+        平台运营: "allow"
+        客服: "allow"
+        仓库管理员: "deny"
+        财务: "deny"
+
+    - operation: "审批退款"
+      module: "售后"
+      roles:
+        买家: "deny"
+        卖家/商家: "own"
+        平台运营: "allow"
+        客服: "allow"
+        仓库管理员: "deny"
+        财务: "allow"
+
+    - operation: "管理库存"
+      module: "库存"
+      roles:
+        买家: "deny"
+        卖家/商家: "own"
+        平台运营: "allow"
+        客服: "deny"
+        仓库管理员: "allow"
+        财务: "deny"
+
+    - operation: "管理商家"
+      module: "商家"
+      roles:
+        买家: "deny"
+        卖家/商家: "deny"
+        平台运营: "allow"
+        客服: "deny"
+        仓库管理员: "deny"
+        财务: "deny"
+
+    - operation: "商家结算"
+      module: "财务"
+      roles:
+        买家: "deny"
+        卖家/商家: "own"
+        平台运营: "deny"
+        客服: "deny"
+        仓库管理员: "deny"
+        财务: "allow"
+
+# ============================================================
+# 模块6: 行业标准参考
+# ============================================================
+industry_references:
+
+  standards:
+    - name: "《电子商务法》"
+      description: "电商行业基础法律"
+      scope: "电商平台经营、消费者权益保护"
+
+    - name: "《消费者权益保护法》"
+      description: "消费者权益保护基础法律"
+      scope: "7天无理由退货、三包责任"
+
+    - name: "7天无理由退货"
+      description: "网购商品支持签收后7天无理由退货（特殊商品除外）"
+      scope: "售后政策"
+
+    - name: "三包政策"
+      description: "包修、包换、包退"
+      scope: "商品质量保障"
+
+  best_practices:
+    - practice: "下单减库存"
+      description: "下单时预扣库存，支付超时释放，防止超卖"
+      source: "京东/淘宝"
+
+    - practice: "订单拆单"
+      description: "不同商家/不同仓库/不同形态商品自动拆单"
+      source: "京东"
+
+    - practice: "预售模式"
+      description: "商品预售，定金+尾款模式"
+      source: "天猫"
+
+    - practice: "拼团模式"
+      description: "多人成团享受优惠价格"
+      source: "拼多多"
+
+    - practice: "秒杀模式"
+      description: "限时限量特价销售，需高并发支持"
+      source: "业界共识"
+
+  common_patterns:
+    - pattern: "B2C（商家对消费者）"
+      description: "商家直接销售给消费者"
+      use_case: "京东自营、天猫"
+      pros: "品质保障，售后统一"
+      cons: "SKU丰富度受限"
+
+    - pattern: "B2B（商家对商家）"
+      description: "商家之间的批发采购交易"
+      use_case: "1688、阿里巴巴"
+      pros: "交易量大，客户稳定"
+      cons: "决策链长，支付周期长"
+
+    - pattern: "C2C（消费者对消费者）"
+      description: "消费者之间的交易，平台提供撮合"
+      use_case: "淘宝、闲鱼"
+      pros: "SKU丰富，门槛低"
+      cons: "品质参差，需担保交易"
+
+    - pattern: "O2O（线上到线下）"
+      description: "线上下单，线下消费/配送"
+      use_case: "美团、饿了么"
+      pros: "连接线上线下，即时性强"
+      cons: "地域限制，履约依赖线下"
+
+    - pattern: "平台型电商"
+      description: "平台撮合，商家入驻"
+      use_case: "天猫、京东POP"
+      pros: "SKU丰富，平台轻资产"
+      cons: "品质管控难，需分账支付"
+
+  anti_patterns:
+    - pattern: "超卖"
+      description: "库存不足但仍允许下单"
+      risk: "无法发货，用户体验差"
+      solution: "下单减库存+库存预热+分布式锁"
+
+    - pattern: "支付后库存不足"
+      description: "支付成功但库存已售罄"
+      risk: "需退款，体验差"
+      solution: "下单减库存，支付超时释放"
+
+    - pattern: "无拆单直接发货"
+      description: "多商家订单不拆单"
+      risk: "物流混乱，售后复杂"
+      solution: "按商家/仓库自动拆单"
+
+  reference_platforms:
+    - name: "京东"
+      url: "https://www.jd.com"
+      description: "B2C自营电商"
+      key_features:
+        - "自营+POP"
+        - "211限时达"
+        - "京东物流"
+
+    - name: "天猫"
+      url: "https://www.tmall.com"
+      description: "B2C平台型电商"
+      key_features:
+        - "品牌旗舰店"
+        - "预售"
+        - "分账支付"
+
+    - name: "拼多多"
+      url: "https://www.pinduoduo.com"
+      description: "社交电商"
+      key_features:
+        - "拼团"
+        - "百亿补贴"
+        - "C2M定制"
+
+# ============================================================
+# 附录：知识来源
+# ============================================================
+knowledge_sources:
+  - type: "industry_practice"
+    title: "电商行业最佳实践"
+    author: "业界共识"
+    relevance: "primary"
+    extracted_at: "2026-08-04"
+
+  - type: "platform_reference"
+    title: "京东/天猫/拼多多平台设计参考"
+    relevance: "secondary"
+    extracted_at: "2026-08-04"
+
+usage_guide:
+  ba_integration:
+    description: "BA在Round 0预加载电商领域知识，用于需求分析"
+    load_condition: "需求关键词命中（电商/商品/订单/购物车/SKU等）"
+    usage_points:
+      - "§1 业务流程：正向交易+逆向售后4条流程作为用例设计基础"
+      - "§2 状态机：订单/售后单/SKU/购物车4个状态机作为状态机图设计参考"
+      - "§3 数据实体：12个核心实体作为数据实体识别参考"
+      - "§4 业务规则：12条核心规则作为BR编写参考"
+      - "§5 角色权限矩阵：6角色×10操作的权限矩阵作为权限设计参考"
+      - "§6 行业标准：7天无理由/三包等作为售后政策参考"

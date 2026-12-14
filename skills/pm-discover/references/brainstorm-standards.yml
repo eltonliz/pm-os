@@ -1,0 +1,830 @@
+# ============================================
+# 脑暴流程文档标准 V3.3.0 (V10.5 脑暴→PO规划增强+结构性缺口补全版)
+# ============================================
+# 定位：BS Agent 脑暴方法论参考
+# 关联：V10.5 的 brainstorm.yml workflow 和 bs-agent.md
+# 适配说明：V10.2从"过程记录驱动"重构为"产物驱动"
+#           V10.3新增遗留问题分级(LQ-INFO/LQ-DESIGN/LQ-SCOPE)+方案碰撞(stage-4.6)
+#           V10.4新增——脑暴产出增强(产物4依赖链+产物5画像优先级+产物7复杂度+产物11闭环建议+产物12优先级线索+产物13 MVP切片建议)
+#           V10.4新增——技术团队分层参与(TECH-CONSTRAINTS+架构师轻量发言+DBA预警)
+#           ★V10.5新增——结构性缺口补全(产物2用户价值弧线+产物4数据耦合矩阵+产物11跨角色协作标注+产物13舍弃代价维度)
+# ============================================
+
+version: "3.3.0"
+last_updated: "2026-08-08"
+
+brainstorm_standard:
+
+  # ============================================
+  # 一、文档组织（二分落盘）
+  # ============================================
+  artifact_model:
+    root: "projects/{project}/docs/00-brainstorm/"
+    split:
+      process:
+        desc: "进行中过程产物（场景梳理草稿/归纳草稿/遗留问题），可增删改"
+        rule: "严禁 BA 引用 process/ 作为需求基线"
+      confirmed:
+        desc: "已与用户往复确认的基准方案/结论——★V10.2 10产物完整"
+        readme_required: true
+        readme_fields: [文件, 主题, 确认轮次, 进入需求分析用途]
+        header_must: "状态：基准方案已与用户往复确认（YYYY-MM-DD 第N轮）"
+        no_open_items: "确认稿不得保留未决表述；未决项剥离回 process/"
+    migration: "process/ 某产物经往复确认后迁移至 confirmed/ 并追加 README 一行"
+
+  # ============================================
+  # 二、★V10.2 产物驱动流程（从过程记录重构为产物驱动）
+  # ============================================
+  product_driven_flow:
+    desc: "★V10.2核心变化——从'过程记录详尽'转向'下游可消费产物清晰'"
+    principle: "每个Stage直接产出某个产物(而非记录过程)"
+    stages:
+      - name: "Stage-0 领域知识预加载"
+        product: "领域知识清单(非10产物之一,为stage-1/2提供输入)"
+      - name: "Stage-1 专家角色注册+议题确认"
+        product: "角色清单+议题(非10产物之一,为stage-2提供输入)"
+      - name: "Stage-2 议题驱动自动对话"
+        product: "场景清单(为stage-3提供输入)"
+        v10_2_change: "对话过程不记录到产物,关键碰撞点≤5条记录到附录"
+      - name: "★Stage-3 场景8项内容完整表梳理"
+        product: "★产物1: 场景8项内容完整表(20场景×12列,核心产物)"
+        v10_2_change: "从'场景自检'重构为'场景8项内容完整表梳理'"
+      - name: "★Stage-4 结构化产物组装"
+        product: "★产物2/3/5/6/7/8/10(7个结构化产物)"
+        v10_2_change: "从'一级收敛场景归纳'重构为'结构化产物组装'"
+      - name: "★V10.3 Stage-4.6 方案碰撞(LQ-DESIGN类遗留问题)"
+        product: "★V10.3产物7更新(solution_source)+附录已讨论方案候选"
+        v10_3_change: "新增——LQ-DESIGN类AI推理+BS专家讨论+AI综合推荐+用户决策"
+      - name: "★Stage-5 三流草图推导+遗留问题分级冻结+决策冻结"
+        product: "★产物4(三流草图)+产物9(遗留问题分级)+决策冻结"
+        v10_3_change: "遗留问题从一刀切LQ-NNN升级为分级LQ-INFO/LQ-DESIGN/LQ-SCOPE"
+      - name: "Stage-6 产出归档"
+        product: "confirmed/BR-脑暴文档-确认稿.md"
+
+  # ============================================
+  # 三、★V10.2 10产物清单定义
+  # ============================================
+  ten_products:
+    desc: "★V10.2核心——脑暴必须产出10个产物,每个产物有明确下游消费者"
+    products:
+      - id: "product_1"
+        name: "场景8项内容完整表"
+        importance: "★最核心产物"
+        format: "20场景×12列结构化表格"
+        columns: ["场景ID", "场景名", "触发条件", "参与者", "前置状态", "操作流程", "后置状态", "数据范围(R/W)", "异常分支", "边缘情况", "所属簇", "终端"]
+        consumer: ["BA(R2业务流程+R6用例设计基础)", "UX(页面清单+终端归属)", "PO(盲区审查对象)", "Arch(系统类型声明)"]
+        production_stage: "stage-3"
+        coverage_rule: "所有场景必须完整8项+所属簇+终端，不可只示例几个"
+        template_ref: "scenario_eight_items_table_template"
+
+      - id: "product_2"
+        name: "用户故事清单+★V10.5用户价值弧线"
+        importance: "高"
+        format: "1业务簇=1用户故事(不压缩)"
+        fields: ["id", "problem", "user", "process", "value", "scenario_clusters", "business_clusters"]
+        consumer: ["BA(R0直接输入)", "PO(价值评估维度)", "★V10.5 PO(po-3.5 user_journey_aggregator端到端体验串联输入)"]
+        production_stage: "stage-4"
+        rule: "用户故事颗粒度=业务簇粒度，6业务簇对应6用户故事，不压缩为4个"
+        v10_5_addition: "★V10.5新增——用户价值弧线(user_value_arcs)，从特定角色视角串联所有场景的端到端体验叙述，不是技术依赖链而是用户体验连续链。标注arc_type(获客→转化→留存/履约→售后→复购等)+gaps(旅程断裂点提示PO注意)。为PO user_journey_aggregator提供端到端体验串联输入，补充产物4场景依赖链(技术依赖)的不足"
+
+      - id: "product_3"
+        name: "三层映射表(用户故事×场景簇×业务簇)"
+        importance: "高"
+        format: "结构化表格(非字符串)"
+        columns: ["用户故事ID", "场景簇ID", "业务簇ID", "映射关系说明"]
+        consumer: ["BA(R7 PRD组装)", "Arch(系统类型声明)", "PO(产品架构)"]
+        production_stage: "stage-4"
+        rule: "三层关系用表格表达，非字符串'CL-01/CL-02'"
+        template_ref: "three_layer_mapping_template"
+
+      - id: "product_4"
+        name: "三流草图(状态机全覆盖)+★V10.4场景依赖链+★V10.5数据耦合矩阵"
+        importance: "高"
+        items:
+          - "业务流草图(场景簇串联,flowchart)"
+          - "信息流草图(数据范围推导,跨模块数据流向)"
+          - "状态流草图(前置/后置状态推导,含所有有状态实体的状态机)"
+          - "★V10.4 场景依赖链(每个场景标注depends_on/dependents/depend_type)"
+          - "★V10.5 数据耦合矩阵(跨场景的实体读/写耦合关系)"
+        consumer: ["BA(R1旅行地图前置+R3状态机设计)", "★V10.4 PO(po-3.5 VCU分类依赖输入)", "★V10.5 PO(po-3.5 VCU归并的数据耦合约束输入)"]
+        production_stage: "stage-5"
+        coverage_rule: "状态流草图必须覆盖所有有状态实体(订单/支付/售后/结算)，不只订单状态机"
+        v10_4_addition: "★V10.4新增——场景依赖链标注，每个场景必须标注depends_on(硬依赖/软依赖/可并行)+dependents+depend_type(hard/soft/parallel)，为PO VCU分类提供依赖关系输入"
+        v10_5_addition: "★V10.5新增——数据耦合矩阵，基于产物1每个场景的'数据范围(R/W)'推导跨场景的实体读/写耦合关系，为PO VCU归并提供数据一致性约束输入。多个场景写同一实体→必须归入同一VCU保证数据一致性"
+
+      - id: "product_5"
+        name: "角色权限矩阵+★V10.4画像优先级"
+        importance: "★V10.2新增,★V10.4增强"
+        format: "角色×场景×操作权限交叉表 + ★V10.4 persona_priority"
+        columns: ["角色", "场景ID", "可操作/只读/无权限", "操作说明", "★V10.4 persona_priority"]
+        consumer: ["BA(业务操作矩阵基础)", "UX(终端权限隔离)", "★V10.4 PO(po-3.5 user_journey_aggregator primary persona优先聚合)"]
+        production_stage: "stage-4"
+        rule: "PO做产品架构和BA做业务操作矩阵都需要。★V10.4新增persona_priority: primary(核心角色)/secondary(重要角色)/tertiary(辅助角色)，用于PO用户旅程聚合时按primary persona优先串联"
+        template_ref: "role_permission_matrix_template"
+
+      - id: "product_6"
+        name: "实体清单"
+        importance: "★V10.2新增"
+        format: "实体+关键字段清单"
+        columns: ["实体ID", "实体名", "关键字段", "所属簇", "状态属性(如有状态机)"]
+        consumer: ["BA(R3数据实体设计)", "Arch(系统类型声明)"]
+        production_stage: "stage-4"
+        rule: "不只列实体名，必须含关键字段"
+        template_ref: "entity_list_template"
+
+      - id: "product_7"
+        name: "功能点清单"
+        importance: "★V10.2新增,★V10.3新增solution_source,★V10.4新增complexity_hint"
+        format: "功能点+所属簇+依赖关系+方案来源+★V10.4业务复杂度粗估"
+        columns: ["功能点ID", "功能点名称", "所属簇", "依赖功能点", "终端", "★V10.3 solution_source", "★V10.4 complexity_hint"]
+        consumer: ["PO(Sprint规划基础)", "BA(FN设计基础)", "Arch(参考已选方案)", "★V10.4 PO(po-1 价值评估复杂度维度+po-4 版本大小判断)"]
+        production_stage: "stage-4(★V10.3 stage-4.6方案碰撞后更新)"
+        rule: "PO/BA明确功能范围依据。★V10.3 solution_source标注来自哪个LQ-DESIGN的选定方案，可追溯方案碰撞决策。★V10.4 complexity_hint=脑暴阶段基于业务复杂度给出的粗估(low/medium/high)，技术复杂度精估留给Arch阶段"
+        solution_source_values: ["LQ-DESIGN-{NNN}选定方案", "无(无对应LQ-DESIGN)"]
+        complexity_hint_values: ["low", "medium", "high"]
+        complexity_hint_scope: "★V10.4仅业务复杂度——脑暴只给业务复杂度粗估(场景数量/角色数量/实体关联度/流程长度)，技术复杂度(架构方案/数据库设计/集成难度)不在脑暴能力范围"
+        template_ref: "feature_point_list_template"
+
+      - id: "product_8"
+        name: "BO/BG映射"
+        importance: "中"
+        format: "BG-ID→BO-ID映射表"
+        consumer: ["BA(R7 PRD §7引用)"]
+        production_stage: "stage-4"
+
+      - id: "product_9"
+        name: "★V10.3 遗留问题分级清单(从一刀切LQ-NNN升级为三类)"
+        importance: "高"
+        format: "LQ-{TYPE}-{NNN}: [问题描述] | [涉及场景] | [为何遗留] | [期望谁回答什么]"
+        classification:
+          LQ-INFO: { format: "LQ-INFO-{NNN}", action: "编号传递BA(BA R0逐条回应)", consumer: ["BA"] }
+          LQ-DESIGN: { format: "LQ-DESIGN-{NNN}", action: "脑暴阶段方案碰撞(stage-4.6,BS-13)", consumer: ["BS"] }
+          LQ-SCOPE: { format: "LQ-SCOPE-{NNN}", action: "传递PO做版本规划(BS-14)", consumer: ["PO"] }
+        consumer: ["BA(LQ-INFO逐条回应)", "PO(LQ-SCOPE版本规划)", "BS(LQ-DESIGN脑暴方案碰撞)"]
+        production_stage: "stage-5"
+        rule: "★V10.3分级处理——LQ-INFO传递BA/LQ-DESIGN脑暴碰撞(BS-13)/LQ-SCOPE传递PO(BS-14)"
+        ai_classification_rule: "AI自动分类，置信度≥0.85自动/0.70-0.85确认/<0.70人工判断"
+
+      - id: "product_10"
+        name: "风险矩阵"
+        importance: "中"
+        format: "[风险ID, 风险描述, 等级, 缓解方案]"
+        consumer: ["PO(po-6风险评估)"]
+        production_stage: "stage-4"
+
+      # ============================================
+      # ★V10.4 新增产物11/12/13——脑暴→PO规划增强
+      # ============================================
+
+      - id: "product_11"
+        name: "★V10.4 闭环建议清单+★V10.5跨角色协作标注"
+        importance: "★V10.4新增——PO VCU识别基础"
+        format: "闭环清单(每个闭环含场景+角色+实体+类型+完整性+置信度+★V10.5跨角色协作标注)"
+        fields: ["loop_id", "loop_name", "scenarios", "roles", "entities", "closure_type", "completeness", "rationale", "confidence", "★V10.5 cross_role_collaboration"]
+        consumer: ["★V10.4 PO(po-3.5 mvc_identifier/vcu_classifier从脑暴闭环建议出发做确认+修正，非从零推理)", "★V10.5 PO(po-3.5 step_4.5跨角色协作VCU显式检测输入)"]
+        production_stage: "stage-5"
+        rule: "★V10.4新增——脑暴讨论中自然浮现的闭环组合，不是PO从零推理。每个闭环标注closure_type(transactional交易型/operational运营型/analytical分析型)+completeness(complete完整/partial部分)+confidence(0-1脑暴共识度)。PO做确认+修正，不是从零识别。★V10.5新增——cross_role_collaboration显式标注是否涉及≥2个角色的协作闭环(Type-C/Type-D预判)，为PO step_4.5跨角色协作VCU显式检测提供输入"
+        template_ref: "suggested_loops_template"
+        suggestion_only: true
+        po_action: "PO基于脑暴闭环建议做确认+修正，可调整场景范围/拆分/合并，最终VCU由PO决定"
+
+      - id: "product_12"
+        name: "★V10.4 优先级线索清单"
+        importance: "★V10.4新增——PO Backlog排序输入"
+        format: "功能点/场景/闭环的优先级线索(非最终优先级)"
+        fields: ["item_id", "item_type", "item_name", "priority_hint", "rationale", "confidence", "dependency_hint"]
+        consumer: ["★V10.4 PO(po-3 Backlog优先级算法输入——价值0.5+复杂度0.2+阻塞0.15+实现方式0.15，优先级线索作为价值+阻塞维度输入)"]
+        production_stage: "stage-5"
+        rule: "★V10.4新增——脑暴讨论中的优先级线索(业务紧迫性/阻塞关系/用户价值)，不是PO最终优先级。PO基于线索+四层价值评估做最终Backlog排序。priority_hint=high/medium/low"
+        template_ref: "priority_hints_template"
+        suggestion_only: true
+        po_action: "PO基于优先级线索+四层价值评估做最终Backlog排序，脑暴给线索不给最终决策"
+
+      - id: "product_13"
+        name: "★V10.4 MVP切片建议+★V10.5舍弃代价维度"
+        importance: "★V10.4新增——PO MVC识别基础"
+        format: "MVP候选切片建议(非最终决策)"
+        fields: ["mvp_id", "mvp_name", "included_scenarios", "excluded_scenarios", "included_roles", "rationale", "confidence", "risk_note", "★V10.5 exclusion_impact"]
+        consumer: ["★V10.4 PO(po-3.5 mvc_identifier从脑暴MVP切片建议出发做确认+修正，非从零推理)", "★V10.5 PO(po-3.5 step_5 MVC判定舍弃权衡输入)"]
+        production_stage: "stage-5"
+        rule: "★V10.4新增——脑暴讨论中基于闭环建议+优先级线索推导的MVP候选切片，不是PO最终MVC。PO基于脑暴MVP建议+硬约束+里程碑做最终MVC判定。mvp建议必须包含included_scenarios(核心场景)+excluded_scenarios(可延后场景)+rationale(为什么这是MVP)。★V10.5新增——exclusion_impact为每个排除场景标注舍弃代价(exclusion_cost+cost_type+severity+alternative)，让PO做MVC判定时能权衡'舍弃X的代价vs保留X的成本'"
+        template_ref: "mvp_slice_suggestion_template"
+        suggestion_only: true
+        po_action: "PO基于脑暴MVP建议+硬约束+里程碑做最终MVC判定，可调整/拆分/合并，最终MVC由PO决定"
+
+  # ============================================
+  # 四、★V10.2 产物1场景8项内容表模板(核心产物)
+  # ============================================
+  scenario_eight_items_table_template:
+    desc: "★V10.2核心产物模板——20场景×12列结构化表格"
+    format: "markdown表格"
+    columns:
+      - name: "场景ID"
+        desc: "SC-NNN格式"
+      - name: "场景名"
+        desc: "简短描述场景"
+      - name: "触发条件"
+        desc: "用户操作/系统事件/时间触发"
+      - name: "参与者"
+        desc: "主角色+辅助角色"
+      - name: "前置状态"
+        desc: "场景开始前系统/数据状态"
+      - name: "操作流程"
+        desc: "关键步骤(主路径,不细化到用例级)"
+      - name: "后置状态"
+        desc: "场景结束后系统/数据状态"
+      - name: "数据范围(R/W)"
+        desc: "读什么/写什么"
+      - name: "异常分支"
+        desc: "可能异常(只列不展开,展开留给BA)"
+      - name: "边缘情况"
+        desc: "0值/空值/极值/跨终端"
+      - name: "所属簇"
+        desc: "★V10.2新增——场景簇预判(CL-NN)"
+      - name: "终端"
+        desc: "★V10.2新增——PC/H5/MP/APP等"
+    example: |
+      | 场景ID | 场景名 | 触发条件 | 参与者 | 前置状态 | 操作流程 | 后置状态 | 数据范围(R/W) | 异常分支 | 边缘情况 | 所属簇 | 终端 |
+      |--------|--------|----------|--------|----------|----------|----------|---------------|----------|----------|--------|------|
+      | SC-01 | 浏览商品列表 | 买家进入商城首页 | 买家 | 无 | 进入首页→加载商品列表→分页浏览 | 商品列表已加载 | R:商品 W:无 | 加载失败/空列表 | 0商品/极多商品分页 | CL-01 | PC+H5 |
+      | SC-02 | 搜索筛选商品 | 买家输入关键词/选筛选 | 买家 | 商品列表已加载 | 输入关键词→选筛选条件→提交→返回结果 | 筛选结果列表 | R:商品 W:无 | 无结果/筛选条件冲突 | 特殊字符/空关键词 | CL-01 | PC+H5 |
+      | ... | ... | ... | ... | ... | ... | ... | ... | ... | ... | ... | ... |
+    rule: "20行×12列，一行一个场景，下游PO/BA/UX/Arch都能直接消费"
+
+  # ============================================
+  # 五、★V10.2 产物3三层映射表模板
+  # ============================================
+  three_layer_mapping_template:
+    desc: "★V10.2结构化表格(非字符串'CL-01/CL-02')"
+    format: "markdown表格"
+    columns: ["用户故事ID", "场景簇ID", "业务簇ID", "映射关系说明"]
+    example: |
+      | 用户故事ID | 场景簇ID | 业务簇ID | 映射关系说明 |
+      |-----------|----------|----------|--------------|
+      | US-01 | CL-01 | BC-01 | 购物故事→浏览购物簇→商品模块 |
+      | US-01 | CL-02 | BC-02 | 购物故事→交易簇→交易模块 |
+      | US-01 | CL-03 | BC-03 | 购物故事→履约簇→履约模块 |
+      | US-02 | CL-04 | BC-04 | 售后故事→售后簇→售后模块 |
+      | US-02 | CL-04 | BC-05 | 售后故事→售后簇→支付退款模块 |
+      | ... | ... | ... | ... |
+    rule: "三层关系用表格表达，非字符串"
+
+  # ============================================
+  # 六、★V10.2 产物5角色权限矩阵模板
+  # ============================================
+  role_permission_matrix_template:
+    desc: "★V10.2新增——角色×场景×操作权限交叉表"
+    format: "markdown表格"
+    columns: ["角色", "场景ID", "可操作/只读/无权限", "操作说明"]
+    example: |
+      | 角色 | 场景ID | 权限 | 操作说明 |
+      |------|--------|------|----------|
+      | 买家 | SC-01~SC-10 | 可操作 | 浏览/搜索/加购/下单/支付/收货 |
+      | 买家 | SC-11~SC-15 | 可操作 | 申请售后(仅自己订单) |
+      | 买家 | SC-16~SC-20 | 无权限 | 仅商家/运营可操作 |
+      | 商家 | SC-17 | 可操作 | 商品CRUD(仅自己商品) |
+      | 商家 | SC-08~SC-09 | 可操作 | 发货(仅自己订单) |
+      | 商家 | SC-01~SC-07,SC-10~SC-16 | 无权限 | C端操作无权限 |
+      | 运营 | SC-13 | 可操作 | 售后审核 |
+      | 运营 | SC-16,SC-20 | 可操作 | 结算生成+查看 |
+      | 运营 | SC-01~SC-12,SC-14~SC-15,SC-17~SC-19 | 无权限 | C端/商家操作无权限 |
+    rule: "PO做产品架构和BA做业务操作矩阵都需要"
+
+  # ============================================
+  # 七、★V10.2 产物6实体清单模板
+  # ============================================
+  entity_list_template:
+    desc: "★V10.2新增——实体+关键字段清单(不只实体名)"
+    format: "markdown表格"
+    columns: ["实体ID", "实体名", "关键字段", "所属簇", "状态属性(如有状态机)"]
+    example: |
+      | 实体ID | 实体名 | 关键字段 | 所属簇 | 状态属性 |
+      |--------|--------|----------|--------|----------|
+      | ENT-01 | 商品 | id,name,price,stock,status,images | CL-01/CL-06 | 上架/下架 |
+      | ENT-02 | 购物车 | id,user_id,items,total | CL-02 | 无 |
+      | ENT-03 | 订单 | id,user_id,items,amount,status,pay_status,ship_status | CL-02/CL-03/CL-04 | 待支付/已支付/部分发货/全部发货/已完成/已取消 |
+      | ENT-04 | 支付单 | id,order_id,amount,channel,status,pay_time | CL-02/CL-04 | 待支付/已支付/已退款 |
+      | ENT-05 | 售后单 | id,order_id,product_id,type,reason,status,refund_amount | CL-04 | 待审核/已通过/已拒绝/已退款 |
+      | ENT-06 | 结算单 | id,period,orders,refund_total,net_amount,status | CL-05 | 待生成/已生成 |
+    rule: "不只列实体名，必须含关键字段"
+
+  # ============================================
+  # 八、★V10.2 产物7功能点清单模板
+  # ============================================
+  feature_point_list_template:
+    desc: "★V10.2新增——功能点+所属簇+依赖关系"
+    format: "markdown表格"
+    columns: ["功能点ID", "功能点名称", "所属簇", "依赖功能点", "终端"]
+    example: |
+      | 功能点ID | 功能点名称 | 所属簇 | 依赖功能点 | 终端 |
+      |----------|-----------|--------|------------|------|
+      | FP-01 | 商品列表展示 | CL-01 | 无 | PC+H5 |
+      | FP-02 | 商品搜索 | CL-01 | FP-01 | PC+H5 |
+      | FP-03 | 商品筛选 | CL-01 | FP-01 | PC+H5 |
+      | FP-04 | 商品详情 | CL-01 | FP-01 | PC+H5 |
+      | FP-05 | 加入购物车 | CL-02 | FP-04 | PC+H5 |
+      | FP-06 | 提交订单 | CL-02 | FP-05 | PC+H5 |
+      | FP-07 | 微信支付 | CL-02 | FP-06 | PC+H5 |
+      | ... | ... | ... | ... | ... |
+    rule: "PO/BA明确功能范围依据"
+
+  # ============================================
+  # 九、场景8项内容标准（V10.1保留）
+  # ============================================
+  scenario_eight_items:
+    desc: "脑暴阶段每个场景必须梳理8项内容，只到'识别存在'程度，不展开细节"
+    items:
+      - "1.触发条件: 用户操作/系统事件/时间触发"
+      - "2.参与者: 主角色+辅助角色"
+      - "3.前置状态: 场景开始前系统/数据状态"
+      - "4.操作流程: 关键步骤(主路径,不细化到用例级)"
+      - "5.后置状态: 场景结束后系统/数据状态"
+      - "6.数据范围: 读什么/写什么"
+      - "7.异常分支: 可能异常(只列不展开,展开留给BA)"
+      - "8.边缘情况: 0值/空值/极值/跨终端"
+    boundary: "BA阶段展开为完整用例七段格式(前置条件/基本流程/备选流程/数据范围R-W/后置条件/关联UC)"
+    v10_2_addition: "★V10.2新增2列: 所属簇(场景簇预判) + 终端(PC/H5/MP/APP等)"
+
+  # ============================================
+  # 十、边缘问题定义（V10.1保留）
+  # ============================================
+  edge_problem_definition:
+    desc: "与核心场景有1个以上共性但触发条件不同的场景"
+    four_types:
+      - "数据边界: 0值/空值/极值/跨终端数据"
+      - "状态边界: 非典型状态转换/异常状态恢复"
+      - "权限边界: 越权/降权/匿名/多角色交叉"
+      - "时间边界: 超时/定时/并发/时序竞争"
+    handling: "边缘观点标注待评估，不投票淘汰"
+
+  # ============================================
+  # 十一、能闭环判定4规则（V10.1保留）
+  # ============================================
+  closure_check_rules:
+    rules:
+      - "1.路径断裂: A场景到B场景之间缺少中间环节 → 询问用户补充中间环节"
+      - "2.角色缺失: 场景中有操作但无明确执行者 → 询问用户确认执行者"
+      - "3.状态悬挂: 场景开始或结束状态不明确 → 询问用户明确状态"
+      - "4.数据缺失: 场景需要某数据但该数据来源不明 → 询问用户说明数据来源"
+    action: "不能闭环→询问用户补充(IP-BS-02)，不剔除；用户未补充→标记待评估"
+
+  # ============================================
+  # 十二、三层产物结构（V10.1保留+V10.2结构化）
+  # ============================================
+  three_layer_product:
+    user_story:
+      desc: "用户视角的完整目标"
+      format: "{id, problem, user, process, value, scenario_clusters, business_clusters}"
+      v10_2_rule: "★1业务簇=1用户故事，不压缩(6业务簇=6用户故事)"
+    scenario_cluster:
+      desc: "实现这个用户故事的所有场景集合"
+      format: "每个用户故事对应1-N个场景簇(含场景8项内容)"
+    business_cluster:
+      desc: "支撑这些场景的业务模块集合"
+      format: "每个场景簇由1-N个业务模块支撑(一个场景簇可跨多个业务簇)"
+    mapping: "用户故事 → 场景簇 → 业务簇"
+    v10_2_mapping_format: "★V10.2结构化表格(非字符串): 用户故事ID | 场景簇ID | 业务簇ID | 映射关系说明"
+
+  # ============================================
+  # 十三、★V10.2 对话过程降级附录
+  # ============================================
+  dialogue_demotion:
+    v10_1_approach: "对话过程记录占40%篇幅(主产物)"
+    v10_2_approach: "对话过程不记录，关键碰撞点摘要≤5条(附录)"
+    rule: "对话过程是手段不是产物——下游PO/BA/UX/Arch不需要重读对话过程"
+    appendix_format: "碰撞点ID | 碰撞主题 | 关键分歧 | 最终结论 | 涉及场景"
+    max_count: 5
+    example: |
+      | 碰撞点ID | 碰撞主题 | 关键分歧 | 最终结论 | 涉及场景 |
+      |----------|----------|----------|----------|----------|
+      | CP-01 | 库存扣减时机 | 下单预占vs支付扣减 | 下单预占+30分钟超时释放(LQ-002待BA确认) | SC-05/SC-06 |
+      | CP-02 | 部分售后订单状态回退 | 回退vs不回退 | 不回退主生命周期 | SC-12 |
+      | CP-03 | 支付超时时间 | 15分钟vs30分钟 | 30分钟 | SC-06/SC-07 |
+      | CP-04 | 退款金额累加约束 | 是否限制 | 多次累加≤原支付金额 | SC-14/SC-15 |
+      | CP-05 | 售后有效期 | 7天vs15天 | 7天(行业标准) | SC-11/SC-12 |
+
+  # ============================================
+  # 十四、遗留问题协议（V10.1保留）
+  # ============================================
+  legacy_questions_protocol:
+    format: "LQ-{NNN}: [问题描述] | [涉及场景] | [为何遗留] | [期望BA回答什么]"
+    storage: "confirmed/BR-脑暴文档-确认稿.md 遗留问题清单章节"
+    ba_round0_action:
+      - "1. 加载遗留问题清单"
+      - "2. 逐条回应——已解决/仍需用户补充/转为PRD待确认项"
+      - "3. 未解决的遗留问题升级为PRD §X待确认项"
+      - "4. 在PRD中显式标注'来自脑暴遗留问题LQ-NNN'"
+
+  # ============================================
+  # 十五、知识不足触发机制（V10.1保留）
+  # ============================================
+  knowledge_gap_protocol:
+    trigger_conditions:
+      - "1. 领域知识库无匹配"
+      - "2. 领域知识不完整"
+      - "3. 专家无法回答(8项内容≥3项无法确认)"
+      - "4. 边缘问题超纲"
+      - "5. 闭环断裂无法补"
+    supplement_methods:
+      - "方式1: 用户直接补充(文档/链接/说明)"
+      - "方式2: 用户指引方向(AI web_search学习)"
+      - "方式3: 用户延迟补充(标记遗留问题,BA阶段再补)"
+
+  # ============================================
+  # 十六、决策冻结 + 风险登记
+  # ============================================
+  decision_freeze:
+    required: true
+    decision_table:
+      columns: [决策编号(Dn), 决策, 立场, 优先级]
+    risk_matrix:
+      columns: [风险, 概率, 影响, 缓解]
+
+  # ============================================
+  # 十七、业务目标映射
+  # ============================================
+  business_goal_mapping:
+    required: true
+    rule: "脑暴结论须向上对齐业务目标 BO/BG，作为编号追溯链 UC→FN→PG→MD→SC→BG→BO 的链首"
+    output: "确认稿须列 BO/BG 编号预期"
+
+  # ============================================
+  # 十八、跨文档追溯链
+  # ============================================
+  traceability:
+    rule: "确认稿『下一步/需求映射』章节须登记将转化为下游 PRD 的 FN/UC/BG/BO 编号预期"
+    downstream: "BA 需求分析以 confirmed/ 为唯一输入边界"
+    legacy_questions: "遗留问题LQ-NNN传递BA，BA Round 0必须逐条回应"
+    v10_2_ten_products: "★V10.2 10产物完整传递BA——场景8项内容表+用户故事+三层映射+权限矩阵+实体清单+功能点+三流草图+BO/BG+遗留问题+风险矩阵"
+
+  # ============================================
+  # 十九、文件命名 + 元信息头 + 版本追溯
+  # ============================================
+  doc_hygiene:
+    naming: "{项目}-{议题}-brainstorm-v{版本}.md"
+    metadata_header:
+      fields: [日期, 议题类型, 主持(PMO), 参与专家, 各专家一句话立场, 版本]
+    version_sync:
+      rule: "文件名/元信息/版本记录表 三者版本号一致"
+      version_history_required: true
+      no_overwrite_history: true
+
+  # ============================================
+  # 二十、★V10.2 确认稿输出结构(产物驱动)
+  # ============================================
+  confirmed_doc_structure:
+    desc: "★V10.2确认稿结构——10产物完整+对话过程降级附录+★V10.4产物11/12/13+技术约束+★V10.5结构性缺口补全"
+    sections:
+      - "版本概要 (版本号+日期+脑暴类型+变更摘要)"
+      - "1. 背景与目标"
+      - "2. 领域知识清单 + 知识缺口处理记录"
+      - "3. 专家角色清单 + 立场声明"
+      - "★V10.4 技术约束声明 (TECH-CONSTRAINTS.yml 归档)"
+      - "★产物1: 场景8项内容完整表 (20场景×12列,核心产物)"
+      - "★产物2: 用户故事清单 (1业务簇=1故事,不压缩)+★V10.5用户价值弧线"
+      - "★产物3: 三层映射表 (结构化表格,非字符串)"
+      - "★产物5: 角色权限矩阵 (角色×场景×操作权限+★V10.4画像优先级)"
+      - "★产物6: 实体清单 (实体+关键字段)"
+      - "★产物7: 功能点清单 (功能点+所属簇+依赖+★V10.3 solution_source+★V10.4 complexity_hint)"
+      - "★产物4: 三流草图 (Mermaid,状态机全覆盖+★V10.4场景依赖链+★V10.5数据耦合矩阵)"
+      - "产物8: BO/BG 映射"
+      - "产物10: 风险矩阵"
+      - "★V10.4产物11: 闭环建议清单 (PO VCU识别基础, suggestion)+★V10.5跨角色协作标注"
+      - "★V10.4产物12: 优先级线索清单 (PO Backlog排序输入, suggestion)"
+      - "★V10.4产物13: MVP切片建议 (PO MVC识别基础, suggestion)+★V10.5舍弃代价维度"
+      - "★产物9: 遗留问题清单 (传递BA,★V10.3分级)"
+      - "核心业务闭环 + 支撑场景 + 待评估场景"
+      - "决策冻结声明"
+      - "附录: 关键碰撞点摘要 (≤5条,★V10.2对话过程降级附录)"
+      - "★V10.3 附录: 已讨论方案候选 (LQ-DESIGN未选定方案降级附录可追溯)"
+      - "★V10.4 附录: stage-3.5架构师+DBA轻量发言记录"
+    deleted_from_v10_1:
+      - "❌ 议题驱动对话过程记录 (降级为附录碰撞点摘要≤5条)"
+      - "❌ 场景清单总览(无实质内容) (被产物1场景8项内容表替代)"
+      - "❌ 场景8项内容示例(只4个) (被产物1完整20场景×12列替代)"
+
+  # ============================================
+  # 二十一、★V10.2 准入准出门禁(产物驱动)
+  # ============================================
+  gates:
+    entry:
+      - "议题已明确（书面诉求），非『随便聊聊』"
+      - "≥3 位专家确认参会（含产品部必修）"
+      - "每位专家已提交一句话立场（≤50字）"
+      - "PMO 已备背景简报+数据"
+      - "会议≥90分钟"
+    exit:
+      - "★V10.2 10产物完整:"
+      - "  ★产物1: 场景8项内容完整表(20场景×12列)"
+      - "  ★产物2: 用户故事清单(1业务簇=1故事,不压缩)+★V10.5用户价值弧线"
+      - "  ★产物3: 三层映射表(结构化表格)"
+      - "  ★产物4: 三流草图(状态机全覆盖)+★V10.4场景依赖链+★V10.5数据耦合矩阵"
+      - "  ★产物5: 角色权限矩阵(角色×场景×操作权限)+★V10.4画像优先级"
+      - "  ★产物6: 实体清单(实体+关键字段)"
+      - "  ★产物7: 功能点清单(功能点+所属簇+依赖+★V10.3 solution_source+★V10.4 complexity_hint)"
+      - "  产物8: BO/BG映射"
+      - "  ★产物9: 遗留问题已编号+传递BA(★V10.3分级LQ-INFO/LQ-DESIGN/LQ-SCOPE)"
+      - "  产物10: 风险矩阵"
+      - "  ★V10.4产物11: 闭环建议清单(PO VCU识别基础, suggestion)+★V10.5跨角色协作标注"
+      - "  ★V10.4产物12: 优先级线索清单(PO Backlog排序输入, suggestion)"
+      - "  ★V10.4产物13: MVP切片建议(PO MVC识别基础, suggestion)+★V10.5舍弃代价维度"
+      - "★V10.5 数据耦合矩阵完整性(每个strong coupling实体有vcu_implication)"
+      - "★V10.5 用户价值弧线完整性(primary persona有完整弧线+gaps已标注)"
+      - "★V10.2 对话过程降级附录(关键碰撞点≤5条)"
+      - "★V10.4 TECH-CONSTRAINTS.yml 存在且含 architecture/team_capacity/ops_constraints 三段"
+      - "★V10.4 stage-3.5 架构师发言记录存在 + BLOCK 项有用户确认"
+      - "不能闭环场景已询问用户(非剔除)"
+      - "核心闭环已填(一致+争议+遗留)"
+      - "归档至 docs/00-brainstorm/confirmed/"
+
+  # ============================================
+  # 二十二、与下游需求标准衔接
+  # ============================================
+  downstream_link:
+    requirement_input: "confirmed/ 为 BA 需求分析唯一权威输入（见 req-standards.yml）"
+    standard_ref: "doc-standards.yml"
+    legacy_questions: "遗留问题LQ-NNN传递BA Round 0逐条回应"
+    three_layer_mapping: "用户故事→场景簇→业务簇三层映射传递BA作为FN/UC/系统类型识别基础"
+    scenario_eight_items: "★V10.2 场景8项内容完整表(20场景×12列)传递BA作为UC七段格式展开基础"
+    v10_2_new_products: "★V10.2 新增产物5/6/7传递——角色权限矩阵→BA业务操作矩阵基础 | 实体清单→BA R3数据实体设计基础 | 功能点清单→BA FN设计基础"
+    v10_2_state_machine_coverage: "★V10.2 状态流草图状态机全覆盖→BA R3状态机设计基础"
+    v10_4_po_enhancement: "★V10.4 产物11/12/13传递PO——闭环建议→PO VCU识别基础 | 优先级线索→PO Backlog排序输入 | MVP切片建议→PO MVC识别基础"
+
+  # ============================================
+  # 二十三、★V10.4 场景依赖链模板
+  # ============================================
+  scenario_dependency_chain_template:
+    desc: "★V10.4新增——每个场景必须标注依赖关系，为PO VCU分类提供依赖输入"
+    format: "每个场景的depends_on/dependents/depend_type"
+    fields:
+      - "depends_on: [{scene, reason} | {entity, reason}]  # 前置依赖场景或实体"
+      - "dependents: [scene_id]  # 后续依赖此场景的场景"
+      - "depend_type: hard | soft | parallel  # hard硬依赖/soft建议前置/parallel可并行"
+    example: |
+      SC-06 提交订单:
+        depends_on:
+          - scene: SC-05
+            reason: 订单商品来自购物车
+          - entity: ENT-02 购物车
+            reason: 需要购物车数据
+        dependents: [SC-08, SC-09]
+        depend_type: hard
+    rule: "所有场景必须标注依赖关系，hard依赖必须在依赖场景完成后才能执行"
+
+  # ============================================
+  # 二十四、★V10.4 产物11闭环建议清单模板(★V10.5增强跨角色协作标注)
+  # ============================================
+  suggested_loops_template:
+    desc: "★V10.4新增——脑暴讨论中自然浮现的闭环组合，PO VCU识别基础。★V10.5增强——新增cross_role_collaboration跨角色协作标注"
+    format: "闭环清单，每个闭环含场景+角色+实体+类型+完整性+置信度+★V10.5跨角色协作标注"
+    fields: ["loop_id", "loop_name", "scenarios", "roles", "entities", "closure_type", "completeness", "rationale", "confidence", "★V10.5 cross_role_collaboration"]
+    closure_type_values: ["transactional 交易型", "operational 运营型", "analytical 分析型"]
+    completeness_values: ["complete 完整", "partial 部分"]
+    cross_role_collaboration_values: ["single_role 单角色", "cross_role 跨角色协作", "multi_role_matrix 多角色矩阵"]
+    example: |
+      LOOP-01 买家下单闭环:
+        scenarios: [SC-04, SC-05, SC-06, SC-08, SC-09]
+        roles: [买家]
+        entities: [商品, 购物车, 订单, 支付]
+        closure_type: transactional
+        completeness: complete
+        rationale: 从浏览到支付完成，买家核心链路
+        confidence: 0.95
+        ★V10.5 cross_role_collaboration: single_role
+      LOOP-03 售后闭环:
+        scenarios: [SC-11, SC-13, SC-14]
+        roles: [买家, 运营]
+        entities: [售后单, 订单, 退款]
+        closure_type: operational
+        completeness: complete
+        rationale: 买家发起售后→运营审核→退款，跨角色协作
+        confidence: 0.88
+        ★V10.5 cross_role_collaboration: cross_role
+    rule: "suggestion非决策——PO基于脑暴闭环建议做确认+修正，可调整场景范围/拆分/合并。★V10.5 cross_role_collaboration标注让PO在step_4.5显式检测跨角色协作VCU(Type-C/Type-D预判)"
+
+  # ============================================
+  # 二十五、★V10.4 产物12优先级线索清单模板
+  # ============================================
+  priority_hints_template:
+    desc: "★V10.4新增——脑暴讨论中的优先级线索，PO Backlog排序输入"
+    format: "功能点/场景/闭环的优先级线索(非最终优先级)"
+    fields: ["item_id", "item_type", "item_name", "priority_hint", "rationale", "confidence", "dependency_hint"]
+    item_type_values: ["feature_point", "scenario", "loop"]
+    priority_hint_values: ["high", "medium", "low"]
+    example: |
+      PH-01:
+        item_id: FP-06 提交订单
+        item_type: feature_point
+        item_name: 提交订单
+        priority_hint: high
+        rationale: 买家核心链路，不可延后
+        confidence: 0.90
+        dependency_hint: 依赖FP-05加入购物车
+    rule: "suggestion非最终决策——PO基于优先级线索+四层价值评估做最终Backlog排序"
+
+  # ============================================
+  # 二十六、★V10.4 产物13 MVP切片建议模板(★V10.5增强舍弃代价维度)
+  # ============================================
+  mvp_slice_suggestion_template:
+    desc: "★V10.4新增——脑暴基于闭环建议+优先级线索推导的MVP候选切片，PO MVC识别基础。★V10.5增强——excluded_scenarios新增exclusion_impact舍弃代价维度"
+    format: "MVP候选切片建议(非最终决策)"
+    fields: ["mvp_id", "mvp_name", "included_scenarios", "excluded_scenarios", "included_roles", "rationale", "confidence", "risk_note", "★V10.5 exclusion_impact"]
+    exclusion_cost_type_values: ["UX退化", "功能断层", "数据断裂", "运维负担"]
+    exclusion_severity_values: ["low", "medium", "high"]
+    example: |
+      MVP-01 买家下单核心闭环:
+        included_scenarios: [SC-04, SC-05, SC-06, SC-08, SC-09]
+        excluded_scenarios: [SC-11~SC-15 售后, SC-16~SC-20 结算]
+        included_roles: [买家]
+        rationale: 买家下单是MVC——最小可验证闭环，售后/结算可延后
+        confidence: 0.85
+        risk_note: 排除售后可能影响用户信任，需在下个版本补齐
+        ★V10.5 exclusion_impact:
+          - scenario_id: SC-11~SC-15
+            exclusion_cost: 用户无法自助申请售后，必须联系客服
+            cost_type: UX退化
+            severity: medium
+            alternative: 可先用'客服手动处理售后'作为临时方案
+          - scenario_id: SC-16~SC-20
+            exclusion_cost: 商家无法查看结算报表，财务对账困难
+            cost_type: 功能断层
+            severity: high
+            alternative: 可先用'线下Excel导出'作为临时方案
+    rule: "suggestion非最终MVC——PO基于脑暴MVP建议+硬约束+里程碑做最终MVC判定。★V10.5 exclusion_impact让PO做MVC判定时能权衡'舍弃X的代价vs保留X的成本'，不只看保留什么还要看舍弃什么会损失什么"
+
+  # ============================================
+  # 二十七、★V10.4 技术约束声明格式(TECH-CONSTRAINTS.yml)
+  # ============================================
+  tech_constraints_format:
+    desc: "★V10.4新增——Arch+SM+Ops在脑暴stage-0.2联合提供的技术约束声明"
+    location: "projects/{project}/docs/00-brainstorm/{topic}/process/TECH-CONSTRAINTS.yml"
+    providers: ["Arch 架构师", "SM 技术经理", "Ops 运维"]
+    format:
+      architecture:  # Arch提供
+        current_arch: "当前架构类型(单体/模块化单体/微服务)"
+        new_service_needed: false  # 是否可复用现有服务
+        cross_service_complexity: "low/medium/high"
+        tech_stack_boundaries:
+          - "不支持WebSocket长连接"
+          - "DB: MySQL 8.0，无全文检索"
+          - "消息队列: 已有Kafka，可复用"
+      team_capacity:  # SM提供
+        backend_devs: 3
+        frontend_devs: 2
+        parallel_streams: 2
+        current_debt: "订单模块有tech debt，大改+2 Sprint"
+      ops_constraints:  # Ops提供
+        sla_requirement: "核心链路99.9%"
+        data_residency: "中国大陆"
+        qps_ceiling: 10000
+    rule: "边界声明不是技术方案——只说什么是约束，不说怎么做。Arch/SM/Ops不参与业务讨论，只提供约束输入"
+
+  # ============================================
+  # 二十八、★V10.4 架构师轻量发言格式(stage-3.5)
+  # ============================================
+  arch_feedback_format:
+    desc: "★V10.4新增——架构师在stage-3.5专家讨论末尾轻量发言，只标记风险不设计方案"
+    location: "脑暴确认稿附录 stage-3.5架构师发言记录"
+    timing: "stage-3场景8项内容表梳理完成后、stage-4结构化产物组装前"
+    format:
+      - target: "SC-NN 场景名"
+        flag: "PASS | RISK_FLAG | BLOCK"
+        note: "可选——PASS/RISK_FLAG的说明"
+        reason: "RISK_FLAG/BLOCK的原因"
+        alternatives: "可选——替代方案建议(不设计方案)"
+        recommendation: "可选——PO决策建议"
+        block_type: "可选——BLOCK类型(infrastructure/regulation/security)"
+    rules:
+      - "规则1: 架构师只发言一次(技术可行性红旗)，不参与业务价值讨论"
+      - "规则2: 发言格式标准化(PASS/RISK_FLAG/BLOCK)，不说技术方案"
+      - "规则3: BLOCK项触发IP-BS-04技术阻塞确认，用户确认后才继续"
+      - "规则4: 架构师发言在专家碰撞之后单独追加，不打断业务讨论"
+    example: |
+      arch_feedback:
+        - target: SC-06 提交订单
+          flag: PASS
+          note: 跨3个服务调用，建议标记为高复杂度
+        - target: SC-12 实时推送
+          flag: RISK_FLAG
+          reason: 现有架构不支持WebSocket长连接
+          alternatives: ["轮询方案可行", "引入WebSocket需2Sprint基建"]
+          recommendation: PO决策是否接受轮询替代
+        - target: SC-15 大数据报表
+          flag: BLOCK
+          reason: 现有DB不支持此类聚合查询
+          block_type: infrastructure
+
+  # ============================================
+  # 二十九、★V10.4 DBA数据复杂度预警格式(stage-3.5)
+  # ============================================
+  dba_feedback_format:
+    desc: "★V10.4新增——DBA在stage-3.5只对数据复杂度高的场景预警"
+    timing: "stage-3.5架构师发言后，DBA补充数据维度预警"
+    trigger: "实体数量>5 或 数据量级明显大的场景"
+    format:
+      - target: "ENT-NN 实体名"
+        issue: "数据复杂度问题描述"
+        complexity: "low/medium/high"
+        recommendation: "脑暴阶段继续，Arch阶段做设计"
+    rules:
+      - "DBA只在数据复杂度高的场景发言，不参与业务讨论"
+      - "发言范围限于数据实体建模复杂度+数据量级"
+    example: |
+      dba_feedback:
+        - target: ENT-03 订单
+          issue: 日增预计100w+，需要分表策略
+          complexity: high
+          recommendation: 脑暴阶段继续，Arch阶段做分表设计
+
+  # ============================================
+  # 三十、★V10.4 技术团队分层参与模型
+  # ============================================
+  tech_team_participation_model:
+    desc: "★V10.4新增——技术团队分层参与脑暴，不是全加入也不是全不加入"
+    layers:
+      layer_0_pre_input:
+        desc: "预输入层(脑暴前stage-0.2)——不参与讨论，只提供约束声明"
+        roles: ["Arch 架构师", "SM 技术经理", "Ops 运维"]
+        action: "提供TECH-CONSTRAINTS.yml"
+        constraint: "边界声明不是技术方案，只说什么是约束"
+      layer_1_lightweight:
+        desc: "轻量参与层(脑暴中stage-3.5)——只标记风险不设计方案"
+        roles: ["Arch 架构师", "DBA 数据工程师"]
+        action: "架构师PASS/RISK_FLAG/BLOCK + DBA数据复杂度预警"
+        constraint: "只发言一次，不参与业务价值讨论，不说技术方案"
+      layer_2_not_participate:
+        desc: "不参与层(脑暴后)——在各自阶段有更合适的介入时机"
+        roles: ["FD 前端开发", "BE 后端开发", "QA 测试"]
+        fd_intervention: "Arch阶段终端适配策略介入"
+        be_intervention: "Arch阶段契约设计介入"
+        qa_intervention: "V10.0.0 CDR-DEV-TEST对话在Arch阶段"
+    core_principle: "技术团队在脑暴中的角色=输入约束+标记风险，不=设计技术方案+讨论实现细节+以技术理由否决业务探索"
+
+  # ============================================
+  # 三十一、★V10.5 产物4数据耦合矩阵模板
+  # ============================================
+  data_coupling_matrix_template:
+    desc: "★V10.5新增——跨场景的实体读/写耦合关系矩阵，PO VCU归并的数据一致性约束输入"
+    format: "实体×场景读/写耦合矩阵"
+    fields:
+      - "entity: 实体ID+实体名"
+      - "scenarios_read: [读取此实体的场景ID列表]"
+      - "scenarios_write: [写入此实体的场景ID列表]"
+      - "coupling_strength: none/weak/strong  # strong=多个场景写同一实体"
+      - "vcu_implication: 数据耦合对VCU归并的建议"
+    coupling_strength_values:
+      none: "仅1个场景访问(读或写)"
+      weak: "多个场景读但只有1个场景写"
+      strong: "多个场景写同一实体——必须归入同一VCU保证数据一致性"
+    example: |
+      data_coupling_matrix:
+        - entity: ENT-03 订单
+          scenarios_read: [SC-04, SC-05, SC-06, SC-08, SC-11, SC-13, SC-16]
+          scenarios_write: [SC-06, SC-08, SC-14, SC-16]
+          coupling_strength: strong
+          vcu_implication: SC-06/SC-08/SC-14/SC-16写订单实体，应归入同一VCU保证数据一致性；或拆分时显式声明数据同步机制
+        - entity: ENT-04 支付单
+          scenarios_read: [SC-06, SC-07, SC-14]
+          scenarios_write: [SC-07, SC-14]
+          coupling_strength: strong
+          vcu_implication: SC-07/SC-14写支付单，应归入同一VCU
+        - entity: ENT-01 商品
+          scenarios_read: [SC-01, SC-02, SC-03, SC-04]
+          scenarios_write: [SC-17]
+          coupling_strength: weak
+          vcu_implication: 只有SC-17写商品，其他场景只读，无强制VCU归并约束
+    rule: "基于产物1每个场景的'数据范围(R/W)'推导，coupling_strength=strong的实体相关场景必须归入同一VCU或显式声明数据同步机制。为PO po-3.5 VCU归并提供数据一致性约束输入"
+    production_stage: "stage-5(与产物4三流草图同步推导)"
+
+  # ============================================
+  # 三十二、★V10.5 产物2用户价值弧线模板
+  # ============================================
+  user_value_arcs_template:
+    desc: "★V10.5新增——从特定角色视角串联所有场景的端到端体验叙述，PO user_journey_aggregator端到端串联输入"
+    format: "角色×场景串联×弧线类型×断裂点"
+    fields:
+      - "persona: 角色(优先primary persona)"
+      - "arc: 场景串联叙述(SC-01→SC-02→...)"
+      - "arc_type: 弧线类型(获客→转化→留存/履约→售后→复购等)"
+      - "gaps: 旅程断裂点(提示PO注意旅程不连续)"
+    arc_type_values:
+      - "acquisition_to_conversion: 获客→转化(浏览→搜索→加购→下单→支付)"
+      - "fulfillment_to_after_sales: 履约→售后(发货→收货→售后申请→退款)"
+      - "retention_to_repurchase: 留存→复购(评价→推荐→复购)"
+      - "onboarding_to_engagement: 上手→参与(注册→引导→核心功能)"
+    example: |
+      user_value_arcs:
+        - persona: 买家(primary)
+          arc: 发现(SC-01/SC-02) → 决策(SC-03/SC-06) → 交易(SC-04/SC-05) → 履约(SC-07/SC-08) → 复购(SC-10)
+          arc_type: acquisition_to_conversion
+          gaps: 决策→交易之间缺'比价/收藏'场景，用户可能流失到竞品
+        - persona: 买家(primary)
+          arc: 履约(SC-07/SC-08) → 售后(SC-11/SC-13/SC-14) → 复购(SC-10)
+          arc_type: fulfillment_to_after_sales
+          gaps: 履约→售后之间缺'物流查询'场景，用户焦虑感高
+        - persona: 商家(secondary)
+          arc: 商品管理(SC-17) → 订单管理(SC-08/SC-09) → 售后处理(SC-12/SC-13)
+          arc_type: operational
+          gaps: 订单管理→售后处理之间缺'售后预警'通知场景
+    rule: "★V10.5新增——用户价值弧线是用户体验连续链(非技术依赖链)。产物4场景依赖链是技术依赖(场景间执行顺序)，user_value_arcs是体验连续(用户视角的端到端旅程)。gaps标注旅程断裂点提示PO注意旅程不连续可能影响用户留存。primary persona必须有完整弧线，secondary persona弧线可简略"
+    production_stage: "stage-4(与产物2用户故事同步组装)"

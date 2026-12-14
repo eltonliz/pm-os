@@ -1,0 +1,830 @@
+# ============================================================
+# erp-inventory-knowledge.yml - 进销存核心领域知识库
+# 版本: 1.0.0
+# 创建时间: 2026-08-12
+# 来源: 主流电商ERP官方操作手册 (erp321.com) 17个分类深度抓取
+# 说明: 采购流程(以销定采/备货采购)+库存管理(锁定/虚拟仓/残次品)+调拨+结算+发票管理
+# ============================================================
+
+domain:
+  name: "进销存核心（采购/库存/调拨/结算/发票）"
+  key: "erp-inventory"
+  category: "erp"
+  description: "电商ERP进销存核心业务：智能采购(以销定采/备货采购)、采购单全流程、多仓库库存管理(主仓/分仓/进货仓/销退仓/虚拟仓)、库存调拨(仓内/跨仓)、库存锁定、结算应付(账期/支付)、发票管理"
+  version: "1.0.0"
+  created: "2026-08-12"
+  last_updated: "2026-08-12"
+  status: "ready"
+  sources:
+    - "https://www.erp321.com/app/support/document.html#cate=113"
+    - "https://www.erp321.com/app/support/document.html#cate=110"
+    - "https://www.erp321.com/app/support/document.html#cate=114"
+    - "https://www.erp321.com/app/support/document.html#cate=115"
+    - "https://www.erp321.com/app/support/document.html#cate=2243"
+    - "https://www.erp321.com/app/support/document.html#cate=1617"
+    - "https://www.erp321.com/app/support/document.html#cate=119"
+    - "https://www.erp321.com/app/support/document.html#cate=120"
+    - "https://www.erp321.com/app/support/document.html#cate=69"
+    - "https://www.erp321.com/app/support/document.html#cate=535"
+    - "https://www.erp321.com/app/support/document.html#cate=2130"
+    - "https://www.erp321.com/app/support/document.html#cate=537"
+    - "https://www.erp321.com/app/support/document.html#cate=538"
+    - "https://www.erp321.com/app/support/document.html#cate=539"
+    - "https://www.erp321.com/app/support/document.html#cate=550"
+    - "https://www.erp321.com/app/support/document.html#cate=553"
+    - "https://www.erp321.com/app/support/document.html#cate=554"
+  crawling_log:
+    - date: "2026-08-12"
+      method: "agent-browser真实浏览器渲染(SPA hash路由)+snapshot提取"
+      strategy: "S2-JS渲染降级(web_fetch仅返回导航框架,改用浏览器渲染)"
+      fetched: ["智能采购建议","采购单管理","已售采购建议(快销模式)","备货建议","创建新的退货单","库存调拨","商品库存锁定","其它出入库(非订单)","商品库存界面","发票管理操作","虚拟仓使用场景&流程"]
+      blocked: ["应付设置-参数设置","新版应付单","采购对账","应付初始化"]  # 需登录,仅获取模块清单
+      notes: "17个cate分类全部映射成功(cate113商品/110订单/114采购/115库存/1617财务/119报表/120设置/69 PDA端/535-554 PDA业务)"
+
+# ============================================================
+# 模块1: 业务流程
+# ============================================================
+business_flows:
+
+  smart_purchase_suggestion:
+    description: "智能采购建议：两种采购模式（缺货采购-以销定采 / 备货采购-先采后销），系统按模型自动计算建议采购数"
+    trigger: "商品库存低于模型阈值或订单缺货"
+    swimlanes: ["运营", "系统AI模型", "采购员", "供应商"]
+    main_steps:
+      - step: 1
+        action: "设置采购模型（采购类型+计算模式+库存口径）"
+        actor: "运营"
+        type: "[手动]"
+        input: "采购规则配置"
+        output: "采购模型"
+      - step: 2
+        action: "系统按模型计算建议采购数"
+        actor: "系统AI模型"
+        type: "[系统自动]"
+        input: "库存快照+日均销量+备货周期"
+        output: "建议采购数列表"
+      - step: 3
+        action: "运营圈定适用商品/调整建议采购数"
+        actor: "运营"
+        type: "[手动]"
+        input: "建议采购数"
+        output: "确认采购数"
+      - step: 4
+        action: "生成采购单（指定供应商/仓储方）"
+        actor: "采购员"
+        type: "[手动]"
+        input: "确认采购数"
+        output: "采购单"
+    core_formulas:
+      - name: "先采后销(备货)"
+        formula: "建议采购数 = 日均销量 × 备货周期天数 - 仓库库存数 + 订单待发数"
+        note: "按可售天数模式：库存可售天数低于X触发采购，采购到够卖Y天"
+      - name: "先销后采(缺货)"
+        formula: "建议采购数 = 订单缺货数"
+        note: "按安全库存模式：库存低于下限触发，采购到上限"
+      - name: "库存可售天数"
+        formula: "库存可售天数 = (仓库库存数 - 订单待发数) / 日均销量"
+    purchase_types:
+      - type: "缺货采购(先销后采)"
+        description: "已售采购建议，按订单缺货数采购，以销定采，降低囤货风险"
+      - type: "备货采购(先采后销)"
+        description: "按可售天数或安全库存提前备货，适用于销售高峰前/稳定销售商品"
+    inventory_scope:
+      - "主仓实际库存"
+      - "进货仓(可配置)"
+      - "采购在途(可配置)"
+      - "销退仓库存(可配置,可设权重)"
+      - "调拨在途(可配置,可设权重)"
+      - "平台仓/平台仓在途"
+      - "自定义仓库"
+    multi_warehouse:
+      description: "多仓合并模式：华东缺货华南有余→生成调拨建议而非采购建议，避免重复采购"
+    notes:
+      - "备货周期在商品资料→多供应商信息中维护"
+      - "快销模式(新版)：仓库库存数=主仓+进货仓(可选)+销退仓(可选)+采购在途(可选)+调拨在途(可选)，可配置灵活度高"
+      - "快销模式显示维度：按SKU/按供应商/按款号；支持购物车跨页汇总同供应商下单"
+      - "生成采购单模式：成品采购/半成品采购/直接创建加工单"
+
+  purchase_order_flow:
+    description: "采购单全流程：创建→审核生效→预约到货→供应商发货→采购入库→自动完成"
+    trigger: "智能采购建议生成/手工新增/订单转采购单"
+    swimlanes: ["采购员", "供应商", "仓管员"]
+    main_steps:
+      - step: 1
+        action: "创建采购单（手工/复制/导入/已售建议/计划建议/采购申请/订单转采购单）"
+        actor: "采购员"
+        type: "[手动]"
+        input: "采购需求"
+        output: "采购单(待审核)"
+      - step: 2
+        action: "审核生效采购单"
+        actor: "采购员"
+        type: "[手动]"
+        input: "采购单"
+        output: "已确认(待发货)"
+      - step: 3
+        action: "跟单（维护物流单号/协议到货日期/预计到货日期/分批到货）"
+        actor: "采购员"
+        type: "[手动]"
+        input: "发货信息"
+        output: "物流跟踪"
+      - step: 4
+        action: "供应商发货"
+        actor: "供应商"
+        type: "[事件驱动]"
+        input: "采购单"
+        output: "发货(部分/全部)"
+      - step: 5
+        action: "采购入库（按采购单生成入库单/质检标记/部分入库）"
+        actor: "仓管员"
+        type: "[手动]"
+        input: "到货商品"
+        output: "入库单(库存增加)"
+      - step: 6
+        action: "采购单自动完成"
+        actor: "系统自动"
+        type: "[系统自动]"
+        input: "全部入库"
+        output: "完成状态"
+    document_status:
+      - "待审核(草拟)"
+      - "已确认(待发货)"
+      - "部分发货"
+      - "已发货"
+      - "部分收货"
+      - "已收货"
+      - "完成"
+      - "作废"
+      - "归档"
+    exception_paths:
+      - name: "作废采购单"
+        trigger: "采购单未完成前"
+        handling: "作废操作(完成状态不可作废)"
+      - name: "取消审核"
+        trigger: "审核生效后发现错误"
+        handling: "取消审核退回草拟状态修改"
+      - name: "采购退货"
+        trigger: "到货不合格需退货"
+        handling: "按仓库建采购退货单→确认生效→扣减系统库存"
+      - name: "风险预警"
+        trigger: "订单发货逾期/超时未到货/到货不准确/触发单价预警"
+        handling: "系统风险预警提示，采购员跟单处理"
+    advanced_ops:
+      - "拆单(一张采购单拆多张)"
+      - "BOM拆分(组合品采购拆成原料)"
+      - "质检标记(采购质检)"
+      - "虚拟库存增减(采购在途调整)"
+      - "同步仓库/设置运营云仓"
+
+  stock_transfer_flow:
+    description: "库存调拨：仓内调拨（主仓→次品仓等）与跨仓调拨（杭州仓→上海仓）"
+    trigger: "仓库间库存不平衡/次品转移/跨仓补货"
+    swimlanes: ["调出仓仓管", "调入仓仓管"]
+    main_steps:
+      - step: 1
+        action: "创建调拨单（选择调出仓/调入仓）"
+        actor: "调出仓仓管"
+        type: "[手动]"
+        input: "调拨需求"
+        output: "调拨单"
+      - step: 2
+        action: "添加调拨商品（数量≤可调拨库存）"
+        actor: "调出仓仓管"
+        type: "[手动]"
+        input: "商品+数量"
+        output: "调拨明细"
+      - step: 3
+        action: "确认调拨（跨仓调拨，状态→待发货）"
+        actor: "调出仓仓管"
+        type: "[手动]"
+        input: "调拨单"
+        output: "待发货"
+      - step: 4
+        action: "调拨完成（跨仓时状态→调拨中，需调入仓确认）"
+        actor: "调出仓仓管"
+        type: "[手动]"
+        input: "货物发出"
+        output: "调拨中"
+      - step: 5
+        action: "调入仓确认调拨完成（状态→完成，库存入调入仓）"
+        actor: "调入仓仓管"
+        type: "[手动]"
+        input: "到货确认"
+        output: "完成"
+    cancel_rules:
+      - "调拨单完成前均可取消"
+      - "仓内调拨/跨仓草拟+待发货状态取消：直接取消"
+      - "跨仓调拨中状态取消：生成两个单据（一个完成状态单据+一个红冲单据将库存重新入回）"
+    notes:
+      - "仓内调拨流程更简：创建→添加商品→调拨完成→完成（无需调入仓确认）"
+      - "调拨数量不能大于调出仓库存"
+      - "调拨完成后无法再操作"
+
+  backup_suggestion:
+    description: "备货建议：缺货急补（被动应急）+提前备货（主动预测）双场景，支持采购与调拨双路径"
+    trigger: "某仓缺货紧急补货/销售高峰前提前备货"
+    swimlanes: ["运营", "系统", "采购员", "仓管员"]
+    main_steps:
+      - step: 1
+        action: "设置采购模型"
+        actor: "运营"
+        type: "[手动]"
+        input: "采购规则"
+        output: "采购模型"
+      - step: 2
+        action: "选择备货商品（采购/调拨路径）"
+        actor: "运营"
+        type: "[手动]"
+        input: "待采/待调列表"
+        output: "备货范围"
+      - step: 3
+        action: "按需调整本次采购/调拨数"
+        actor: "运营"
+        type: "[手动]"
+        input: "建议数"
+        output: "确认数"
+      - step: 4
+        action: "生成采购单（指定供应商/仓储方）或调拨单"
+        actor: "采购员/仓管员"
+        type: "[手动]"
+        input: "确认数"
+        output: "采购单/调拨单"
+    transfer_settings:
+      - "可调出数：可用于调拨的库存数量"
+      - "可调出仓范围：哪些仓可调入当前仓"
+      - "调出优先级：上下拖动排序，按顺序优先分配"
+      - "货运方式/时效：用于计算采购建议数"
+    rules:
+      - "建议调拨数=建议采购数，但不超出其他仓可调入数（例：建议采购100，其它仓可调入200→调拨100；可调入85→调拨85）"
+      - "生成调拨单后支持快速生成关联跨境头程单"
+      - "分配规则按调出仓顺序，优先分仓配置货运时效"
+
+  purchase_return_flow:
+    description: "采购退货：按仓库将需退货商品整理，一个仓库一个采购退货单"
+    trigger: "到货不合格/多收/错发需退回供应商"
+    swimlanes: ["仓管员", "供应商", "系统"]
+    main_steps:
+      - step: 1
+        action: "创建采购退货单（选择退货仓库+供应商）"
+        actor: "仓管员"
+        type: "[手动]"
+        input: "退货需求"
+        output: "退货单(草稿)"
+      - step: 2
+        action: "录入需退货的商品与数量"
+        actor: "仓管员"
+        type: "[手动]"
+        input: "商品明细"
+        output: "退货明细"
+      - step: 3
+        action: "确认生效退货单"
+        actor: "仓管员"
+        type: "[手动]"
+        input: "退货单"
+        output: "生效，退货商品从系统库存中扣减"
+    rules:
+      - "一个仓库一个采购退货单"
+      - "确认生效后自动扣减系统库存"
+
+  invoice_management:
+    description: "发票管理：开票流程（发票设置→订单开票→金额计算→邮寄发票打印快递单）"
+    trigger: "订单需要开票"
+    swimlanes: ["运营", "财务", "系统", "第三方开票平台"]
+    main_steps:
+      - step: 1
+        action: "发票设置（开票单位/免税开关/开票方/税务编码/商品名称规则）"
+        actor: "财务"
+        type: "[手动]"
+        input: "发票配置"
+        output: "开票规则"
+      - step: 2
+        action: "订单开票"
+        actor: "系统自动"
+        type: "[系统自动]"
+        input: "订单+开票规则"
+        output: "发票"
+      - step: 3
+        action: "金额计算（平台开票金额优先/拆分合并规则/售后金额调整）"
+        actor: "系统自动"
+        type: "[系统自动]"
+        input: "订单实付"
+        output: "开票金额"
+      - step: 4
+        action: "邮寄发票打印快递单"
+        actor: "运营"
+        type: "[手动]"
+        input: "发票"
+        output: "邮寄"
+    settings:
+      - "开票单位/免税开关"
+      - "发票信息下载：拼多多/抖音"
+      - "发票自动回传：京东/拼多多/唯品会/抖音/药师帮（淘宝用阿里开票）"
+      - "云票儿区块链开票/邮件设置"
+      - "开票方设置：基础信息/开票主体/对接第三方开票平台/拆分规则"
+      - "税务编码设置/商品名称规则"
+    amount_rules:
+      - "开票金额：平台开票金额优先，否则=订单实付-平台优惠"
+      - "拆分合并规则：按开票方配置自动拆分/合并"
+      - "售后订单金额：仅退款只退金额不退数量；普通退货数量和金额同时参与"
+
+  virtual_warehouse:
+    description: "虚拟仓：OMS+WMS管理店铺仓库库存之上增加'责任归属'层，对订单和库存划分团队归属"
+    trigger: "多团队共用一盘货/需统计团队经营情况"
+    swimlanes: ["运营", "团队负责人", "系统"]
+    main_steps:
+      - step: 1
+        action: "创建虚拟仓（库存锁定+仓库库存再次分配管理）"
+        actor: "运营"
+        type: "[手动]"
+        input: "团队划分"
+        output: "虚拟仓"
+      - step: 2
+        action: "创建虚拟仓规则（按规则将店铺订单落到对应虚拟仓）"
+        actor: "运营"
+        type: "[手动]"
+        input: "订单匹配规则"
+        output: "虚拟仓规则"
+      - step: 3
+        action: "订单归属虚拟仓（可到商品级别，消耗团队库存或公有库存）"
+        actor: "系统自动"
+        type: "[系统自动]"
+        input: "订单+规则"
+        output: "库存归属"
+      - step: 4
+        action: "统计团队采购/消耗/剩余库存+虚拟仓成本核算"
+        actor: "系统自动"
+        type: "[系统自动]"
+        input: "虚拟仓数据"
+        output: "团队经营报表"
+    business_value:
+      - "防止一盘货情况下的团队抢货"
+      - "管理团队销售运营情况：团队向公司采购多少/消耗多少/剩余多少"
+      - "通过虚拟仓成本计算团队销售收入+剩余库存成本→判断盈利还是压库存"
+      - "团队库存积压可释放给其他团队售卖或做活动清库存"
+    new_capabilities:
+      - "同步规则支持选择虚拟仓/虚拟仓仓储方/规则同步"
+      - "同步规则支持到虚拟仓分仓"
+      - "订单发货后数据扣减（库存数）"
+      - "业务单据入库后自动锁定（采购入库/其它入库/销售退货）"
+      - "商品库存(分仓)显示锁定数/公有可用数"
+      - "锁定支持到分仓，分仓无锁定减公有库存"
+      - "采购入库支持按比例设置入库"
+      - "库存扣减优先级：默认扣减只锁定库存，可设置优先扣减公有"
+      - "支持按订单规则判断虚拟仓（一店铺对多虚拟仓）"
+    example:
+      - "团队A采购1000件成本20销售价40售出200剩余800：销售盈利4000，但库存金额16000，实际压库存亏损-12000"
+      - "团队B采购100件售出100剩余0：销售盈利2000，无积压库存成本"
+
+# ============================================================
+# 模块2: 状态机
+# ============================================================
+state_machines:
+
+  purchase_order:
+    entity: "采购单"
+    description: "采购单全生命周期状态（审核/发货/收货三维状态）"
+    states: ["待审核", "已确认", "部分发货", "已发货", "部分收货", "已收货", "完成", "作废", "归档"]
+    transitions:
+      - from: "待审核"
+        to: "已确认"
+        trigger: "审核生效"
+        operator: "采购员"
+        precondition: "采购单已创建且明细完整"
+        postaction: "可跟单/预约到货"
+      - from: "已确认"
+        to: "部分发货"
+        trigger: "供应商发货(部分)"
+        operator: "供应商/系统同步"
+        precondition: "审核生效"
+        postaction: "发货数量记录"
+      - from: "已确认/部分发货"
+        to: "已发货"
+        trigger: "供应商发货(全部)"
+        operator: "供应商/系统同步"
+        precondition: "剩余全部发出"
+        postaction: "可生成入库单"
+      - from: "已发货"
+        to: "部分收货"
+        trigger: "采购入库(部分)"
+        operator: "仓管员"
+        precondition: "已发货"
+        postaction: "部分库存入库"
+      - from: "部分收货"
+        to: "已收货"
+        trigger: "采购入库(全部)"
+        operator: "仓管员"
+        precondition: "全部到货"
+        postaction: "全部库存入库"
+      - from: "已收货"
+        to: "完成"
+        trigger: "自动完成"
+        operator: "系统自动"
+        precondition: "全部入库"
+        postaction: "单据锁定不可修改"
+      - from: "待审核/已确认/部分发货/已发货/部分收货/已收货"
+        to: "作废"
+        trigger: "作废操作"
+        operator: "采购员"
+        precondition: "未完成"
+        postaction: "单据失效"
+      - from: "已确认"
+        to: "待审核"
+        trigger: "取消审核"
+        operator: "采购员"
+        precondition: "未发货"
+        postaction: "退回草拟可修改"
+    mermaid_state: |
+      stateDiagram-v2
+        [*] --> 待审核
+        待审核 --> 已确认: 审核生效
+        已确认 --> 部分发货: 部分发货
+        已确认 --> 已发货: 全部发货
+        部分发货 --> 已发货: 全部发货
+        已发货 --> 部分收货: 部分入库
+        部分收货 --> 已收货: 全部入库
+        已收货 --> 完成: 自动完成
+        待审核 --> 作废: 作废
+        已确认 --> 作废: 作废
+        已发货 --> 作废: 作废
+        已确认 --> 待审核: 取消审核
+
+  stock_transfer:
+    entity: "库存调拨单"
+    description: "调拨单状态（仓内/跨仓流程差异）"
+    states: ["草拟", "待发货", "调拨中", "完成", "取消"]
+    transitions:
+      - from: "草拟"
+        to: "待发货"
+        trigger: "确认调拨"
+        operator: "调出仓仓管"
+        precondition: "跨仓调拨"
+        postaction: "货物待发出"
+      - from: "草拟"
+        to: "完成"
+        trigger: "调拨完成"
+        operator: "调出仓仓管"
+        precondition: "仓内调拨"
+        postaction: "库存直接转移"
+      - from: "待发货"
+        to: "调拨中"
+        trigger: "调拨完成"
+        operator: "调出仓仓管"
+        precondition: "跨仓调拨"
+        postaction: "等待调入仓确认"
+      - from: "调拨中"
+        to: "完成"
+        trigger: "调拨完成(调入仓确认)"
+        operator: "调入仓仓管"
+        precondition: "货物到达"
+        postaction: "库存入调入仓"
+      - from: "草拟"
+        to: "取消"
+        trigger: "取消"
+        operator: "调出仓仓管"
+        precondition: "直接取消"
+        postaction: "无库存变动"
+      - from: "待发货"
+        to: "取消"
+        trigger: "取消"
+        operator: "调出仓仓管"
+        precondition: "直接取消"
+        postaction: "无库存变动"
+      - from: "调拨中"
+        to: "完成+红冲"
+        trigger: "取消(调拨中)"
+        operator: "调出仓仓管"
+        precondition: "货物已发出需退回"
+        postaction: "生成完成单+红冲单(库存重新入回)"
+    mermaid_state: |
+      stateDiagram-v2
+        [*] --> 草拟
+        草拟 --> 待发货: 确认调拨(跨仓)
+        草拟 --> 完成: 调拨完成(仓内)
+        待发货 --> 调拨中: 调拨完成
+        调拨中 --> 完成: 调入仓确认
+        草拟 --> 取消: 取消
+        待发货 --> 取消: 取消
+        调拨中 --> 完成: 取消(红冲)
+
+  stock_lock:
+    entity: "商品库存锁定单"
+    description: "库存锁定单状态（锁定→解锁生命周期）"
+    states: ["锁定中", "已解锁"]
+    transitions:
+      - from: "锁定中"
+        to: "已解锁"
+        trigger: "到期自动解锁/手工提前解锁"
+        operator: "系统自动/运营"
+        precondition: "到达设定时间或手工操作"
+        postaction: "锁定库存释放，可被其他店铺使用"
+
+# ============================================================
+# 模块3: 数据实体
+# ============================================================
+data_entities:
+
+  product_inventory:
+    name: "商品库存"
+    description: "系统所有库存显示在商品库存界面，主仓实际库存才可发货"
+    fields:
+      - name: "主仓实际库存"
+        type: "number"
+        description: "仓库中的实物库存数量（可用于发货的数量）"
+      - name: "库存锁定数"
+        type: "number"
+        description: "锁定给对应店铺或链接使用的库存"
+      - name: "订单占有数"
+        type: "number"
+        description: "客户下订单后锁定的商品库存数量"
+      - name: "安全库存"
+        type: "number"
+        description: "用户设置的安全库存（用于库存提醒和计划采购）"
+      - name: "仓库待发数"
+        type: "number"
+        description: "订单审核通过后在发货中的数量"
+      - name: "采购在途数"
+        type: "number"
+        description: "采购单生效但未入库的商品数量"
+      - name: "虚拟库存"
+        type: "number"
+        description: "可正负，用于虚加库存同步线上或锁定部分库存不同步线上"
+      - name: "可用数(同步线上)"
+        type: "number"
+        formula: "主仓实际库存 - 订单占有数 + 虚拟库存 + 采购在途(业务设置) + 进货仓(业务设置) + 销退仓库存(业务设置)"
+      - name: "订单可配货数"
+        type: "number"
+        formula: "主仓实际库存 - 仓库待发数"
+      - name: "公有可用数"
+        type: "number"
+        formula: "主仓实际库存 - 订单占有数 - 库存锁定数 + 虚拟库存"
+    notes:
+      - "开通分仓时：主仓实际库存 = 分仓库存 + 主仓库存"
+      - "可用数为负数或0且开启库存同步→店铺商品自动下架"
+      - "商品库存界面≠商品资料界面（可能有资料无库存，需手工录入）"
+
+  purchase_order_entity:
+    name: "采购单"
+    fields:
+      - name: "采购单号"
+        type: "string"
+        description: "唯一标识"
+      - name: "供应商"
+        type: "ref"
+        description: "关联供应商"
+      - name: "仓储方"
+        type: "ref"
+        description: "入库目标仓储"
+      - name: "采购商品明细"
+        type: "list"
+        description: "商品+采购数量+采购单价"
+      - name: "发货状态"
+        type: "enum"
+        values: ["未发货", "部分发货", "已发货", "部分收货", "已收货"]
+      - name: "收货状态"
+        type: "enum"
+        values: ["未入库", "部分入库", "全部入库"]
+      - name: "协议到货日期"
+        type: "datetime"
+        description: "跟单维护"
+      - name: "预计到货日期"
+        type: "datetime"
+        description: "跟单维护"
+
+  stock_transfer_entity:
+    name: "库存调拨单"
+    fields:
+      - name: "调拨单号"
+        type: "string"
+        description: "E开头的单号标识"
+      - name: "调出仓库"
+        type: "ref"
+        description: "库存来源仓"
+      - name: "调入仓库"
+        type: "ref"
+        description: "库存目标仓"
+      - name: "调拨数量"
+        type: "number"
+        description: "≤可调拨库存"
+      - name: "可调拨数量"
+        type: "number"
+        description: "从调出仓库存取值"
+      - name: "调拨总数量"
+        type: "number"
+        description: "单内明细汇总"
+
+  stock_lock_entity:
+    name: "库存锁定单"
+    fields:
+      - name: "原始库存数"
+        type: "number"
+        description: "做单时主仓实际库存"
+      - name: "原始锁定数"
+        type: "number"
+        description: "做单时锁定数"
+      - name: "订单使用"
+        type: "number"
+        description: "已被订单占用的锁定库存"
+      - name: "发货使用"
+        type: "number"
+        description: "已被发货的锁定库存"
+      - name: "解锁"
+        type: "boolean"
+        description: "到期自动解锁或手工提前解锁"
+      - name: "上传状态"
+        type: "enum"
+        values: ["未上传", "上传成功"]
+        description: "是否上传锁定数到店铺"
+
+  purchase_suggestion_entity:
+    name: "采购建议数"
+    fields:
+      - name: "商品编码"
+        type: "string"
+        description: "适用商品"
+      - name: "建议采购数"
+        type: "number"
+        description: "按模型计算"
+      - name: "库存可售天数"
+        type: "number"
+        description: "按可售天数模式计算"
+      - name: "日均销量"
+        type: "number"
+        description: "计算基础"
+      - name: "备货周期"
+        type: "number"
+        description: "商品多供应商信息维护"
+
+# ============================================================
+# 模块4: 业务规则
+# ============================================================
+business_rules:
+
+  - id: "INV-01"
+    name: "可用数计算规则"
+    trigger: "库存同步到店铺/判断可售"
+    rule: "可用数(同步线上) = 主仓实际库存 - 订单占有数 + 虚拟库存 + 采购在途(业务设置) + 进货仓(业务设置) + 销退仓库存(业务设置)"
+    constraints: "采购在途/进货仓/销退仓计入需在业务设置开启"
+
+  - id: "INV-02"
+    name: "超卖判断规则"
+    trigger: "库存查询"
+    rule: "主仓实际库存 < 订单占有数 即为超卖，系统可一键搜索超卖商品"
+
+  - id: "INV-03"
+    name: "库存同步下架规则"
+    trigger: "开启库存自动同步"
+    rule: "可用数为负数或0时开启库存同步会导致店铺商品下架"
+    severity: "高"
+    note: "库存自动同步谨慎开启，系统里库存为0会把店铺在售商品下架"
+
+  - id: "INV-04"
+    name: "库存锁定使用限制"
+    trigger: "锁定商品订单审核"
+    rule: "锁定数量只能给对应店铺/链接使用；解锁前必须确认订单已发，否则锁定商品的订单无法正常审核只能强制审核"
+
+  - id: "INV-05"
+    name: "调拨数量限制"
+    trigger: "创建调拨单"
+    rule: "调拨数量不能大于调出仓库存"
+
+  - id: "INV-06"
+    name: "跨仓调拨取消红冲"
+    trigger: "调拨中状态取消调拨"
+    rule: "生成两个单据：一个完成状态单据+一个红冲单据（把库存重新入回）"
+
+  - id: "INV-07"
+    name: "采购退货建单规则"
+    trigger: "采购退货"
+    rule: "按仓库整理退货商品，一个仓库一个采购退货单；确认生效后从系统库存扣减"
+
+  - id: "INV-08"
+    name: "0库存清除规则"
+    trigger: "清除0库存资料"
+    rule: "商品库存为0且1小时没有变动才可以删除；批量清除需输入验证码"
+
+  - id: "INV-09"
+    name: "采购建议数公式"
+    trigger: "智能采购建议计算"
+    rule: "先采后销：建议采购数=日均销量×备货周期天数-仓库库存数+订单待发数；先销后采：建议采购数=订单缺货数"
+
+  - id: "INV-10"
+    name: "多仓合并调拨优先"
+    trigger: "智能采购建议多仓场景"
+    rule: "华东缺货华南有余→生成调拨建议而非采购建议，避免重复采购"
+
+  - id: "INV-11"
+    name: "虚拟仓扣减优先级"
+    trigger: "虚拟仓订单扣库存"
+    rule: "默认只扣减锁定库存，可设置优先扣减公有库存；业务单据入库后自动锁定"
+
+  - id: "INV-12"
+    name: "发票金额计算规则"
+    trigger: "订单开票"
+    rule: "平台开票金额优先，否则=订单实付-平台优惠；仅退款只退金额不退数量，普通退货数量和金额同时参与"
+
+  - id: "INV-13"
+    name: "发货库存口径"
+    trigger: "订单配货"
+    rule: "订单可配货数 = 主仓实际库存 - 仓库待发数；只有主仓实际库存可以用来发货"
+
+  - id: "INV-14"
+    name: "安全库存用途"
+    trigger: "库存预警/计划采购"
+    rule: "安全库存用于库存提醒和计划采购（等于低于安全库存一键查看库存不足商品）"
+
+# ============================================================
+# 模块5: 角色权限矩阵
+# ============================================================
+role_permission_matrix:
+
+  - role: "采购员"
+    permissions:
+      - "创建采购单（手工/复制/导入/建议生成/订单转采购单）"
+      - "审核生效/取消审核/作废采购单"
+      - "跟单（维护物流/到货日期/分批到货）"
+      - "拆单/BOM拆分/质检标记"
+      - "生成入库单"
+      - "查看采购建议并调整建议采购数"
+
+  - role: "仓管员"
+    permissions:
+      - "采购入库/采购退货（确认生效扣减库存）"
+      - "库存调拨（仓内/跨仓创建+调拨完成）"
+      - "库存盘点/期初库存/库存修正"
+      - "其它出入库（非订单）"
+      - "待上架商品/加工出仓"
+      - "确认调入仓到货"
+
+  - role: "财务"
+    permissions:
+      - "应付初始化/应付单/付款单管理"
+      - "供应商清算/采购对账/采购发票"
+      - "新版费用清算/新版入库单费用"
+      - "成本管理（财务结算/出入库台账/商品每日加权/商品成本进销存）"
+      - "发票设置/开票管理"
+      - "资金账户设置/资金账户余额表"
+
+  - role: "运营"
+    permissions:
+      - "设置采购模型（采购类型/计算模式/库存口径）"
+      - "备货建议（缺货急补/提前备货）"
+      - "商品库存锁定（百分比/指定数量/禁止同步）"
+      - "库存同步设置/手工同步库存"
+      - "添加虚拟库存/清除0库存"
+      - "发票信息下载/自动回传配置"
+
+  - role: "供应商"
+    permissions:
+      - "1688采购全流程协同"
+      - "接收采购订单并发货"
+      - "供应商清算协同"
+      - "我是供应商（协同门户）"
+
+  - role: "团队负责人"
+    permissions:
+      - "虚拟仓创建与规则设置"
+      - "查看团队采购/消耗/剩余库存统计"
+      - "虚拟仓成本核算查看"
+      - "库存积压释放决策（给其他团队售卖/活动清库存）"
+
+# ============================================================
+# 模块6: 行业标准参考
+# ============================================================
+industry_references:
+
+  - reference: "主流电商ERP官方操作手册"
+    url: "https://www.erp321.com/app/support/document.html"
+    sections:
+      - "cate=113 ［商品］模块：普通商品资料/组合装商品及库存/BOM维护/店铺商品管理/商品多供应商/类目管理/颜色规格值映射/虚拟编码/筛选规则"
+      - "cate=110 ［订单］模块：订单操作/发货/订单查看/售后/档口/现场收银/发票/唯品会"
+      - "cate=114 ［采购］模块：采购管理(智能采购建议/采购单管理/已售采购建议/缺货登记/采购质检/备货建议)+加工管理+1688模块"
+      - "cate=115 ［库存］模块：库存查看/采购库存(入库/进仓/退货)/库存操作(其它出入库/调拨/盘点/锁定/修正/期初/跨仓调拨建议/待上架/快销退货/采购到货检测)/发货/库存日志/库存分配/虚拟仓"
+      - "cate=1617 ［财务］模块：发票管理/应付管理(初始化/供应商清算/应付单/付款单/报表/设置/费用清算/入库单费用/采购发票/采购对账)/线下应收/业务费用/成本管理/财务软件对接/资金账户"
+      - "cate=119 ［报表］模块：主题报表/快递分析/订单分析/采购分析/商品库存分析"
+      - "cate=120 ［设置］模块：订单设置/授权设置/业务设置/采购设置/快递打印"
+      - "cate=69/535/537/538/539/550/553/554 PDA端：拣货/分货/验货/售后扫描/发货/采购退货/移箱/移货"
+      - "cate=2243 三方仓模块"
+    notes:
+      - "2026年新版财务/应付类文档需登录查看（应付设置-参数设置/新版应付单/采购对账/应付初始化）"
+      - "部分核心操作以截图呈现（跨仓调拨建议等）"
+
+  - reference: "仓库类型体系（主流电商ERP）"
+    types:
+      - "主仓：实物库存+可发货"
+      - "分仓：开通分仓后独立库存视图（商品库存(分仓)）"
+      - "进货仓：进货库存口径（可配置计入可用数）"
+      - "销退仓：销售退货库存口径（可配置计入可用数）"
+      - "次品仓：残次品库存（调拨入库/盘点修改）"
+      - "虚拟仓：团队责任归属层（锁定库存+订单归属）"
+      - "平台仓：平台库存（同步规则配置）"
+      - "三方仓：第三方物流仓储"
+      - "前置仓/门店仓：O2O场景前置库存（虚拟仓+分仓组合实现）"
+
+usage_guide:
+  ba_use: "BA在做进销存相关PRD时预加载，聚焦：采购流程(以销定采/备货采购双模式+采购单状态机)+库存字段口径公式+调拨流程+结算模块划分"
+  arch_use: "Arch参考仓库类型体系设计数据模型，参考虚拟仓机制设计团队归属/多仓库存架构"
+  qa_use: "QA参考业务规则INV-01~14设计边界测试（超卖/下架/锁定/红冲/0库存清除）"
+  related_knowledge:
+    - "erp-knowledge.yml(通用ERP：生产/财务/HR)"
+    - "oms-knowledge.yml(订单履约)"
+    - "payment-knowledge.yml(支付结算)"

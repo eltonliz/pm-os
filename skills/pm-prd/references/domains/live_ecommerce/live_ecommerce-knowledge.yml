@@ -1,0 +1,561 @@
+# ============================================================
+# live_ecommerce-knowledge.yml - 直播电商领域知识库
+# 版本: 1.0.0
+# 创建时间: 2026-08-04
+# 说明: 直播+电商融合，含商品挂车/秒杀/拼团/直播专属价/分佣
+# ============================================================
+
+domain:
+  name: "直播电商"
+  key: "live_ecommerce"
+  description: "直播+电商融合，含商品挂车/秒杀/拼团/直播专属价/分佣"
+  version: "1.0.0"
+  created: "2026-08-04"
+  last_updated: "2026-08-04"
+  status: "ready"
+
+# ============================================================
+# 模块1: 业务流程
+# ============================================================
+business_flows:
+
+  live_shopping_flow:
+    description: "直播购物流程：观看直播→点击商品→下单→支付→履约"
+    trigger: "观众在直播间点击商品"
+    swimlanes: ["观众", "直播间", "商品系统", "订单系统", "支付系统"]
+    main_steps:
+      - step: 1
+        action: "主播介绍商品，观众点击商品链接"
+        actor: "观众"
+        type: "[手动]"
+        input: "商品ID+直播间ID"
+        output: "商品详情请求"
+      - step: 2
+        action: "展示商品详情页（含直播专属价）"
+        actor: "商品系统"
+        type: "[系统自动]"
+        input: "商品ID"
+        output: "商品详情"
+      - step: 3
+        action: "观众选择规格，提交订单"
+        actor: "观众"
+        type: "[手动]"
+        input: "SKU+数量+收货地址"
+        output: "订单创建请求"
+      - step: 4
+        action: "订单系统创建订单（校验直播价+库存）"
+        actor: "订单系统"
+        type: "[系统自动]"
+        input: "订单请求"
+        output: "订单创建"
+      - step: 5
+        action: "观众支付"
+        actor: "观众"
+        type: "[手动]"
+        input: "订单号"
+        output: "支付成功"
+      - step: 6
+        action: "订单进入履约流程"
+        actor: "订单系统"
+        type: "[系统自动]"
+        input: "支付回调"
+        output: "发货通知"
+    exception_paths:
+      - name: "直播价失效"
+        trigger: "直播结束后下单"
+        handling: "恢复原价或提示直播已结束"
+        recovery: "用户接受原价或放弃"
+      - name: "秒杀抢空"
+        trigger: "秒杀商品库存为0"
+        handling: "提示已抢完"
+        recovery: "不可恢复"
+
+  product_listing_flow:
+    description: "商品上架流程：主播选品→挂车→讲解→促单"
+    trigger: "主播在直播间添加商品"
+    swimlanes: ["主播", "直播系统", "商品系统"]
+    main_steps:
+      - step: 1
+        action: "主播从商品库选择商品"
+        actor: "主播"
+        type: "[手动]"
+        input: "商品库"
+        output: "选品列表"
+      - step: 2
+        action: "设置直播专属价/秒杀价"
+        actor: "主播"
+        type: "[手动]"
+        input: "商品+价格"
+        output: "直播价配置"
+      - step: 3
+        action: "商品挂车（添加到直播间商品列表）"
+        actor: "直播系统"
+        type: "[系统自动]"
+        input: "商品配置"
+        output: "商品挂车"
+      - step: 4
+        action: "主播讲解商品，引导下单"
+        actor: "主播"
+        type: "[手动]"
+        input: "商品信息"
+        output: "观众下单"
+
+  seckill_flow:
+    description: "秒杀流程：预热→倒计时→抢购→订单"
+    trigger: "秒杀活动开始"
+    swimlanes: ["主播", "直播系统", "订单系统", "观众"]
+    main_steps:
+      - step: 1
+        action: "主播预告秒杀商品和时间"
+        actor: "主播"
+        type: "[手动]"
+        input: "秒杀配置"
+        output: "秒杀预热"
+      - step: 2
+        action: "秒杀倒计时"
+        actor: "直播系统"
+        type: "[系统自动]"
+        input: "秒杀时间"
+        output: "倒计时展示"
+      - step: 3
+        action: "秒杀开始，观众抢购"
+        actor: "观众"
+        type: "[手动]"
+        input: "抢购请求"
+        output: "抢购结果"
+      - step: 4
+        action: "订单系统处理订单（高并发）"
+        actor: "订单系统"
+        type: "[系统自动]"
+        input: "抢购请求"
+        output: "订单创建"
+    exception_paths:
+      - name: "秒杀库存不足"
+        trigger: "抢购人数超过库存"
+        handling: "拒绝下单，提示已抢完"
+        recovery: "不可恢复"
+      - name: "限购超限"
+        trigger: "用户购买数超过限购"
+        handling: "拒绝下单"
+        recovery: "不可恢复"
+
+# ============================================================
+# 模块2: 状态机
+# ============================================================
+state_machines:
+
+  live_product:
+    description: "直播商品状态机"
+    initial_state: "待上架"
+    states:
+      - name: "待上架"
+        description: "商品已选待挂车"
+        is_initial: true
+        is_final: false
+      - name: "已上架"
+        description: "商品已挂车，可购买"
+        is_initial: false
+        is_final: false
+      - name: "讲解中"
+        description: "主播正在讲解"
+        is_initial: false
+        is_final: false
+      - name: "已下架"
+        description: "商品已下架"
+        is_initial: false
+        is_final: true
+      - name: "已售罄"
+        description: "库存售完"
+        is_initial: false
+        is_final: false
+    transitions:
+      - from: "待上架"
+        to: "已上架"
+        trigger: "主播挂车"
+        actor: "主播"
+        pre_condition: "库存>0"
+        post_action: "商品展示"
+      - from: "已上架"
+        to: "讲解中"
+        trigger: "主播开始讲解"
+        actor: "主播"
+        pre_condition: "无"
+        post_action: "置顶展示"
+      - from: "讲解中"
+        to: "已上架"
+        trigger: "讲解结束"
+        actor: "主播"
+        pre_condition: "无"
+        post_action: "恢复列表"
+      - from: "已上架"
+        to: "已售罄"
+        trigger: "库存归零"
+        actor: "系统"
+        pre_condition: "库存=0"
+        post_action: "标记售罄"
+      - from: "已上架"
+        to: "已下架"
+        trigger: "主播下架"
+        actor: "主播"
+        pre_condition: "无"
+        post_action: "移出列表"
+
+  seckill_activity:
+    description: "秒杀活动状态机"
+    initial_state: "未开始"
+    states:
+      - name: "未开始"
+        description: "秒杀活动未开始"
+        is_initial: true
+        is_final: false
+      - name: "预热中"
+        description: "秒杀预热中"
+        is_initial: false
+        is_final: false
+      - name: "抢购中"
+        description: "秒杀进行中"
+        is_initial: false
+        is_final: false
+      - name: "已结束"
+        description: "秒杀结束"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "未开始"
+        to: "预热中"
+        trigger: "到达预热时间"
+        actor: "系统"
+        pre_condition: "无"
+        post_action: "展示预热"
+      - from: "预热中"
+        to: "抢购中"
+        trigger: "到达秒杀时间"
+        actor: "系统"
+        pre_condition: "无"
+        post_action: "开放抢购"
+      - from: "抢购中"
+        to: "已结束"
+        trigger: "库存抢完/时间到"
+        actor: "系统"
+        pre_condition: "无"
+        post_action: "关闭抢购"
+
+# ============================================================
+# 模块3: 数据实体
+# ============================================================
+data_entities:
+
+  live_product:
+    description: "直播商品"
+    table_name: "t_live_product"
+    key_fields:
+      - name: "live_product_id"
+        type: "string"
+        description: "直播商品ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "room_id"
+        type: "string"
+        description: "直播间ID"
+        is_required: true
+      - name: "sku_id"
+        type: "string"
+        description: "商品SKU ID"
+        is_required: true
+      - name: "live_price"
+        type: "decimal(18,2)"
+        description: "直播专属价"
+        is_required: true
+      - name: "original_price"
+        type: "decimal(18,2)"
+        description: "原价"
+        is_required: true
+      - name: "stock"
+        type: "int"
+        description: "直播库存"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "商品状态"
+        is_required: true
+      - name: "sort_order"
+        type: "int"
+        description: "排序"
+        is_required: false
+
+  seckill_activity:
+    description: "秒杀活动"
+    table_name: "t_seckill_activity"
+    key_fields:
+      - name: "seckill_id"
+        type: "string"
+        description: "秒杀活动ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "room_id"
+        type: "string"
+        description: "直播间ID"
+        is_required: true
+      - name: "sku_id"
+        type: "string"
+        description: "秒杀SKU ID"
+        is_required: true
+      - name: "seckill_price"
+        type: "decimal(18,2)"
+        description: "秒杀价"
+        is_required: true
+      - name: "stock"
+        type: "int"
+        description: "秒杀库存"
+        is_required: true
+      - name: "limit_per_user"
+        type: "int"
+        description: "每人限购"
+        is_required: true
+      - name: "start_time"
+        type: "datetime"
+        description: "开始时间"
+        is_required: true
+      - name: "end_time"
+        type: "datetime"
+        description: "结束时间"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "活动状态"
+        is_required: true
+
+  live_order:
+    description: "直播订单"
+    table_name: "t_live_order"
+    key_fields:
+      - name: "order_id"
+        type: "string"
+        description: "订单ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "room_id"
+        type: "string"
+        description: "直播间ID"
+        is_required: true
+      - name: "anchor_id"
+        type: "string"
+        description: "主播ID"
+        is_required: true
+      - name: "user_id"
+        type: "string"
+        description: "购买用户ID"
+        is_required: true
+      - name: "sku_id"
+        type: "string"
+        description: "SKU ID"
+        is_required: true
+      - name: "live_price"
+        type: "decimal(18,2)"
+        description: "直播价"
+        is_required: true
+      - name: "commission"
+        type: "decimal(18,2)"
+        description: "主播分佣"
+        is_required: true
+
+# ============================================================
+# 模块4: 业务规则
+# ============================================================
+business_rules:
+
+  BR-LE-001:
+    name: "直播价校验"
+    description: "直播订单价格必须使用直播专属价"
+    trigger: "直播下单"
+    action: "校验订单价格=直播价"
+    exception: "不一致则拒绝"
+    type: "校验"
+    priority: "P0"
+
+  BR-LE-002:
+    name: "直播价时效"
+    description: "直播专属价仅在直播期间有效"
+    trigger: "直播结束后下单"
+    action: "恢复原价"
+    exception: "无"
+    type: "约束"
+    priority: "P0"
+
+  BR-LE-003:
+    name: "秒杀限购"
+    description: "秒杀商品每人限购N件"
+    trigger: "秒杀下单"
+    action: "校验用户购买数≤限购数"
+    exception: "超限则拒绝"
+    type: "校验"
+    priority: "P0"
+
+  BR-LE-004:
+    name: "秒杀库存防超卖"
+    description: "秒杀需防止超卖（高并发场景）"
+    trigger: "秒杀抢购"
+    action: "Redis预减库存+分布式锁"
+    exception: "库存不足则拒绝"
+    type: "约束"
+    priority: "P0"
+
+  BR-LE-005:
+    name: "主播分佣"
+    description: "直播订单按分佣比例计算主播佣金"
+    trigger: "订单成交"
+    action: "按分佣比例计算佣金"
+    exception: "无"
+    type: "计算"
+    priority: "P0"
+
+  BR-LE-006:
+    name: "商品挂车数量限制"
+    description: "单场直播挂车商品数有上限（如100个）"
+    trigger: "商品挂车"
+    action: "校验挂车数量"
+    exception: "超限则拒绝"
+    type: "约束"
+    priority: "P1"
+
+# ============================================================
+# 模块5: 角色权限矩阵
+# ============================================================
+role_permission_matrix:
+
+  roles:
+    - name: "主播"
+      description: "直播带货主播"
+      permissions: ["商品管理", "直播管理"]
+      operations: ["挂车商品", "设置直播价", "讲解商品", "管理秒杀"]
+
+    - name: "观众"
+      description: "观看直播的用户"
+      permissions: ["购买"]
+      operations: ["购买商品", "参与秒杀"]
+
+    - name: "运营"
+      description: "平台运营人员"
+      permissions: ["运营管理"]
+      operations: ["管理主播", "管理商品", "查看数据"]
+
+    - name: "商家"
+      description: "商品供应商家"
+      permissions: ["商品管理"]
+      operations: ["上架商品", "设置分佣", "管理库存"]
+
+  matrix:
+    - operation: "挂车商品"
+      module: "商品"
+      roles:
+        主播: "allow"
+        观众: "deny"
+        运营: "allow"
+        商家: "deny"
+
+    - operation: "设置直播价"
+      module: "商品"
+      roles:
+        主播: "allow"
+        观众: "deny"
+        运营: "allow"
+        商家: "allow"
+
+    - operation: "购买商品"
+      module: "订单"
+      roles:
+        主播: "deny"
+        观众: "allow"
+        运营: "deny"
+        商家: "deny"
+
+    - operation: "管理秒杀"
+      module: "活动"
+      roles:
+        主播: "allow"
+        观众: "deny"
+        运营: "allow"
+        商家: "allow"
+
+    - operation: "设置分佣"
+      module: "分佣"
+      roles:
+        主播: "deny"
+        观众: "deny"
+        运营: "allow"
+        商家: "allow"
+
+# ============================================================
+# 模块6: 行业标准参考
+# ============================================================
+industry_references:
+
+  standards:
+    - name: "直播电商行为规范"
+      description: "直播电商行业行为规范"
+      scope: "主播行为、商品合规"
+
+  best_practices:
+    - practice: "直播专属价"
+      description: "直播商品设置专属价格，低于日常价"
+      source: "业界共识"
+
+    - practice: "秒杀预热"
+      description: "秒杀前预告+倒计时，营造氛围"
+      source: "抖音/快手"
+
+    - practice: "商品讲解置顶"
+      description: "主播讲解时商品置顶展示"
+      source: "业界共识"
+
+  common_patterns:
+    - pattern: "主播分佣"
+      description: "订单成交后主播按比例分佣"
+      use_case: "直播带货"
+      pros: "激励主播带货"
+      cons: "需防止刷单"
+
+    - pattern: "直播+秒杀"
+      description: "直播中嵌入秒杀活动"
+      use_case: "促销清仓"
+      pros: "转化率高"
+      cons: "需高并发支持"
+
+  anti_patterns:
+    - pattern: "虚假直播价"
+      description: "直播价高于日常价"
+      risk: "用户体验差，违规"
+      solution: "直播价必须低于日常价"
+
+    - pattern: "秒杀超卖"
+      description: "秒杀库存控制失败"
+      risk: "超卖需赔偿"
+      solution: "Redis预减+分布式锁"
+
+  reference_platforms:
+    - name: "抖音电商"
+      url: "https://www.douyin.com"
+      description: "短视频+直播电商"
+      key_features:
+        - "直播间挂车"
+        - "秒杀"
+        - "主播分佣"
+
+    - name: "快手电商"
+      url: "https://www.kuaishou.com"
+      description: "直播电商"
+      key_features:
+        - "信任电商"
+        - "直播带货"
+        - "达人分销"
+
+usage_guide:
+  ba_integration:
+    description: "BA在Round 0预加载直播电商领域知识"
+    load_condition: "需求关键词命中（直播电商/带货/挂车/秒杀等）"
+    usage_points:
+      - "§1 业务流程：直播购物/商品上架/秒杀3条流程"
+      - "§2 状态机：直播商品/秒杀活动2个状态机"
+      - "§3 数据实体：3个核心实体"
+      - "§4 业务规则：6条核心规则"
+      - "§5 角色权限矩阵：4角色×5操作"

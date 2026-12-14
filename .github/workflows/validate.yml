@@ -1,0 +1,72 @@
+name: Validate PM-OS 5-Layer Workflow Plugin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check install.sh shell syntax & strict YAML parsing
+        run: |
+          bash -n install.sh
+          ruby -ryaml -rdate -e '
+            files = (Dir.glob("**/*.yml") + [".github/workflows/validate.yml"]).uniq.sort
+            files.each { |f| YAML.safe_load(File.read(f), permitted_classes: [Date, Time], aliases: true) }
+            puts "All #{files.size} YAML files strictly valid!"
+          '
+
+      - name: Validate 5-layer manifests, commands, agents, skills & refs
+        run: |
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+
+          root = Path(".")
+          for jf in [
+              "plugin.json",
+              "hooks.json",
+              "mcp_config.json",
+              ".mcp.json",
+              "hooks/hooks.json",
+              ".claude-plugin/plugin.json",
+              ".claude-plugin/marketplace.json",
+              "ecosystem/mcp.example.json",
+          ]:
+              json.loads((root / jf).read_text(encoding="utf-8"))
+              print(f"JSON OK: {jf}")
+
+          cmds = sorted((root / "commands").glob("pm-*.md"))
+          assert len(cmds) == 7, f"Expected 7 commands, found {len(cmds)}"
+
+          agents = sorted((root / "agents").glob("*.md"))
+          assert len(agents) == 4, f"Expected 4 agents, found {len(agents)}"
+          for ag in agents:
+              txt = ag.read_text(encoding="utf-8")
+              assert re.match(r"^---\nname: [a-z-]+\ndescription: .+", txt), f"Invalid agent frontmatter: {ag}"
+
+          skills = sorted((root / "skills").glob("pm-*/SKILL.md"))
+          assert len(skills) == 11, f"Expected 11 skills, found {len(skills)}"
+          for sm in skills:
+              txt = sm.read_text(encoding="utf-8")
+              assert re.match(r"^---\nname: pm-[a-z-]+\ndescription: .+\n---", txt), f"Invalid frontmatter: {sm}"
+              for ref in re.findall(r"`((?:references|scripts|assets)/[^`]+)`", txt):
+                  assert (sm.parent / ref.rstrip("/")).exists(), f"Broken ref {ref} in {sm}"
+          print(f"All 5 layers validated: {len(cmds)} commands, {len(agents)} agents, {len(skills)} skills!")
+          PY
+
+      - name: Regression test scripts & non-blocking hooks
+        run: |
+          python3 skills/pm-prd/scripts/domain_match.py "会员降级 积分 退款 逆分账 直播秒杀" --json > /tmp/dm.json
+          python3 -c 'import json; d=json.load(open("/tmp/dm.json")); assert len(d["matches"]) >= 2, d'
+          python3 skills/pm-handoff/scripts/render_prd.py skills/pm-prd/assets/prd-deep-template.md -o /tmp/test-prd.html
+          test -s /tmp/test-prd.html
+          mkdir -p /tmp/hook-test/docs/02-prd
+          printf "# PRD\nTODO 待补充\n" > /tmp/hook-test/docs/02-prd/PRD-demo.md
+          echo '{"tool_input":{"file_path":"/tmp/hook-test/docs/02-prd/PRD-demo.md"}}' | python3 hooks/prd_guard.py | grep -q "additionalContext"
+          echo '{"hookEventName":"PreInvocation","cwd":"/tmp/hook-test"}' | python3 hooks/prd_guard.py | grep -q "injectSteps"
+          echo "All CLI & Hook regression tests passed!"

@@ -1,0 +1,1062 @@
+# ============================================================
+# scrm-knowledge.yml - SCRM社交客户关系管理领域知识库
+# 版本: 1.0.0
+# 创建时间: 2026-08-04
+# 说明: 覆盖客户画像/触达/跟进/转化/裂变全链路
+# ============================================================
+
+domain:
+  name: "SCRM（社交客户关系管理）"
+  key: "scrm"
+  description: "基于社交平台的客户运营体系，含客户画像/触达/跟进/转化/裂变全链路"
+  version: "1.0.0"
+  created: "2026-08-04"
+  last_updated: "2026-08-04"
+  status: "ready"
+
+# ============================================================
+# 模块1: 业务流程
+# ============================================================
+business_flows:
+
+  customer_acquisition:
+    description: "客户获取流程：引流→添加→建档→打标签"
+    trigger: "用户通过活码/广告/扫码等渠道接触"
+    swimlanes: ["潜在客户", "引流渠道", "SCRM系统", "销售/运营"]
+    main_steps:
+      - step: 1
+        action: "客户通过活码/广告/扫码接触"
+        actor: "潜在客户"
+        type: "[手动]"
+        input: "渠道来源"
+        output: "添加请求"
+      - step: 2
+        action: "SCRM系统接收添加请求，自动通过好友"
+        actor: "SCRM系统"
+        type: "[系统自动]"
+        input: "添加请求"
+        output: "好友关系建立"
+      - step: 3
+        action: "自动发送欢迎语+引导信息"
+        actor: "SCRM系统"
+        type: "[系统自动]"
+        input: "好友关系"
+        output: "欢迎消息"
+      - step: 4
+        action: "创建客户档案，自动打渠道标签"
+        actor: "SCRM系统"
+        type: "[系统自动]"
+        input: "客户信息+渠道来源"
+        output: "客户档案"
+      - step: 5
+        action: "分配归属销售/运营（按规则路由）"
+        actor: "SCRM系统"
+        type: "[系统自动]"
+        input: "客户档案"
+        output: "归属分配"
+    exception_paths:
+      - name: "添加超时"
+        trigger: "客户添加请求超过24小时未处理"
+        handling: "自动通过并发送欢迎语"
+        recovery: "自动恢复"
+      - name: "客户拒绝提供信息"
+        trigger: "客户不响应引导信息"
+        handling: "标记为冷线索，进入培育流程"
+        recovery: "持续触达"
+
+  customer_followup:
+    description: "客户跟进流程：建联→需求挖掘→方案沟通→意向确认"
+    trigger: "销售发起首次跟进"
+    swimlanes: ["销售", "SCRM系统", "客户"]
+    main_steps:
+      - step: 1
+        action: "销售查看客户画像，制定跟进策略"
+        actor: "销售"
+        type: "[手动]"
+        input: "客户档案"
+        output: "跟进策略"
+      - step: 2
+        action: "销售发起首次触达（私聊/电话/社群）"
+        actor: "销售"
+        type: "[手动]"
+        input: "跟进策略"
+        output: "跟进记录"
+      - step: 3
+        action: "SCRM系统自动记录跟进内容，更新客户阶段"
+        actor: "SCRM系统"
+        type: "[系统自动]"
+        input: "跟进记录"
+        output: "阶段更新"
+      - step: 4
+        action: "销售持续跟进，挖掘需求"
+        actor: "销售"
+        type: "[手动]"
+        input: "客户反馈"
+        output: "需求信息"
+      - step: 5
+        action: "客户阶段推进至意向/成交/流失"
+        actor: "销售"
+        type: "[手动]"
+        input: "跟进结果"
+        output: "阶段变更"
+    exception_paths:
+      - name: "客户失联"
+        trigger: "客户超过N天未响应"
+        handling: "自动标记失联，触发回收机制"
+        recovery: "销售重新激活或回收"
+      - name: "跟进超时"
+        trigger: "销售超过规定时间未跟进"
+        handling: "系统告警，上级提醒"
+        recovery: "销售补跟进"
+    branch_paths:
+      - name: "社群转化"
+        condition: "客户适合社群运营"
+        flow: "拉入社群→社群运营→转化"
+        next_flow: null
+      - name: "1对1转化"
+        condition: "高价值客户"
+        flow: "1对1深度跟进→方案沟通→成交"
+        next_flow: null
+
+  customer_conversion:
+    description: "客户转化流程：意向确认→方案报价→签约付款→交付"
+    trigger: "客户进入意向阶段"
+    swimlanes: ["销售", "客户", "SCRM系统", "财务"]
+    main_steps:
+      - step: 1
+        action: "销售确认客户意向，制定方案"
+        actor: "销售"
+        type: "[手动]"
+        input: "客户需求"
+        output: "方案+报价"
+      - step: 2
+        action: "向客户发送方案报价"
+        actor: "销售"
+        type: "[手动]"
+        input: "方案报价"
+        output: "方案发送"
+      - step: 3
+        action: "客户确认方案，签约付款"
+        actor: "客户"
+        type: "[手动]"
+        input: "方案确认"
+        output: "签约+付款"
+      - step: 4
+        action: "SCRM系统记录成交信息，更新客户阶段"
+        actor: "SCRM系统"
+        type: "[系统自动]"
+        input: "成交信息"
+        output: "客户阶段=成交"
+      - step: 5
+        action: "触发交付流程"
+        actor: "SCRM系统"
+        type: "[系统自动]"
+        input: "成交信息"
+        output: "交付任务"
+    exception_paths:
+      - name: "价格异议"
+        trigger: "客户对报价有异议"
+        handling: "销售申请特价或调整方案"
+        recovery: "重新报价"
+      - name: "客户流失"
+        trigger: "客户明确拒绝或超时未响应"
+        handling: "标记流失，记录流失原因"
+        recovery: "进入挽回流程"
+
+  customer_referral:
+    description: "客户裂变流程：老客户推荐→新客户添加→奖励发放"
+    trigger: "老客户发起推荐"
+    swimlanes: ["老客户", "新客户", "SCRM系统", "运营"]
+    main_steps:
+      - step: 1
+        action: "老客户分享裂变海报/链接"
+        actor: "老客户"
+        type: "[手动]"
+        input: "裂变活动"
+        output: "分享链接"
+      - step: 2
+        action: "新客户扫码添加，自动绑定推荐关系"
+        actor: "SCRM系统"
+        type: "[系统自动]"
+        input: "扫码添加"
+        output: "推荐关系绑定"
+      - step: 3
+        action: "新客户完成指定行为（添加/成交等）"
+        actor: "新客户"
+        type: "[手动]"
+        input: "行为目标"
+        output: "行为完成"
+      - step: 4
+        action: "SCRM系统校验裂变条件，发放奖励"
+        actor: "SCRM系统"
+        type: "[系统自动]"
+        input: "行为完成"
+        output: "奖励发放"
+    exception_paths:
+      - name: "作弊检测"
+        trigger: "检测到刷单/虚假推荐"
+        handling: "拒绝发放奖励，标记异常"
+        recovery: "人工审核"
+      - name: "奖励库存不足"
+        trigger: "裂变奖励发完"
+        handling: "提示活动结束"
+        recovery: "不可恢复"
+
+  group_operation:
+    description: "社群运营流程：建群→拉人→运营→转化→维护"
+    trigger: "运营创建社群"
+    swimlanes: ["运营", "SCRM系统", "群成员"]
+    main_steps:
+      - step: 1
+        action: "运营创建社群，设置群规群名"
+        actor: "运营"
+        type: "[手动]"
+        input: "社群定位"
+        output: "社群创建"
+      - step: 2
+        action: "拉入目标客户，发送欢迎语"
+        actor: "SCRM系统"
+        type: "[系统自动]"
+        input: "客户名单"
+        output: "群成员"
+      - step: 3
+        action: "运营日常维护（发内容/活动/互动）"
+        actor: "运营"
+        type: "[手动]"
+        input: "运营计划"
+        output: "群活跃"
+      - step: 4
+        action: "群内转化（活动促单/1对1私聊）"
+        actor: "运营"
+        type: "[手动]"
+        input: "转化时机"
+        output: "成交"
+    exception_paths:
+      - name: "群成员退群"
+        trigger: "客户主动退群"
+        handling: "记录退群原因，标记客户"
+        recovery: "1对1挽回"
+      - name: "群活跃度低"
+        trigger: "群消息量持续低于阈值"
+        handling: "触发激活策略（活动/红包等）"
+        recovery: "运营介入"
+
+# ============================================================
+# 模块2: 状态机
+# ============================================================
+state_machines:
+
+  customer_stage:
+    description: "客户阶段状态机"
+    initial_state: "线索"
+    states:
+      - name: "线索"
+        description: "新获取的潜在客户"
+        is_initial: true
+        is_final: false
+      - name: "建联"
+        description: "已建立联系，首次沟通"
+        is_initial: false
+        is_final: false
+      - name: "意向"
+        description: "已表达意向，方案沟通中"
+        is_initial: false
+        is_final: false
+      - name: "成交"
+        description: "已签约付款"
+        is_initial: false
+        is_final: false
+      - name: "复购"
+        description: "已产生复购行为"
+        is_initial: false
+        is_final: true
+      - name: "流失"
+        description: "客户流失"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "线索"
+        to: "建联"
+        trigger: "首次有效沟通"
+        actor: "销售"
+        pre_condition: "客户响应"
+        post_action: "更新跟进记录"
+      - from: "建联"
+        to: "意向"
+        trigger: "客户表达需求"
+        actor: "销售"
+        pre_condition: "需求明确"
+        post_action: "制定方案"
+      - from: "意向"
+        to: "成交"
+        trigger: "签约付款"
+        actor: "客户"
+        pre_condition: "方案确认"
+        post_action: "记录成交"
+      - from: "成交"
+        to: "复购"
+        trigger: "再次购买"
+        actor: "客户"
+        pre_condition: "已成交"
+        post_action: "更新复购记录"
+      - from: "建联"
+        to: "流失"
+        trigger: "客户明确拒绝/超时失联"
+        actor: "销售/系统"
+        pre_condition: "失联超过阈值"
+        post_action: "记录流失原因"
+      - from: "意向"
+        to: "流失"
+        trigger: "方案被拒/竞品成交"
+        actor: "客户"
+        pre_condition: "无"
+        post_action: "记录流失原因"
+    diagram: |
+      ```mermaid
+      stateDiagram-v2
+        [*] --> 线索
+        线索 --> 建联: 首次有效沟通
+        建联 --> 意向: 表达需求
+        意向 --> 成交: 签约付款
+        成交 --> 复购: 再次购买
+        建联 --> 流失: 拒绝/失联
+        意向 --> 流失: 方案被拒
+        复购 --> [*]
+        流失 --> [*]
+      ```
+
+  followup_task:
+    description: "跟进任务状态机"
+    initial_state: "待跟进"
+    states:
+      - name: "待跟进"
+        description: "任务已分配，待执行"
+        is_initial: true
+        is_final: false
+      - name: "进行中"
+        description: "正在跟进"
+        is_initial: false
+        is_final: false
+      - name: "已完成"
+        description: "跟进完成"
+        is_initial: false
+        is_final: true
+      - name: "已逾期"
+        description: "超过截止时间未完成"
+        is_initial: false
+        is_final: false
+      - name: "已取消"
+        description: "任务取消"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "待跟进"
+        to: "进行中"
+        trigger: "销售开始跟进"
+        actor: "销售"
+        pre_condition: "任务未逾期"
+        post_action: "更新任务状态"
+      - from: "进行中"
+        to: "已完成"
+        trigger: "销售完成跟进"
+        actor: "销售"
+        pre_condition: "记录跟进内容"
+        post_action: "关闭任务"
+      - from: "待跟进"
+        to: "已逾期"
+        trigger: "超过截止时间"
+        actor: "系统"
+        pre_condition: "未开始跟进"
+        post_action: "告警提醒"
+      - from: "进行中"
+        to: "已逾期"
+        trigger: "超过截止时间"
+        actor: "系统"
+        pre_condition: "未完成"
+        post_action: "告警提醒"
+      - from: "已逾期"
+        to: "进行中"
+        trigger: "销售补跟进"
+        actor: "销售"
+        pre_condition: "上级审批"
+        post_action: "更新任务状态"
+
+  group:
+    description: "社群状态机"
+    initial_state: "筹备中"
+    states:
+      - name: "筹备中"
+        description: "社群创建中"
+        is_initial: true
+        is_final: false
+      - name: "运营中"
+        description: "社群正常运营"
+        is_initial: false
+        is_final: false
+      - name: "活跃"
+        description: "社群活跃度高"
+        is_initial: false
+        is_final: false
+      - name: "沉寂"
+        description: "社群活跃度低"
+        is_initial: false
+        is_final: false
+      - name: "已解散"
+        description: "社群已解散"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "筹备中"
+        to: "运营中"
+        trigger: "社群创建完成，拉入首批成员"
+        actor: "运营"
+        pre_condition: "群规设置完成"
+        post_action: "发送欢迎语"
+      - from: "运营中"
+        to: "活跃"
+        trigger: "活跃度超过阈值"
+        actor: "系统"
+        pre_condition: "消息量达标"
+        post_action: "标记活跃"
+      - from: "运营中"
+        to: "沉寂"
+        trigger: "活跃度低于阈值"
+        actor: "系统"
+        pre_condition: "消息量持续低"
+        post_action: "触发激活策略"
+      - from: "沉寂"
+        to: "运营中"
+        trigger: "激活成功"
+        actor: "运营"
+        pre_condition: "活跃度恢复"
+        post_action: "标记正常"
+      - from: "运营中"
+        to: "已解散"
+        trigger: "运营解散群"
+        actor: "运营"
+        pre_condition: "无"
+        post_action: "通知群成员"
+
+  referral_campaign:
+    description: "裂变活动状态机"
+    initial_state: "未开始"
+    states:
+      - name: "未开始"
+        description: "活动已创建未开始"
+        is_initial: true
+        is_final: false
+      - name: "进行中"
+        description: "活动进行中"
+        is_initial: false
+        is_final: false
+      - name: "已暂停"
+        description: "活动暂停"
+        is_initial: false
+        is_final: false
+      - name: "已结束"
+        description: "活动结束"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "未开始"
+        to: "进行中"
+        trigger: "到达活动开始时间"
+        actor: "系统"
+        pre_condition: "活动配置完成"
+        post_action: "开放分享入口"
+      - from: "进行中"
+        to: "已暂停"
+        trigger: "运营暂停/异常检测"
+        actor: "运营/系统"
+        pre_condition: "无"
+        post_action: "关闭分享入口"
+      - from: "已暂停"
+        to: "进行中"
+        trigger: "运营恢复"
+        actor: "运营"
+        pre_condition: "异常已解决"
+        post_action: "开放分享入口"
+      - from: "进行中"
+        to: "已结束"
+        trigger: "到达活动结束时间/奖励发完"
+        actor: "系统"
+        pre_condition: "无"
+        post_action: "关闭活动"
+
+# ============================================================
+# 模块3: 数据实体
+# ============================================================
+data_entities:
+
+  customer:
+    description: "客户"
+    table_name: "t_customer"
+    key_fields:
+      - name: "customer_id"
+        type: "string"
+        description: "客户ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "external_userid"
+        type: "string"
+        description: "企微外部联系人ID"
+        is_required: true
+      - name: "name"
+        type: "string"
+        description: "客户名称"
+        is_required: true
+      - name: "phone"
+        type: "string"
+        description: "手机号"
+        is_required: false
+      - name: "stage"
+        type: "string"
+        description: "客户阶段"
+        is_required: true
+      - name: "owner_id"
+        type: "string"
+        description: "归属销售ID"
+        is_required: true
+      - name: "source"
+        type: "string"
+        description: "来源渠道"
+        is_required: true
+      - name: "tags"
+        type: "json"
+        description: "客户标签"
+        is_required: false
+    relationships:
+      - target: "followup_record"
+        type: "1:N"
+        description: "客户有多条跟进记录"
+        foreign_key: "customer_id"
+      - target: "group_member"
+        type: "1:N"
+        description: "客户在多个社群"
+        foreign_key: "customer_id"
+
+  followup_record:
+    description: "跟进记录"
+    table_name: "t_followup_record"
+    key_fields:
+      - name: "record_id"
+        type: "string"
+        description: "记录ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "customer_id"
+        type: "string"
+        description: "客户ID"
+        is_required: true
+      - name: "follower_id"
+        type: "string"
+        description: "跟进人ID"
+        is_required: true
+      - name: "followup_type"
+        type: "string"
+        description: "跟进方式（私聊/电话/社群等）"
+        is_required: true
+      - name: "content"
+        type: "text"
+        description: "跟进内容"
+        is_required: true
+      - name: "stage_before"
+        type: "string"
+        description: "跟进前阶段"
+        is_required: true
+      - name: "stage_after"
+        type: "string"
+        description: "跟进后阶段"
+        is_required: true
+      - name: "created_at"
+        type: "datetime"
+        description: "跟进时间"
+        is_required: true
+
+  followup_task:
+    description: "跟进任务"
+    table_name: "t_followup_task"
+    key_fields:
+      - name: "task_id"
+        type: "string"
+        description: "任务ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "customer_id"
+        type: "string"
+        description: "客户ID"
+        is_required: true
+      - name: "assignee_id"
+        type: "string"
+        description: "执行人ID"
+        is_required: true
+      - name: "task_type"
+        type: "string"
+        description: "任务类型"
+        is_required: true
+      - name: "deadline"
+        type: "datetime"
+        description: "截止时间"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "任务状态"
+        is_required: true
+
+  group:
+    description: "社群"
+    table_name: "t_group"
+    key_fields:
+      - name: "group_id"
+        type: "string"
+        description: "社群ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "group_name"
+        type: "string"
+        description: "群名称"
+        is_required: true
+      - name: "owner_id"
+        type: "string"
+        description: "群主ID"
+        is_required: true
+      - name: "group_type"
+        type: "string"
+        description: "群类型"
+        is_required: true
+      - name: "member_count"
+        type: "int"
+        description: "成员数"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "群状态"
+        is_required: true
+    relationships:
+      - target: "group_member"
+        type: "1:N"
+        description: "群有多个成员"
+        foreign_key: "group_id"
+
+  group_member:
+    description: "群成员"
+    table_name: "t_group_member"
+    key_fields:
+      - name: "id"
+        type: "string"
+        description: "主键ID"
+        is_primary_key: true
+        is_required: true
+      - name: "group_id"
+        type: "string"
+        description: "群ID"
+        is_required: true
+      - name: "customer_id"
+        type: "string"
+        description: "客户ID"
+        is_required: true
+      - name: "join_time"
+        type: "datetime"
+        description: "入群时间"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "成员状态（在群/退群）"
+        is_required: true
+
+  referral_campaign:
+    description: "裂变活动"
+    table_name: "t_referral_campaign"
+    key_fields:
+      - name: "campaign_id"
+        type: "string"
+        description: "活动ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "campaign_name"
+        type: "string"
+        description: "活动名称"
+        is_required: true
+      - name: "reward_type"
+        type: "string"
+        description: "奖励类型"
+        is_required: true
+      - name: "reward_stock"
+        type: "int"
+        description: "奖励库存"
+        is_required: true
+      - name: "start_time"
+        type: "datetime"
+        description: "开始时间"
+        is_required: true
+      - name: "end_time"
+        type: "datetime"
+        description: "结束时间"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "活动状态"
+        is_required: true
+
+  referral_relation:
+    description: "推荐关系"
+    table_name: "t_referral_relation"
+    key_fields:
+      - name: "relation_id"
+        type: "string"
+        description: "关系ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "campaign_id"
+        type: "string"
+        description: "活动ID"
+        is_required: true
+      - name: "referrer_id"
+        type: "string"
+        description: "推荐人ID"
+        is_required: true
+      - name: "referee_id"
+        type: "string"
+        description: "被推荐人ID"
+        is_required: true
+      - name: "reward_status"
+        type: "string"
+        description: "奖励状态"
+        is_required: true
+
+  customer_tag:
+    description: "客户标签"
+    table_name: "t_customer_tag"
+    key_fields:
+      - name: "tag_id"
+        type: "string"
+        description: "标签ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "tag_name"
+        type: "string"
+        description: "标签名称"
+        is_required: true
+      - name: "tag_type"
+        type: "string"
+        description: "标签类型（自动/手动）"
+        is_required: true
+      - name: "tag_category"
+        type: "string"
+        description: "标签分类"
+        is_required: false
+
+# ============================================================
+# 模块4: 业务规则
+# ============================================================
+business_rules:
+
+  BR-SCRM-001:
+    name: "客户归属唯一"
+    description: "一个客户同时只能归属一个销售"
+    trigger: "客户分配"
+    action: "校验客户是否已有归属"
+    exception: "无归属或原归属释放后可重新分配"
+    type: "约束"
+    priority: "P0"
+    related_entities: ["customer"]
+
+  BR-SCRM-002:
+    name: "跟进时效"
+    description: "新客户需在N小时内首次跟进，否则告警"
+    trigger: "客户分配"
+    action: "创建跟进任务，设置截止时间"
+    exception: "超时告警上级"
+    type: "约束"
+    priority: "P0"
+    related_entities: ["followup_task", "customer"]
+
+  BR-SCRM-003:
+    name: "客户回收"
+    description: "长时间未跟进的客户自动回收到公海"
+    trigger: "超过N天未跟进"
+    action: "客户回收到公海，释放归属"
+    exception: "成交客户不回收"
+    type: "流转"
+    priority: "P0"
+    related_entities: ["customer"]
+
+  BR-SCRM-004:
+    name: "阶段不可回退"
+    description: "客户阶段原则上不可回退（如意向不可退回建联）"
+    trigger: "阶段变更"
+    action: "校验阶段变更方向"
+    exception: "特殊情况需上级审批"
+    type: "约束"
+    priority: "P1"
+
+  BR-SCRM-005:
+    name: "标签自动打标"
+    description: "根据客户行为自动打标签（如活跃/沉睡/高意向等）"
+    trigger: "客户行为事件"
+    action: "匹配标签规则，自动打标"
+    exception: "无"
+    type: "流转"
+    priority: "P1"
+    related_entities: ["customer_tag"]
+
+  BR-SCRM-006:
+    name: "裂变防作弊"
+    description: "裂变活动需防刷单/虚假推荐"
+    trigger: "裂变奖励发放"
+    action: "校验推荐关系真实性"
+    exception: "检测到作弊则拒绝发放"
+    type: "校验"
+    priority: "P0"
+    related_entities: ["referral_relation"]
+
+  BR-SCRM-007:
+    name: "裂变奖励限量"
+    description: "裂变奖励有库存限制，发完即止"
+    trigger: "奖励发放"
+    action: "校验奖励库存"
+    exception: "库存不足则拒绝"
+    type: "校验"
+    priority: "P0"
+    related_entities: ["referral_campaign"]
+
+  BR-SCRM-008:
+    name: "社群人数上限"
+    description: "企微社群上限500人（根据企微规则）"
+    trigger: "拉人入群"
+    action: "校验群人数"
+    exception: "超限则拒绝拉入"
+    type: "约束"
+    priority: "P0"
+
+  BR-SCRM-009:
+    name: "流失客户挽回"
+    description: "流失客户进入挽回池，定期触发挽回策略"
+    trigger: "客户标记流失"
+    action: "进入挽回池，分配挽回任务"
+    exception: "无"
+    type: "流转"
+    priority: "P1"
+
+  BR-SCRM-010:
+    name: "客户去重"
+    description: "同一客户不可重复建档（按手机号/企微ID去重）"
+    trigger: "客户建档"
+    action: "校验客户唯一性"
+    exception: "已存在则合并"
+    type: "校验"
+    priority: "P0"
+
+# ============================================================
+# 模块5: 角色权限矩阵
+# ============================================================
+role_permission_matrix:
+
+  roles:
+    - name: "销售"
+      description: "一线销售人员"
+      permissions: ["客户管理", "跟进记录", "阶段推进"]
+      operations: ["查看自有客户", "跟进客户", "推进阶段", "创建任务"]
+
+    - name: "销售主管"
+      description: "销售团队管理者"
+      permissions: ["团队客户管理", "任务分配", "数据查看"]
+      operations: ["查看团队客户", "分配客户", "查看团队数据", "审批特价"]
+
+    - name: "运营"
+      description: "社群运营人员"
+      permissions: ["社群管理", "活动管理", "内容发布"]
+      operations: ["创建社群", "管理群成员", "创建活动", "发布内容"]
+
+    - name: "客服"
+      description: "客服人员"
+      permissions: ["客户查询", "问题处理"]
+      operations: ["查询客户信息", "处理客户问题"]
+
+    - name: "管理员"
+      description: "系统管理员"
+      permissions: ["全部权限"]
+      operations: ["全部操作"]
+
+  matrix:
+    - operation: "查看自有客户"
+      module: "客户"
+      roles:
+        销售: "allow"
+        销售主管: "allow"
+        运营: "deny"
+        客服: "own"
+        管理员: "allow"
+
+    - operation: "查看团队客户"
+      module: "客户"
+      roles:
+        销售: "deny"
+        销售主管: "allow"
+        运营: "deny"
+        客服: "deny"
+        管理员: "allow"
+
+    - operation: "分配客户"
+      module: "客户"
+      roles:
+        销售: "deny"
+        销售主管: "allow"
+        运营: "deny"
+        客服: "deny"
+        管理员: "allow"
+
+    - operation: "推进客户阶段"
+      module: "客户"
+      roles:
+        销售: "own"
+        销售主管: "allow"
+        运营: "deny"
+        客服: "deny"
+        管理员: "allow"
+
+    - operation: "创建社群"
+      module: "社群"
+      roles:
+        销售: "deny"
+        销售主管: "deny"
+        运营: "allow"
+        客服: "deny"
+        管理员: "allow"
+
+    - operation: "管理群成员"
+      module: "社群"
+      roles:
+        销售: "deny"
+        销售主管: "deny"
+        运营: "allow"
+        客服: "deny"
+        管理员: "allow"
+
+    - operation: "创建裂变活动"
+      module: "活动"
+      roles:
+        销售: "deny"
+        销售主管: "deny"
+        运营: "allow"
+        客服: "deny"
+        管理员: "allow"
+
+    - operation: "审批特价"
+      module: "审批"
+      roles:
+        销售: "deny"
+        销售主管: "allow"
+        运营: "deny"
+        客服: "deny"
+        管理员: "allow"
+
+    - operation: "查看团队数据"
+      module: "数据"
+      roles:
+        销售: "deny"
+        销售主管: "allow"
+        运营: "own"
+        客服: "deny"
+        管理员: "allow"
+
+# ============================================================
+# 模块6: 行业标准参考
+# ============================================================
+industry_references:
+
+  standards:
+    - name: "企业微信SCRM接口规范"
+      description: "基于企业微信的SCRM系统接口标准"
+      scope: "客户管理、社群运营"
+
+    - name: "个人信息保护法"
+      description: "客户信息收集和使用需合规"
+      scope: "客户数据管理"
+
+  best_practices:
+    - practice: "全渠道获客"
+      description: "广告/活码/扫码/转介绍多渠道获客"
+      source: "业界共识"
+
+    - practice: "客户分层运营"
+      description: "按客户阶段/价值/行为分层，差异化运营"
+      source: "业界共识"
+
+    - practice: "SOP化跟进"
+      description: "标准化跟进流程，新客户N小时内首联"
+      source: "业界共识"
+
+    - practice: "社群分层"
+      description: "按客户类型/阶段建立不同社群"
+      source: "业界共识"
+
+  common_patterns:
+    - pattern: "私域运营"
+      description: "基于企微的私域客户运营"
+      use_case: "教育培训/SaaS/零售"
+      pros: "客户资产沉淀，可反复触达"
+      cons: "触达频次受限，需精细化运营"
+
+    - pattern: "社群转化"
+      description: "通过社群运营转化客户"
+      use_case: "知识付费/电商"
+      pros: "批量转化，氛围带动"
+      cons: "运营成本高，群活跃度难维持"
+
+    - pattern: "裂变获客"
+      description: "老客户推荐新客户"
+      use_case: "教育培训/零售"
+      pros: "获客成本低，信任度高"
+      cons: "需防作弊，奖励成本"
+
+    - pattern: "1对1深度跟进"
+      description: "销售1对1深度跟进高价值客户"
+      use_case: "B2B/高客单价"
+      pros: "转化率高，客户关系深"
+      cons: "人力成本高，规模化难"
+
+  anti_patterns:
+    - pattern: "无归属管理"
+      description: "客户无归属销售，无人跟进"
+      risk: "客户流失，转化率低"
+      solution: "客户必归属，超时回收"
+
+    - pattern: "过度触达"
+      description: "频繁触达客户导致骚扰"
+      risk: "客户拉黑删除"
+      solution: "频次控制+内容质量保障"
+
+    - pattern: "标签泛滥"
+      description: "标签过多无体系"
+      risk: "标签无运营价值"
+      solution: "标签体系化，定期清理"
+
+  reference_platforms:
+    - name: "企业微信"
+      url: "https://work.weixin.qq.com"
+      description: "SCRM主流载体平台"
+      key_features:
+        - "外部联系人"
+        - "客户群"
+        - "朋友圈"
+        - "活码"
+
+    - name: "微伴助手"
+      url: "https://www.weibanzhushou.com"
+      description: "企微SCRM工具"
+      key_features:
+        - "客户管理"
+        - "社群运营"
+        - "裂变获客"
+
+usage_guide:
+  ba_integration:
+    description: "BA在Round 0预加载SCRM领域知识"
+    load_condition: "需求关键词命中（SCRM/客户/跟进/社群/裂变等）"
+    usage_points:
+      - "§1 业务流程：获客/跟进/转化/裂变/社群5条流程"
+      - "§2 状态机：客户阶段/跟进任务/社群/裂变活动4个状态机"
+      - "§3 数据实体：8个核心实体"
+      - "§4 业务规则：10条核心规则"
+      - "§5 角色权限矩阵：5角色×9操作"

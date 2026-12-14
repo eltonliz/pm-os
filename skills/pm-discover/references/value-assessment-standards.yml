@@ -1,0 +1,289 @@
+# 价值评估标准（V10.3.0 用户旅程闭环版）
+# 版本: V1.0.0
+# 核心原则: 四层价值×7要素 + 实现方式维度 + ★MVC锚定 + ★里程碑6信号
+#
+# ★V10.3.0 新增：
+#   1. MVC（最小可验证闭环）定义与判定标准
+#   2. 里程碑6信号识别标准
+#   3. 版本大小决策协同（MVC + 里程碑 + 硬约束）
+#
+# V5.1.3 保留：
+#   1. 四层价值×7要素评估框架
+#   2. 实现方式维度（backend_config/code_development/hybrid）
+#   3. 优先级算法升级（价值0.5+复杂度0.2+阻塞0.15+实现方式0.15）
+
+version: "V1.0.0"
+name: value-assessment-standards
+description: 价值评估标准——四层价值×7要素+实现方式+MVC锚定+里程碑智能判断
+
+# ============================================================
+# 一、四层价值模型
+# ============================================================
+four_layer_value:
+
+  layer_1_commercial:
+    name: "商业价值"
+    description: "直接或间接带来收入的价值"
+    factors:
+      - "收入增长（新付费功能/转化率提升/客单价提升）"
+      - "成本节约（自动化/效率提升/人力替代）"
+      - "市场拓展（新市场/新用户群/新渠道）"
+      - "品牌价值（品牌认知/用户口碑/行业地位）"
+    score_range: "0-10"
+
+  layer_2_delivery:
+    name: "交付价值"
+    description: "提升交付效率和质量的价值"
+    factors:
+      - "开发效率（复用/模板/自动化）"
+      - "交付质量（稳定性/可维护性/可测试性）"
+      - "技术债务（减少/不增加/清理）"
+      - "团队成长（技能提升/知识沉淀）"
+    score_range: "0-10"
+
+  layer_3_customer:
+    name: "客户价值"
+    description: "为客户/用户带来的直接价值"
+    factors:
+      - "用户体验（操作便捷/界面友好/响应快速）"
+      - "问题解决（痛点消除/需求满足/效率提升）"
+      - "满意度（NPS/复购率/留存率）"
+      - "用户增长（新用户/活跃度/使用频次）"
+    score_range: "0-10"
+
+  layer_4_scenario_closure:
+    name: "场景闭环价值"
+    description: "★V10.3.0新增——完成用户旅程闭环的价值"
+    factors:
+      - "旅程完整度（用户从入口到目标完成的完整路径）"
+      - "角色覆盖度（涉及的角色是否全部覆盖）"
+      - "场景串联度（多个场景是否形成闭环）"
+      - "价值可感知度（用户是否能感知到价值交付）"
+    score_range: "0-10"
+
+# ============================================================
+# 二、7要素评估
+# ============================================================
+seven_elements:
+
+  operations:
+    name: "运营"
+    factors: ["活动配置", "数据看板", "用户运营", "内容运营"]
+
+  resources:
+    name: "资源"
+    factors: ["计算资源", "存储资源", "带宽资源", "人力资源"]
+
+  finance:
+    name: "财务"
+    factors: ["成本控制", "预算管理", "结算规则", "财务报表"]
+
+  channel:
+    name: "渠道"
+    factors: ["渠道接入", "渠道管理", "渠道数据", "渠道结算"]
+
+  business:
+    name: "业务"
+    factors: ["业务流程", "业务规则", "业务数据", "业务指标"]
+
+  organization:
+    name: "组织"
+    factors: ["角色权限", "组织架构", "协作流程", "绩效考核"]
+
+  technology:
+    name: "技术"
+    factors: ["技术架构", "技术选型", "技术债务", "技术能力"]
+
+# ============================================================
+# 三、实现方式维度（V5.1.3 保留）
+# ============================================================
+implementation_approach:
+
+  backend_config:
+    name: "后台可配置"
+    description: "通过后台配置即可实现，无需开发代码"
+    complexity_factor: 0.5
+    examples: ["配置活动规则", "调整审批阈值", "设置会员等级"]
+
+  code_development:
+    name: "代码开发"
+    description: "需要开发代码实现"
+    complexity_factor: 1.0
+    examples: ["新增页面", "新增API", "新增状态机"]
+
+  hybrid:
+    name: "混合"
+    description: "部分配置 + 部分开发"
+    complexity_factor: 0.8
+    examples: ["配置规则+开发触发逻辑", "配置模板+开发渲染"]
+
+# ============================================================
+# 四、优先级算法（V5.1.3 保留）
+# ============================================================
+priority_algorithm:
+  formula: "优先级 = 价值0.5 + 复杂度0.2 + 阻塞0.15 + 实现方式0.15"
+  value_calculation: "四层价值加权平均（商业0.3 + 交付0.2 + 客户0.3 + 场景闭环0.2）"
+  complexity_calculation: "实现方式复杂度因子 × 场景数"
+  blocker_calculation: "阻塞因子（被阻塞项数/总项数）"
+  implementation_calculation: "实现方式复杂度因子（backend_config=0.5/hybrid=0.8/code_development=1.0）"
+
+# ============================================================
+# 五、★V10.3.0 MVC（最小可验证闭环）
+# ============================================================
+mvc_definition:
+  name: "最小可验证闭环"
+  description: "决定版本下限——低于 MVC 不可发版"
+  principle: "每个版本必须是一个用户可感知的价值闭环"
+
+  judgment_criteria:
+    - "至少 1 个 VCU（版本闭环单元）"
+    - "VCU 从入口到出口端到端可走通"
+    - "用户可感知价值交付（不是'做完了一批功能'而是'用户能完成一件事'）"
+    - "涉及的角色全部覆盖（单角色旅程覆盖该角色全场景，多角色旅程覆盖协作链）"
+
+  mvc_types:
+    type_a_mvc:
+      description: "单角色单场景闭环 MVC"
+      example: "客服创建工单 → 工单流转 → 工单关闭"
+      min_sprints: 1
+    type_b_mvc:
+      description: "单角色多场景串联闭环 MVC"
+      example: "运营创建活动 → 配置规则 → 发布 → 看数据"
+      min_sprints: 2
+    type_c_mvc:
+      description: "多角色协作串联闭环 MVC"
+      example: "销售创建订单 → 主管审批 → 财务确认"
+      min_sprints: 2
+    type_d_mvc:
+      description: "多角色×多场景矩阵闭环 MVC"
+      example: "买家下单 → 卖家发货 → 平台结算 → 买家收货 → 评价"
+      min_sprints: 3
+
+  mvc_rule: "版本包含的 VCU 必须满足其类型的 MVC 要求，否则版本不可发版"
+
+# ============================================================
+# 六、★V10.3.0 里程碑6信号
+# ============================================================
+milestone_signals:
+  name: "业务里程碑智能识别"
+  description: "6信号识别业务里程碑，决定版本上限"
+  ai_brain: "milestone_inferencer"
+  confidence_threshold: 0.85
+
+  signals:
+
+    signal_1_customer:
+      name: "客户节点"
+      description: "大客户交付 deadline 驱动的版本里程碑"
+      examples: ["某大客户要求 8 月底上线", "客户POC要求 2 周内交付"]
+      impact: "版本必须在该 deadline 前完成"
+      ai_detection: "脑暴/需求文档中提及客户名称+deadline"
+
+    signal_2_contract:
+      name: "合同节点"
+      description: "合同约定的交付日期"
+      examples: ["合同约定 9 月 30 日交付一期", "SLA 要求 48 小时内修复"]
+      impact: "版本必须在合同日期前完成"
+      ai_detection: "需求文档中提及合同条款+交付日期"
+
+    signal_3_seasonality:
+      name: "季节性"
+      description: "业务高峰驱动的版本里程碑"
+      examples: ["双 11 大促前必须上线", "春节前必须上线红包功能", "618 前必须完成促销系统"]
+      impact: "版本必须在业务高峰前完成"
+      ai_detection: "需求文档中提及促销活动/业务高峰/季节性事件"
+
+    signal_4_competitor:
+      name: "竞品动态"
+      description: "竞品发布新功能驱动的版本里程碑"
+      examples: ["竞品上线了直播带货，我们必须跟进", "竞品发布了新会员体系"]
+      impact: "版本需在竞品优势窗口期内完成"
+      ai_detection: "脑暴中提及竞品/市场动态/跟进"
+
+    signal_5_internal_rhythm:
+      name: "内部节奏"
+      description: "组织内部节奏驱动的版本里程碑"
+      examples: ["季度 OKR 要求 Q3 完成", "月度目标要求 8 月完成", "年度规划要求年内完成"]
+      impact: "版本需在内部节奏节点前完成"
+      ai_detection: "需求文档中提及 OKR/季度目标/月度目标"
+
+    signal_6_dependency:
+      name: "依赖节点"
+      description: "上游系统/API 就绪驱动的版本里程碑"
+      examples: ["上游支付系统 API 9 月就绪", "第三方物流 API 10 月就绪"]
+      impact: "版本需在依赖就绪后才能启动相关功能"
+      ai_detection: "需求文档中提及依赖系统/第三方/上游API"
+
+    signal_7_value_threshold:
+      name: "价值阈值"
+      description: "累计价值达到发版阈值"
+      examples: ["本批 Backlog 累计价值达到 80 分", "MVC 达成 + 价值评分≥7"]
+      impact: "累计价值达标即可发版"
+      ai_detection: "四层价值评分累计"
+
+  milestone_decision:
+    rule: "版本必须对齐至少 1 个里程碑信号，否则需 PO 确认为何无里程碑"
+    confidence_handling:
+      - "≥0.85: AI自动识别里程碑"
+      - "0.70-0.85: AI识别+用户确认"
+      - "<0.70: 人工判断（PO自行决定）"
+
+# ============================================================
+# 七、★V10.3.0 版本大小决策协同
+# ============================================================
+version_size_decision:
+  inputs:
+    - "MVC（版本下限）"
+    - "里程碑（版本上限）"
+    - "硬约束（Patch≤2/Minor≤4/Major≤10 Sprint）"
+  output: "版本大小建议（patch/minor/major）+ 置信度 + 理由"
+  ai_brain: "version_size_advisor"
+
+  decision_flow:
+    - "1. 计算 MVC（决定版本最小范围）"
+    - "2. 识别里程碑（决定版本最大范围）"
+    - "3. 匹配硬约束（MVC 满足 + 里程碑对齐 → 判定 patch/minor/major）"
+    - "4. 硬约束校验（超出触发 IP-PO-02 解锁确认）"
+    - "5. 版本大小建议 + 置信度 + 理由"
+
+  evolution_path:
+    v1_0:
+      mode: "经验判断（当前版本）"
+      description: "PO基于领域知识+项目经验做版本大小判断，AI辅助推理"
+    v2_0:
+      mode: "自动学习"
+      description: "基于历史版本沉淀数据学习版本大小模式"
+    v3_0:
+      mode: "量化机制"
+      description: "MVC+里程碑+价值阈值量化公式驱动版本大小决策"
+
+# ============================================================
+# 八、评估流程
+# ============================================================
+assessment_flow:
+  - step_1: "加载脑暴产物（场景8项内容表 + 功能点清单 + 角色权限矩阵）"
+  - step_2: "四层价值评分（每个Backlog项评0-10分）"
+  - step_3: "7要素覆盖度评估（每个Backlog项标注涉及的要素）"
+  - step_4: "实现方式识别（AI推理 + 置信度）"
+  - step_5: "优先级计算（价值0.5+复杂度0.2+阻塞0.15+实现方式0.15）"
+  - step_6: "★V10.3.0 MVC判定（识别VCU + 判定MVC类型 + 锚定版本下限）"
+  - step_7: "★V10.3.0 里程碑识别（6信号扫描 + 置信度 + 版本上限）"
+  - step_8: "★V10.3.0 版本大小决策协同（MVC+里程碑+硬约束→版本大小建议）"
+  - step_9: "PO确认（IP-PO-01 Backlog确认 + IP-PO-02 硬约束解锁确认(如触发)）"
+
+# ============================================================
+# 九、评估报告格式
+# ============================================================
+report_format:
+  version: "V10.3.0"
+  fields:
+    - "backlog_id: Backlog项ID"
+    - "name: 功能名称"
+    - "four_layer_value: {commercial, delivery, customer, scenario_closure}"
+    - "elements_covered: [涉及的7要素]"
+    - "implementation_approach: {type, complexity_factor, confidence}"
+    - "priority: 计算后的优先级"
+    - "★vcu_ref: 关联的VCU ID"
+    - "★mvc_type: MVC类型（type_a/b/c/d）"
+    - "★milestone_signals: [{signal, detected, deadline, impact, confidence}]"
+    - "★version_size_suggestion: {size, confidence, rationale}"

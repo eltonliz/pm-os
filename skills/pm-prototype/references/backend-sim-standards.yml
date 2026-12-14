@@ -1,0 +1,335 @@
+# ============================================
+# backend-sim-standards.yml — 后端仿真规范（V8.3.0 新增）
+# 版本：V11.2.0 | 2026-08-11
+# 用途：解决"仿真系统只有前端无后端"的根因
+# 核心原则：仿真=全栈闭环，不是纯前端展示
+# V8.3.2新增：种子数据验证工具规范（seed_verify.py）
+# V10.8.1新增：user_ownership 段——种子数据用户归属映射规则
+# ★V11.2.0新增：种子数据来源依据+业务关系约束——BA R6 产出 SEED-DERIVATION-MATRIX+SEED-BUSINESS-CONSTRAINTS 作为种子数据生成依据
+# ============================================
+
+version: "V11.2.0"
+name: "backend-sim-standards"
+description: "后端仿真系统规范——全栈业务闭环可走通 + 种子数据三重门验证（★V11.2.0）"
+
+# ============================================
+# 一、定义
+# ============================================
+definition: |
+  仿真后端是可运行的真实后端服务，不是Mock数据。
+  与前端仿真系统配合，形成全栈业务闭环。
+  
+  核心区别：
+    - Mock数据: 静态json，无状态流转，无业务逻辑
+    - 仿真后端: 真实API+真实数据库+真实状态机+真实业务规则
+    
+  适用场景：
+    - Demo验收（用户操作前端→后端真实处理→数据库真实记录）
+    - 测试（E2E调用真实API验证状态流转）
+    - 培训（完整业务流程可走通，可教学）
+    - 可用性验证（不是看页面渲染，是跑通完整业务）
+
+# ============================================
+# 二、技术选型（决策树驱动）
+# ============================================
+tech_stack:
+  framework:
+    rule: "由arch-flow的架构决策引擎选择，默认FastAPI"
+    reason: "FastAPI自动文档+异步支持+类型提示+简单"
+    alternatives:
+      - "Django REST Framework（重型项目）"
+      - "Express.js（前端团队全栈）"
+  
+  database:
+    development: "SQLite（零配置+单文件+易迁移）"
+    production: "PostgreSQL（生产环境）"
+    rule: "开发用SQLite，生产用PostgreSQL，ORM统一SQLAlchemy"
+    
+  orm: "SQLAlchemy 2.0（同步模式，简化开发）"
+  migration: "Alembic（数据库迁移）"
+  validation: "Pydantic v2（请求/响应模型校验）"
+
+# ============================================
+# 三、API覆盖规则
+# ============================================
+api_coverage:
+  rule: "PRD中所有标注[系统自动]的步骤必须对应可运行API"
+  min_coverage: 0.95
+  description: |
+    BA在PRD用例基本流程中标注[系统自动]的步骤，
+    必须有对应的后端API实现。
+    
+    例如：
+      UC: 用户下单
+      基本流程:
+        1. [手动] 用户点击"提交订单"按钮
+        2. [系统自动] 系统创建订单 → POST /api/orders
+        3. [系统自动] 系统扣减库存 → POST /api/inventory/deduct
+        4. [系统自动] 系统返回订单号 → Response.order_id
+    
+    coverage = 已实现API数 / [系统自动]步骤数
+
+# ============================================
+# 四、种子数据规范
+# ============================================
+seed_data:
+  rule: "每个实体至少5条种子数据，覆盖所有状态值"
+  description: |
+    种子数据必须覆盖实体的所有状态值，
+    便于Demo和测试时验证状态流转。
+
+  examples:
+    product:
+      count: 10
+      states: ["draft", "listed", "unlisted", "sold_out"]
+      coverage: "每个状态至少2条数据"
+      
+    order:
+      count: 15
+      states: ["pending", "paid", "shipped", "completed", "cancelled", "refunded"]
+      coverage: "每个状态至少2条数据"
+
+  # ★V10.8.1 新增：种子数据用户归属映射规则
+  # 根因：之前种子数据只硬编码 admin 单用户，从不验证多角色端到端业务闭环
+  # 解决：每条业务数据必须标注 user_id/owner_id/creator_id 之一，
+  #       ≥2 个不同用户的数据归属，≥2 个不同角色的数据归属
+  user_ownership:
+    description: |
+      ★V10.8.1新增——种子数据用户归属映射规则。
+      每条业务数据必须标注 user_id 或 owner_id 或 creator_id 之一，
+      确保多角色端到端业务闭环可验证（不只 admin 单用户）。
+      参考：configs/standards/dev/user-context-simulation.yml#test_user_pool
+    fields:
+      - name: "user_id"
+        description: "数据归属用户ID（如订单归属买家 user_buyer_001）"
+      - name: "owner_id"
+        description: "数据所有者ID（如商品归属管理员 user_admin_001 或卖家 user_seller_001）"
+      - name: "creator_id"
+        description: "数据创建者ID（如支付记录创建者）"
+    coverage_requirements:
+      min_different_users: 2
+      min_different_roles: 2
+      rule: |
+        种子数据必须满足：
+        1. 每条业务数据有 user_id/owner_id/creator_id 之一
+        2. ≥2 个不同用户的数据（防单用户覆盖）
+        3. ≥2 个不同角色的数据（防单角色偏差）
+    mapping_rules:
+      - rule: "每条业务数据必须标注 user_id/owner_id/creator_id 之一"
+        check: "遍历每条数据，确认有 ownership 字段"
+      - rule: "≥2 个不同用户的数据归属"
+        check: "统计 distinct(user_id) ≥ 2 || distinct(owner_id) ≥ 2"
+      - rule: "≥2 个不同角色的数据归属"
+        check: "统计 Test User Pool 中 ≥2 个角色的数据归属"
+    example: |
+      订单种子数据：
+        - id: "ORD-001", user_id: "user_buyer_001"  # 买家1的订单
+        - id: "ORD-002", user_id: "user_buyer_001"  # 买家1的订单
+        - id: "ORD-003", user_id: "user_buyer_002"  # 买家2的订单（≥2 不同用户）
+      商品种子数据：
+        - id: "PROD-001", owner_id: "user_admin_001"    # 管理员的商品
+        - id: "PROD-002", owner_id: "user_admin_001"    # 管理员的商品
+        - id: "PROD-003", owner_id: "user_seller_001"    # 卖家的商品（≥2 不同角色）
+    gate: "G-MOCK-PERSIST-01（C5 User ownership 一致性检查）"
+    iron_rule: "USER-CONTEXT-01（Test User Pool 必须从 PRD §8+§2 自动派生）"
+
+  # ★V11.2.0 新增：种子数据来源依据+业务关系约束引用
+  seed_derivation_ref:
+    description: |
+      ★V11.2.0新增——种子数据不再凭空生成，必须有明确的 PRD 依据和业务关系约束。
+      BA R6 产出两个产物作为种子数据生成的强制性输入：
+      - SEED-DERIVATION-MATRIX.yml：声明每个实体种子数据从哪个PRD产物推导（6节）
+      - SEED-BUSINESS-CONSTRAINTS.yml：声明种子数据间必须满足的业务关系规则（8节）
+    references:
+      - "configs/standards/dev/seed-derivation-standards.yml（推导矩阵+业务约束Schema标准）"
+      - "dev-flow.yml#step_5（五阶段三重门验证消费两产物）"
+    gates:
+      - "G-SEED-DERIV-01（Gate 2 来源依据推导验证，新增）"
+      - "G-SEED-REL-01（Gate 3 业务关系约束验证，新增）"
+    iron_rules:
+      - "SEED-DERIV-01~06（来源依据推导6条铁律）"
+      - "SEED-REL-01~08（业务关系约束8条铁律）"
+
+  # V8.3.2 新增：种子数据验证工具规范
+  seed_verification:
+    description: |
+      V8.3.2新增——种子数据写入后自动运行验证，确保覆盖完整。
+      验证脚本在 dev-flow step-5 种子数据生成后自动执行。
+      根因：示例商城种子数据缺shipped/completed/approved状态，
+      验收时无法走通完整流程，原V8.3.0只检查product≥10太弱。
+    script: "backend/fastapi/seed_verify.py"
+    timing: "dev-flow step-5 种子数据生成后自动执行"
+    block_on_fail: true
+    checks:
+      - name: "实体数量检查"
+        stage: "count"
+        rule: "每实体 count ≥ 5"
+        command: "python seed_verify.py --min-count 5"
+        entities: ["products", "orders", "order_items", "payments", "aftersales", "settlements", "cart_items"]
+        output: "实体数量矩阵: 实体×条数×是否达标"
+        
+      - name: "状态覆盖检查"
+        stage: "state_coverage"
+        rule: "实体每个状态至少1条数据"
+        command: "python seed_verify.py --state-coverage"
+        output: "状态覆盖矩阵: 实体×状态×条数×是否达标"
+        matrix:
+          order: ["pending", "paid", "shipped", "completed", "cancelled", "refunded"]
+          aftersale: ["pending_review", "approved", "rejected", "refunding", "completed", "cancelled"]
+          product: ["draft", "listed", "unlisted", "sold_out"]
+          payment: ["pending", "success", "failed", "refunded"]
+          
+      - name: "业务流程可走通性检查"
+        stage: "flow_walkthrough"
+        rule: "6条业务闭环至少1条完整可走通路径"
+        command: "python seed_verify.py --flow-walkthrough"
+        output: "流程走通矩阵: 闭环名×是否可走通×缺失环节"
+        closures:
+          - name: "商品浏览"
+            path: "listed 商品 → 详情（有数据）"
+            required_states: {product: "listed"}
+          - name: "购物车"
+            path: "购物车有商品 → 可下单"
+            required: "cart_items ≥ 1"
+          - name: "订单"
+            path: "pending → paid → shipped → completed"
+            required_states: {order: ["pending", "paid", "shipped", "completed"]}
+          - name: "支付"
+            path: "有 paid 订单 → 可查支付记录"
+            required: "payments with order_id 关联 paid 订单"
+          - name: "售后"
+            path: "completed 订单 → 可申请售后 → 可审核 → 可退款"
+            required_states: {aftersale: ["pending_review", "approved", "refunding", "completed"]}
+          - name: "结算"
+            path: "completed/refunded → 可查结算记录"
+            required: "settlements 关联 completed 或 refunded 订单"
+            
+      - name: "关联完整性检查"
+        stage: "referential_integrity"
+        rule: "外键关联全部可解析"
+        command: "python seed_verify.py --referential-integrity"
+        output: "关联检查矩阵: 外键×是否可解析×断裂数"
+        checks:
+          - "cart_items.product_id → products.id 存在"
+          - "order_items.order_id → orders.id 存在"
+          - "order_items.product_id → products.id 存在"
+          - "payments.order_id → orders.id 存在"
+          - "aftersales.order_id → orders.id 存在"
+          - "settlements.order_id → orders.id 存在"
+
+    report:
+      file: "backend/fastapi/seed-verification-report.json"
+      format: |
+        {
+          "timestamp": "2026-08-04T...",
+          "overall_status": "PASS|FAIL",
+          "stages": {
+            "count": {"status": "PASS|FAIL", "details": [...]},
+            "state_coverage": {"status": "PASS|FAIL", "details": [...]},
+            "flow_walkthrough": {"status": "PASS|FAIL", "details": [...]},
+            "referential_integrity": {"status": "PASS|FAIL", "details": [...]}
+          },
+          "summary": "简要描述通过/失败情况"
+        }
+
+# ============================================
+# 五、业务闭环验证
+# ============================================
+business_closures:
+  description: "6条核心业务闭环必须全部可走通"
+  
+  closure_1_admin_product:
+    name: "后台商品管理闭环"
+    steps:
+      - "POST /api/products → 添加商品"
+      - "GET /api/products → 列表显示"
+      - "PUT /api/products/{id} → 修改"
+      - "PATCH /api/products/{id}/status → 上下架"
+    verify: "商品从上架到下架完整生命周期"
+
+  closure_2_user_browse:
+    name: "用户浏览+搜索闭环"
+    steps:
+      - "GET /api/products?status=listed → 前端列表"
+      - "GET /api/products?keyword=xxx → 搜索"
+      - "GET /api/products/{id} → 详情页"
+    verify: "用户能看到上架商品并浏览详情"
+
+  closure_3_cart_order:
+    name: "购物车+下单闭环"
+    steps:
+      - "POST /api/cart → 加购"
+      - "POST /api/orders → 创建订单+扣库存"
+    verify: "订单已创建，库存已扣减"
+
+  closure_4_payment_fulfillment:
+    name: "支付+履约闭环"
+    steps:
+      - "POST /api/payments → 支付"
+      - "PUT /api/orders/{id}/ship → 发货"
+      - "PUT /api/orders/{id}/complete → 确认收货"
+    verify: "订单状态机：pending→paid→shipped→completed"
+
+  closure_5_aftersale:
+    name: "售后闭环"
+    steps:
+      - "POST /api/aftersales → 申请退款"
+      - "PUT /api/aftersales/{id}/approve → 审核"
+      - "POST /api/payments/refund → 退款"
+    verify: "退款到账+售后单完成"
+
+  closure_6_settlement:
+    name: "结算闭环"
+    steps:
+      - "GET /api/settlements → 结算单"
+      - "GET /api/settlements/{id} → 明细"
+    verify: "财务数据正确"
+
+# ============================================
+# 六、运行命令
+# ============================================
+run_commands:
+  install: "cd backend/fastapi && pip install -r requirements.txt"
+  migrate: "cd backend/fastapi && alembic upgrade head"
+  seed: "cd backend/fastapi && python seed.py"
+  dev: "cd backend/fastapi && uvicorn main:app --reload --port 3000"
+  health: "curl http://localhost:3000/api/health"
+
+# ============================================
+# 七、端口规范
+# ============================================
+ports:
+  backend: 3000
+  frontend: 5173
+  portal: 8088
+  rule: "后端3000+前端5173+门户8088，互不冲突"
+
+# ============================================
+# 八、与前端联调
+# ============================================
+frontend_integration:
+  rule: "SimDataAdapter改为调用http://localhost:3000/api/*"
+  description: |
+    V8.2之前SimDataAdapter用js内存对象模拟数据。
+    V8.3改为调用真实后端API，形成全栈闭环。
+    
+  adapter:
+    sim: "fetch('http://localhost:3000/api/*')"
+    real: "fetch('https://production.com/api/*')"
+    switch: "VITE_API_BASE_URL环境变量"
+    
+  cors:
+    rule: "后端配置CORS允许localhost:5173"
+    middleware: "CORSMiddleware(allow_origins=['http://localhost:5173'])"
+
+# ============================================
+# 九、验证清单
+# ============================================
+verification_checklist:
+  - "backend/fastapi/main.py 存在且可运行"
+  - "SQLite数据库文件存在且有种子数据"
+  - "6条业务闭环API全部可用"
+  - "前端可调用后端API获取数据"
+  - "状态机流转符合PRD定义"
+  - "CORS配置正确"
+  - "健康检查接口可访问"

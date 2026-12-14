@@ -1,0 +1,422 @@
+# ============================================================
+# member-knowledge.yml - 会员体系领域知识库
+# 版本: v1.0.0 | 2026-08-17
+# 来源: 会员等级领域文档（CL-10生命周期六环 + 活跃度6档 + 降级三阶段挽留 + 权益生命周期）
+# 说明: 会员等级/积分/成长值/权益/活跃度的成熟业务模型
+# 用途: BA在R0'预加载作为会员类项目领域知识参考；R8盲区审查行业标准对照
+# 关联: 生命周期分析方法论（requirement-flow.yml V13.4.0 / req-standards.yml V13.4.0）
+# ============================================================
+
+domain:
+  name: "会员体系"
+  key: "member"
+  description: "会员等级/积分/成长值/权益/活跃度的完整生命周期模型"
+  version: "v1.0.0"
+  created: "2026-08-17"
+  last_updated: "2026-08-17"
+  status: "ready"
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+    cross_check_report: false
+
+# ============================================================
+# 模块1: 业务流程（business_flows）
+# 会员体系核心闭环流程
+# ============================================================
+business_flows:
+
+  # ========== 会员生命周期六环闭环（CL-10） ==========
+  member_lifecycle_ring:
+    description: "会员从注册到注销的完整生命周期六环闭环"
+    trigger: "用户注册成为会员"
+    swimlanes: ["用户", "会员系统", "积分系统", "权益系统", "运营系统"]
+    lifecycle_ring:
+      - ring: 1
+        name: "注册/入会"
+        action: "用户注册/下单自动入会/邀请入会"
+        actor: "用户"
+        entry: "手机号/微信授权"
+        output: "会员账户+初始等级"
+      - ring: 2
+        name: "激活"
+        action: "首单/首次登录触发激活"
+        actor: "系统自动"
+        entry: "完成首次消费或活跃行为"
+        output: "会员状态=活跃"
+      - ring: 3
+        name: "成长/升级"
+        action: "消费/任务/活动获取成长值→升级"
+        actor: "系统自动"
+        entry: "成长值达到升级阈值"
+        output: "等级升级+权益发放+升级通知"
+      - ring: 4
+        name: "降级/保级"
+        action: "未达保级条件→预降级预警→缓冲期→降级"
+        actor: "系统自动+定时任务"
+        entry: "考核周期内成长值不足"
+        output: "预降级预警通知→缓冲期挽留→降级+权益回收"
+      - ring: 5
+        name: "流失/沉默"
+        action: "长期无活跃行为→活跃度档位逐级下降"
+        actor: "系统自动+定时任务"
+        entry: "30/90天无活跃"
+        output: "流失风险标记+召回触发"
+      - ring: 6
+        name: "召回/注销"
+        action: "召回活动/权益挽留 或 用户主动注销"
+        actor: "运营/用户"
+        entry: "流失风险触发召回 或 用户申请注销"
+        output: "召回成功恢复活跃 或 注销清理数据"
+    key_insight: "生命周期闭环必须完整——缺环即分析缺口；每个环必须有BR/UC支撑"
+
+  # ========== 等级升降流程 ==========
+  tier_upgrade_downgrade_flow:
+    description: "会员等级升级与降级完整流程"
+    trigger: "成长值变化触发等级重算"
+    swimlanes: ["用户", "会员系统", "积分系统", "权益系统", "运营系统"]
+    main_steps:
+      - step: 1
+        action: "用户产生消费/任务行为，成长值增加"
+        actor: "积分系统"
+        type: "[系统自动]"
+        input: "消费订单/任务完成记录"
+        output: "成长值流水"
+      - step: 2
+        action: "会员系统重算等级（累计成长值 vs 等级阈值）"
+        actor: "会员系统"
+        type: "[系统自动]"
+        input: "成长值总数"
+        output: "等级变更判定"
+      - step: 3
+        action: "升级：发放新等级权益+发送升级通知"
+        actor: "权益系统"
+        type: "[系统自动]"
+        input: "新等级"
+        output: "权益发放记录+通知"
+      - step: 4
+        action: "降级判定：考核期结束成长值未达保级线"
+        actor: "会员系统"
+        type: "[事件驱动]定时任务"
+        input: "考核期成长值"
+        output: "降级预警"
+      - step: 5
+        action: "预降级预警：提前N天通知用户（可挽留）"
+        actor: "运营系统"
+        type: "[系统自动]"
+        input: "降级预警记录"
+        output: "降级预警通知"
+      - step: 6
+        action: "缓冲期：缓冲期内满足恢复条件则取消降级"
+        actor: "会员系统"
+        type: "[系统自动]"
+        input: "缓冲期行为"
+        output: "恢复条件判定"
+      - step: 7
+        action: "执行降级：等级下调+权益回收（有预警动作）"
+        actor: "会员系统"
+        type: "[系统自动]"
+        input: "降级执行指令"
+        output: "新等级+权益回收记录"
+    key_insight: "降级必须配套三阶段挽留（预降级预警→缓冲期→恢复窗口），不可静默降级"
+
+  # ========== 积分获取消耗流程 ==========
+  points_earn_redeem_flow:
+    description: "积分获取与消耗完整流程（含逆向扣减）"
+    trigger: "消费/活动/签到获取积分 或 兑换/过期消耗积分"
+    swimlanes: ["用户", "积分系统", "订单系统", "权益系统"]
+    main_steps:
+      - step: 1
+        action: "订单支付成功→按规则发放积分"
+        actor: "积分系统"
+        type: "[事件驱动]"
+        input: "支付成功事件"
+        output: "积分入账"
+      - step: 2
+        action: "用户积分兑换商品/权益→扣减积分"
+        actor: "积分系统"
+        type: "[手动]"
+        input: "兑换申请"
+        output: "积分扣减+兑换单"
+      - step: 3
+        action: "积分有效期到期→过期清理（时间驱动）"
+        actor: "积分系统"
+        type: "[事件驱动]定时任务"
+        input: "有效期到期事件"
+        output: "积分过期记录"
+      - step: 4
+        action: "退款→逆向扣减已发放积分"
+        actor: "积分系统"
+        type: "[事件驱动]"
+        input: "退款成功事件"
+        output: "积分逆向扣减流水"
+    key_insight: "积分必须支持正逆双向（发放+扣减），退款场景触发逆向联动"
+
+  # ========== 权益生命周期流程 ==========
+  benefit_lifecycle_flow:
+    description: "会员权益从发放到回收的完整生命周期"
+    trigger: "等级变更/活动发放触发权益变化"
+    swimlanes: ["会员系统", "权益系统", "用户"]
+    main_steps:
+      - step: 1
+        action: "权益发放（升级发放/活动发放/购买发放）"
+        actor: "权益系统"
+        type: "[事件驱动]"
+        input: "等级升级/活动事件"
+        output: "权益发放记录"
+      - step: 2
+        action: "权益使用（优惠券核销/服务兑换）"
+        actor: "用户"
+        type: "[手动]"
+        input: "权益使用申请"
+        output: "权益核销记录"
+      - step: 3
+        action: "权益过期（有效期到期时间驱动清理）"
+        actor: "权益系统"
+        type: "[事件驱动]定时任务"
+        input: "有效期到期事件"
+        output: "权益过期记录"
+      - step: 4
+        action: "权益回收（降级回收/违规回收）"
+        actor: "权益系统"
+        type: "[事件驱动]"
+        input: "降级事件/违规记录"
+        output: "权益回收记录+预警通知"
+    key_insight: "权益也有独立生命周期——发放→使用→过期/回收，回收必须预警"
+
+# ============================================================
+# 模块2: 状态机（state_machines）
+# ============================================================
+state_machines:
+
+  # ========== 会员等级状态机 ==========
+  member_tier_state_machine:
+    entity: "会员等级"
+    states: ["普通", "银卡", "金卡", "钻石"]
+    time_driven_states:
+      - state: "金卡"
+        trigger_window: "考核期(如12个月)成长值未达保级线"
+        scheduled_action: "预降级预警→缓冲期→降级为银卡"
+        linked_state_machine: "权益SM→金卡权益回收"
+    transitions:
+      - from: "普通"
+        to: "银卡"
+        trigger: "成长值达到银卡阈值"
+        operator: "系统自动"
+        precondition: "成长值≥银卡阈值"
+        postaction: "发放银卡权益"
+      - from: "银卡"
+        to: "金卡"
+        trigger: "成长值达到金卡阈值"
+        operator: "系统自动"
+        precondition: "成长值≥金卡阈值"
+        postaction: "发放金卡权益+升级通知"
+      - from: "金卡"
+        to: "银卡"
+        trigger: "考核期结束成长值未达保级线（时间驱动）"
+        operator: "系统自动定时任务"
+        precondition: "预降级预警已发+缓冲期已过"
+        postaction: "回收金卡权益+降级通知"
+    linked_state_machines:
+      - source_entity: "会员等级SM"
+        source_transition: "金卡→银卡(降级)"
+        target_entity: "权益SM"
+        target_transition: "金卡权益→回收"
+        linkage_type: "正向联动"
+        timing: "降级执行时同步回收"
+      - source_entity: "会员等级SM"
+        source_transition: "普通→银卡(升级)"
+        target_entity: "积分SM"
+        target_transition: "发放升级奖励积分"
+        linkage_type: "正向联动"
+        timing: "升级执行时同步发放"
+
+  # ========== 活跃度状态机（时间驱动核心） ==========
+  member_activity_state_machine:
+    entity: "会员活跃度"
+    states: ["高活跃", "活跃", "一般", "低活跃", "流失风险", "已流失"]
+    time_driven_states:
+      - state: "活跃"
+        trigger_window: "30天无活跃操作"
+        scheduled_action: "发送流失预警通知"
+        target_state: "低活跃"
+      - state: "低活跃"
+        trigger_window: "60天无活跃操作"
+        scheduled_action: "发送召回优惠（优惠券/权益）"
+        target_state: "流失风险"
+      - state: "流失风险"
+        trigger_window: "90天无活跃操作"
+        scheduled_action: "标记已流失+触发召回活动"
+        target_state: "已流失"
+    transitions:
+      - from: "高活跃"
+        to: "活跃"
+        trigger: "活跃度下降（时间窗口）"
+        operator: "系统自动定时任务"
+        precondition: "30天内活跃频次低于阈值"
+        postaction: "无（持续观察）"
+      - from: "已流失"
+        to: "活跃"
+        trigger: "召回成功（用户重新活跃）"
+        operator: "系统自动"
+        precondition: "用户完成召回活动/重新登录消费"
+        postaction: "恢复活跃状态+发放回归礼包"
+    key_insight: "活跃度6档是典型时间驱动状态机——触发条件是时间窗口而非操作事件"
+
+  # ========== 权益状态机 ==========
+  benefit_state_machine:
+    entity: "会员权益"
+    states: ["待生效", "生效中", "已使用", "已过期", "已回收"]
+    time_driven_states:
+      - state: "生效中"
+        trigger_window: "有效期到期"
+        scheduled_action: "权益过期清理+通知"
+        target_state: "已过期"
+    transitions:
+      - from: "待生效"
+        to: "生效中"
+        trigger: "到达生效时间"
+        operator: "系统自动"
+        precondition: "生效时间到"
+        postaction: "通知用户权益可用"
+      - from: "生效中"
+        to: "已回收"
+        trigger: "降级/违规回收"
+        operator: "系统自动"
+        precondition: "等级降级或违规判定"
+        postaction: "回收权益+预警通知"
+
+# ============================================================
+# 模块3: 数据实体（data_entities）
+# ============================================================
+data_entities:
+  - entity_id: "ENT-MEMBER-001"
+    name: "会员账户"
+    key_fields: ["member_id", "tier_level", "activity_level", "total_growth_value", "status", "registered_at"]
+    lifecycle: "注册→激活→成长→降级→流失→召回/注销"
+    state_machine_ref: "member_tier_state_machine + member_activity_state_machine"
+
+  - entity_id: "ENT-MEMBER-002"
+    name: "成长值流水"
+    key_fields: ["growth_flow_id", "member_id", "source_type(消费/任务/活动)", "amount", "direction(增加/扣减)", "created_at"]
+    lifecycle: "随业务事件实时产生（正逆双向）"
+    key_rule: "退款场景产生逆向扣减流水"
+
+  - entity_id: "ENT-MEMBER-003"
+    name: "积分账户"
+    key_fields: ["points_account_id", "member_id", "available_points", "frozen_points", "expiring_points", "total_earned"]
+    lifecycle: "入账→使用→过期/逆向扣减"
+    key_rule: "积分支持正逆双向+有效期管理"
+
+  - entity_id: "ENT-MEMBER-004"
+    name: "会员权益"
+    key_fields: ["benefit_id", "member_id", "benefit_type", "status", "valid_from", "valid_until", "source(升级/活动/购买)"]
+    lifecycle: "发放→生效→使用/过期/回收"
+    state_machine_ref: "benefit_state_machine"
+
+  - entity_id: "ENT-MEMBER-005"
+    name: "活跃度记录"
+    key_fields: ["activity_record_id", "member_id", "activity_type", "activity_time", "activity_score"]
+    lifecycle: "持续累计，驱动活跃度6档迁移"
+    key_rule: "活跃度计算窗口(7/30/90天)驱动状态迁移"
+
+# ============================================================
+# 模块4: 业务规则（business_rules）
+# ============================================================
+business_rules:
+  - rule_id: "BR-MEMBER-001"
+    name: "等级升级规则"
+    trigger: "成长值达到更高等级阈值"
+    action: "升级+发放新等级权益+升级通知"
+    type: "等级规则"
+
+  - rule_id: "BR-MEMBER-002"
+    name: "等级降级规则（三阶段挽留）"
+    trigger: "考核期结束成长值未达保级线"
+    action: "①预降级预警(提前N天通知)→②缓冲期(满足恢复条件可取消)→③执行降级+权益回收"
+    type: "等级规则"
+    exception_handling: "缓冲期内满足恢复条件则取消降级；降级必须有预警动作不可静默"
+
+  - rule_id: "BR-MEMBER-003"
+    name: "活跃度档位迁移规则"
+    trigger: "时间窗口(30/60/90天)无活跃操作"
+    action: "活跃度档位逐级下降+对应挽留动作(预警/召回优惠/标记流失)"
+    type: "活跃度规则"
+
+  - rule_id: "BR-MEMBER-004"
+    name: "积分逆向扣减规则"
+    trigger: "订单退款成功"
+    action: "按退款比例扣减已发放积分（防止套利）"
+    type: "积分规则"
+    related_state_machine: "积分SM"
+
+  - rule_id: "BR-MEMBER-005"
+    name: "积分有效期规则"
+    trigger: "积分有效期到期（时间驱动）"
+    action: "过期清理+提前通知（到期前30天预警）"
+    type: "积分规则"
+
+  - rule_id: "BR-MEMBER-006"
+    name: "权益回收规则"
+    trigger: "等级降级/违规使用"
+    action: "回收对应等级权益+预警通知（不可静默回收）"
+    type: "权益规则"
+
+  - rule_id: "BR-MEMBER-007"
+    name: "保级规则"
+    trigger: "考核周期开始"
+    action: "记录当前等级为保级基准，周期内成长值低于阈值则触发降级流程"
+    type: "等级规则"
+
+  - rule_id: "BR-MEMBER-008"
+    name: "召回挽留规则"
+    trigger: "会员进入流失风险/已流失状态"
+    action: "触发召回活动（回归礼包/专属优惠券）+恢复活跃判定"
+    type: "运营规则"
+
+# ============================================================
+# 模块5: 角色权限矩阵（role_permission_matrix）
+# ============================================================
+role_permission_matrix:
+  roles: ["会员", "会员运营", "客服", "系统"]
+  matrix:
+    - role: "会员"
+      permissions: ["查看等级/积分/权益", "兑换积分", "使用权益", "申请注销"]
+    - role: "会员运营"
+      permissions: ["配置等级阈值", "配置权益", "发起召回活动", "查看活跃度分析"]
+    - role: "客服"
+      permissions: ["查询会员等级/积分", "补偿积分(需审批)", "人工调整等级(需审批)"]
+    - role: "系统"
+      permissions: ["定时任务(降级/过期/流失判定)", "自动发放入账", "自动回收权益"]
+
+# ============================================================
+# 模块6: 行业标准参考（industry_standards）
+# 生命周期分析方法论标准（本文件是最佳实践来源）
+# ============================================================
+industry_standards:
+  lifecycle_closure:
+    reference: "CL-10 会员生命周期六环"
+    ring: "注册→激活→成长/升级→降级/保级→流失/沉默→召回/注销"
+    principle: "生命周期闭环必须完整——缺环即分析缺口，每个环必须有BR/UC支撑"
+
+  activity_levels:
+    reference: "活跃度6档模型"
+    levels: ["高活跃", "活跃", "一般", "低活跃", "流失风险", "已流失"]
+    trigger_windows: ["7天", "30天", "60天", "90天"]
+    principle: "活跃度是典型时间驱动状态机——触发条件是时间窗口而非操作事件"
+
+  downgrade_retention:
+    reference: "降级三阶段挽留模型"
+    stages: ["预降级预警(提前N天通知)", "缓冲期(满足恢复条件可取消)", "恢复窗口(降级后保留恢复机会)"]
+    principle: "降级/回收类转换必须配套转换前预警动作，不可静默执行"
+
+  benefit_lifecycle:
+    reference: "权益生命周期模型"
+    stages: ["发放", "生效", "使用", "过期(时间驱动)", "回收(降级/违规)"]
+    principle: "权益也有独立生命周期，回收必须预警"
+
+  positive_reverse_linkage:
+    reference: "正面×逆向联动矩阵"
+    example: "订单支付成功→积分/成长值/权益三联动发放；订单退款→三联动逆向扣减"
+    principle: "正向事件和逆向事件必须成对定义联动动作，防止套利"
+

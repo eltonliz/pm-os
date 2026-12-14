@@ -1,0 +1,810 @@
+# ============================================================
+# erp-knowledge.yml - ERP企业资源计划领域知识库
+# 版本: 1.0.0
+# 创建时间: 2026-08-04
+# 说明: 企业资源计划，含采购/库存/生产/财务/HR核心模块
+# ============================================================
+
+domain:
+  name: "ERP（企业资源计划）"
+  key: "erp"
+  description: "企业资源计划，含采购/库存/生产/财务/HR核心模块"
+  version: "1.0.0"
+  created: "2026-08-04"
+  last_updated: "2026-08-04"
+  status: "ready"
+
+# ============================================================
+# 模块1: 业务流程
+# ============================================================
+business_flows:
+
+  procurement_flow:
+    description: "采购流程：申请→审批→下单→收货→入库→结算"
+    trigger: "部门发起采购申请"
+    swimlanes: ["申请部门", "审批人", "采购部", "供应商", "仓库", "财务"]
+    main_steps:
+      - step: 1
+        action: "申请部门提交采购申请"
+        actor: "申请部门"
+        type: "[手动]"
+        input: "采购需求"
+        output: "采购申请单"
+      - step: 2
+        action: "审批人审批采购申请"
+        actor: "审批人"
+        type: "[手动]"
+        input: "采购申请单"
+        output: "审批结果"
+      - step: 3
+        action: "采购部向供应商下达采购订单"
+        actor: "采购部"
+        type: "[手动]"
+        input: "审批通过"
+        output: "采购订单"
+      - step: 4
+        action: "供应商发货"
+        actor: "供应商"
+        type: "[事件驱动]"
+        input: "采购订单"
+        output: "发货"
+      - step: 5
+        action: "仓库收货入库"
+        actor: "仓库"
+        type: "[手动]"
+        input: "到货"
+        output: "入库单"
+      - step: 6
+        action: "财务与供应商结算"
+        actor: "财务"
+        type: "[手动]"
+        input: "入库单+发票"
+        output: "付款"
+    exception_paths:
+      - name: "审批拒绝"
+        trigger: "采购申请被拒"
+        handling: "退回申请部门修改"
+        recovery: "修改后重新提交"
+      - name: "到货不合格"
+        trigger: "收货质检不合格"
+        handling: "拒收，联系供应商退换"
+        recovery: "供应商补货"
+
+  production_flow:
+    description: "生产流程：计划→BOM→工单→领料→生产→入库"
+    trigger: "生产计划制定"
+    swimlanes: ["生产计划", "仓库", "车间", "质检"]
+    main_steps:
+      - step: 1
+        action: "制定生产计划"
+        actor: "生产计划"
+        type: "[手动]"
+        input: "销售订单/预测"
+        output: "生产计划"
+      - step: 2
+        action: "展开BOM，计算物料需求"
+        actor: "生产计划"
+        type: "[系统自动]"
+        input: "生产计划+BOM"
+        output: "物料需求"
+      - step: 3
+        action: "创建生产工单"
+        actor: "生产计划"
+        type: "[系统自动]"
+        input: "生产计划"
+        output: "工单"
+      - step: 4
+        action: "车间领料"
+        actor: "车间"
+        type: "[手动]"
+        input: "工单+BOM"
+        output: "领料单"
+      - step: 5
+        action: "生产执行"
+        actor: "车间"
+        type: "[手动]"
+        input: "领料+工单"
+        output: "半成品/成品"
+      - step: 6
+        action: "质检合格，成品入库"
+        actor: "质检"
+        type: "[手动]"
+        input: "成品"
+        output: "入库单"
+    exception_paths:
+      - name: "物料不足"
+        trigger: "领料时库存不足"
+        handling: "触发采购流程"
+        recovery: "采购到货后继续"
+      - name: "质检不合格"
+        trigger: "成品质检不合格"
+        handling: "返工或报废"
+        recovery: "返工后重新质检"
+
+  inventory_flow:
+    description: "库存管理流程：入库→在库→出库→盘点"
+    trigger: "库存变动事件"
+    swimlanes: ["仓库", "ERP系统"]
+    main_steps:
+      - step: 1
+        action: "入库（采购入库/生产入库/退货入库）"
+        actor: "仓库"
+        type: "[手动]"
+        input: "入库单"
+        output: "库存增加"
+      - step: 2
+        action: "在库管理（库位/批次/效期）"
+        actor: "仓库"
+        type: "[手动]"
+        input: "库存"
+        output: "库存管理"
+      - step: 3
+        action: "出库（销售出库/领料出库/调拨出库）"
+        actor: "仓库"
+        type: "[手动]"
+        input: "出库单"
+        output: "库存减少"
+      - step: 4
+        action: "定期盘点"
+        actor: "仓库"
+        type: "[手动]"
+        input: "盘点计划"
+        output: "盘点结果"
+    exception_paths:
+      - name: "盘点差异"
+        trigger: "盘点结果与系统不一致"
+        handling: "差异分析，调整库存"
+        recovery: "审批后调整"
+
+# ============================================================
+# 模块2: 状态机
+# ============================================================
+state_machines:
+
+  purchase_order:
+    description: "采购订单状态机"
+    initial_state: "草稿"
+    states:
+      - name: "草稿"
+        description: "采购申请草稿"
+        is_initial: true
+        is_final: false
+      - name: "待审批"
+        description: "提交审批中"
+        is_initial: false
+        is_final: false
+      - name: "已审批"
+        description: "审批通过"
+        is_initial: false
+        is_final: false
+      - name: "已下单"
+        description: "已向供应商下单"
+        is_initial: false
+        is_final: false
+      - name: "已收货"
+        description: "供应商已发货，仓库已收货"
+        is_initial: false
+        is_final: false
+      - name: "已入库"
+        description: "已入库"
+        is_initial: false
+        is_final: false
+      - name: "已结算"
+        description: "已与供应商结算"
+        is_initial: false
+        is_final: true
+      - name: "已取消"
+        description: "订单取消"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "草稿"
+        to: "待审批"
+        trigger: "提交审批"
+        actor: "申请部门"
+        pre_condition: "无"
+        post_action: "通知审批人"
+      - from: "待审批"
+        to: "已审批"
+        trigger: "审批通过"
+        actor: "审批人"
+        pre_condition: "无"
+        post_action: "通知采购部"
+      - from: "待审批"
+        to: "草稿"
+        trigger: "审批拒绝"
+        actor: "审批人"
+        pre_condition: "无"
+        post_action: "退回修改"
+      - from: "已审批"
+        to: "已下单"
+        trigger: "向供应商下单"
+        actor: "采购部"
+        pre_condition: "无"
+        post_action: "通知供应商"
+      - from: "已下单"
+        to: "已收货"
+        trigger: "仓库收货"
+        actor: "仓库"
+        pre_condition: "到货"
+        post_action: "质检"
+      - from: "已收货"
+        to: "已入库"
+        trigger: "质检合格入库"
+        actor: "仓库"
+        pre_condition: "质检通过"
+        post_action: "库存增加"
+      - from: "已入库"
+        to: "已结算"
+        trigger: "财务结算"
+        actor: "财务"
+        pre_condition: "收到发票"
+        post_action: "付款"
+
+  production_order:
+    description: "生产工单状态机"
+    initial_state: "已创建"
+    states:
+      - name: "已创建"
+        description: "工单已创建"
+        is_initial: true
+        is_final: false
+      - name: "已下达"
+        description: "工单已下达车间"
+        is_initial: false
+        is_final: false
+      - name: "生产中"
+        description: "正在生产"
+        is_initial: false
+        is_final: false
+      - name: "已完工"
+        description: "生产完成"
+        is_initial: false
+        is_final: false
+      - name: "已入库"
+        description: "成品已入库"
+        is_initial: false
+        is_final: true
+      - name: "已关闭"
+        description: "工单关闭"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "已创建"
+        to: "已下达"
+        trigger: "下达车间"
+        actor: "生产计划"
+        pre_condition: "物料齐套"
+        post_action: "通知车间"
+      - from: "已下达"
+        to: "生产中"
+        trigger: "开始生产"
+        actor: "车间"
+        pre_condition: "领料完成"
+        post_action: "更新进度"
+      - from: "生产中"
+        to: "已完工"
+        trigger: "生产完成"
+        actor: "车间"
+        pre_condition: "全部工序完成"
+        post_action: "质检"
+      - from: "已完工"
+        to: "已入库"
+        trigger: "质检合格入库"
+        actor: "仓库"
+        pre_condition: "质检通过"
+        post_action: "库存增加"
+
+  material:
+    description: "物料状态机"
+    initial_state: "在库"
+    states:
+      - name: "在库"
+        description: "物料在仓库"
+        is_initial: true
+        is_final: false
+      - name: "已领用"
+        description: "已领出仓库"
+        is_initial: false
+        is_final: false
+      - name: "在制"
+        description: "物料在生产中"
+        is_initial: false
+        is_final: false
+      - name: "已成品"
+        description: "物料已转化为成品"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "在库"
+        to: "已领用"
+        trigger: "领料出库"
+        actor: "车间"
+        pre_condition: "工单已下达"
+        post_action: "库存减少"
+      - from: "已领用"
+        to: "在制"
+        trigger: "投入生产"
+        actor: "车间"
+        pre_condition: "无"
+        post_action: "更新状态"
+      - from: "在制"
+        to: "已成品"
+        trigger: "生产完成"
+        actor: "车间"
+        pre_condition: "工单完工"
+        post_action: "成品入库"
+
+# ============================================================
+# 模块3: 数据实体
+# ============================================================
+data_entities:
+
+  purchase_order:
+    description: "采购订单"
+    table_name: "t_purchase_order"
+    key_fields:
+      - name: "po_id"
+        type: "string"
+        description: "采购订单ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "supplier_id"
+        type: "string"
+        description: "供应商ID"
+        is_required: true
+      - name: "department"
+        type: "string"
+        description: "申请部门"
+        is_required: true
+      - name: "total_amount"
+        type: "decimal(18,2)"
+        description: "订单总金额"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "订单状态"
+        is_required: true
+      - name: "created_at"
+        type: "datetime"
+        description: "创建时间"
+        is_required: true
+    relationships:
+      - target: "purchase_order_item"
+        type: "1:N"
+        description: "采购订单包含多个明细"
+        foreign_key: "po_id"
+
+  purchase_order_item:
+    description: "采购订单明细"
+    table_name: "t_purchase_order_item"
+    key_fields:
+      - name: "item_id"
+        type: "string"
+        description: "明细ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "po_id"
+        type: "string"
+        description: "采购订单ID"
+        is_required: true
+      - name: "material_id"
+        type: "string"
+        description: "物料ID"
+        is_required: true
+      - name: "quantity"
+        type: "decimal(18,4)"
+        description: "采购数量"
+        is_required: true
+      - name: "unit_price"
+        type: "decimal(18,2)"
+        description: "单价"
+        is_required: true
+
+  production_order:
+    description: "生产工单"
+    table_name: "t_production_order"
+    key_fields:
+      - name: "wo_id"
+        type: "string"
+        description: "工单ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "product_id"
+        type: "string"
+        description: "产品ID"
+        is_required: true
+      - name: "quantity"
+        type: "decimal(18,4)"
+        description: "生产数量"
+        is_required: true
+      - name: "bom_id"
+        type: "string"
+        description: "BOM ID"
+        is_required: true
+      - name: "workshop"
+        type: "string"
+        description: "生产车间"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "工单状态"
+        is_required: true
+      - name: "plan_start_date"
+        type: "date"
+        description: "计划开始日期"
+        is_required: true
+      - name: "plan_end_date"
+        type: "date"
+        description: "计划结束日期"
+        is_required: true
+
+  bom:
+    description: "物料清单（BOM）"
+    table_name: "t_bom"
+    key_fields:
+      - name: "bom_id"
+        type: "string"
+        description: "BOM ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "product_id"
+        type: "string"
+        description: "产品ID"
+        is_required: true
+      - name: "version"
+        type: "string"
+        description: "BOM版本"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "BOM状态"
+        is_required: true
+    relationships:
+      - target: "bom_item"
+        type: "1:N"
+        description: "BOM包含多个物料项"
+        foreign_key: "bom_id"
+
+  bom_item:
+    description: "BOM明细"
+    table_name: "t_bom_item"
+    key_fields:
+      - name: "bom_item_id"
+        type: "string"
+        description: "BOM明细ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "bom_id"
+        type: "string"
+        description: "BOM ID"
+        is_required: true
+      - name: "material_id"
+        type: "string"
+        description: "子物料ID"
+        is_required: true
+      - name: "quantity"
+        type: "decimal(18,6)"
+        description: "单位用量"
+        is_required: true
+
+  material:
+    description: "物料"
+    table_name: "t_material"
+    key_fields:
+      - name: "material_id"
+        type: "string"
+        description: "物料ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "material_code"
+        type: "string"
+        description: "物料编码"
+        is_required: true
+      - name: "material_name"
+        type: "string"
+        description: "物料名称"
+        is_required: true
+      - name: "material_type"
+        type: "string"
+        description: "物料类型（原材料/半成品/成品）"
+        is_required: true
+      - name: "unit"
+        type: "string"
+        description: "计量单位"
+        is_required: true
+      - name: "spec"
+        type: "string"
+        description: "规格"
+        is_required: false
+
+  inventory:
+    description: "库存"
+    table_name: "t_inventory"
+    key_fields:
+      - name: "inventory_id"
+        type: "string"
+        description: "库存ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "material_id"
+        type: "string"
+        description: "物料ID"
+        is_required: true
+      - name: "warehouse_id"
+        type: "string"
+        description: "仓库ID"
+        is_required: true
+      - name: "quantity"
+        type: "decimal(18,4)"
+        description: "库存数量"
+        is_required: true
+      - name: "batch_no"
+        type: "string"
+        description: "批次号"
+        is_required: false
+      - name: "location"
+        type: "string"
+        description: "库位"
+        is_required: false
+
+  supplier:
+    description: "供应商"
+    table_name: "t_supplier"
+    key_fields:
+      - name: "supplier_id"
+        type: "string"
+        description: "供应商ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "supplier_name"
+        type: "string"
+        description: "供应商名称"
+        is_required: true
+      - name: "contact"
+        type: "string"
+        description: "联系人"
+        is_required: true
+      - name: "phone"
+        type: "string"
+        description: "联系电话"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "供应商状态"
+        is_required: true
+
+# ============================================================
+# 模块4: 业务规则
+# ============================================================
+business_rules:
+
+  BR-ERP-001:
+    name: "采购审批流"
+    description: "采购订单需按金额分级审批"
+    trigger: "采购申请提交"
+    action: "按金额路由到对应审批人"
+    exception: "无"
+    type: "流转"
+    priority: "P0"
+
+  BR-ERP-002:
+    name: "BOM展开"
+    description: "生产计划需展开BOM计算物料需求"
+    trigger: "生产计划制定"
+    action: "递归展开BOM，计算所有层级物料需求"
+    exception: "BOM缺失则告警"
+    type: "计算"
+    priority: "P0"
+
+  BR-ERP-003:
+    name: "物料齐套检查"
+    description: "生产工单下达前需检查物料齐套"
+    trigger: "工单下达"
+    action: "校验所有物料库存≥需求量"
+    exception: "不齐套则不可下达"
+    type: "校验"
+    priority: "P0"
+
+  BR-ERP-004:
+    name: "库存不允许负数"
+    description: "出库时库存不可为负"
+    trigger: "出库操作"
+    action: "校验库存≥出库量"
+    exception: "不足则拒绝"
+    type: "约束"
+    priority: "P0"
+
+  BR-ERP-005:
+    name: "批次管理"
+    description: "物料按批次管理，先进先出"
+    trigger: "出库"
+    action: "按批次先进先出"
+    exception: "无"
+    type: "流转"
+    priority: "P1"
+
+  BR-ERP-006:
+    name: "盘点差异审批"
+    description: "盘点差异需审批后调整库存"
+    trigger: "盘点差异"
+    action: "提交差异审批，审批后调整"
+    exception: "无"
+    type: "流转"
+    priority: "P0"
+
+# ============================================================
+# 模块5: 角色权限矩阵
+# ============================================================
+role_permission_matrix:
+
+  roles:
+    - name: "采购员"
+      description: "采购人员"
+      permissions: ["采购管理"]
+      operations: ["创建采购单", "跟踪采购", "管理供应商"]
+
+    - name: "审批人"
+      description: "审批权限人"
+      permissions: ["采购审批"]
+      operations: ["审批采购单"]
+
+    - name: "仓库管理员"
+      description: "仓库管理人员"
+      permissions: ["库存管理"]
+      operations: ["入库", "出库", "盘点", "调拨"]
+
+    - name: "生产计划员"
+      description: "生产计划人员"
+      permissions: ["生产管理"]
+      operations: ["制定计划", "创建工单", "管理BOM"]
+
+    - name: "车间操作员"
+      description: "车间生产人员"
+      permissions: ["生产执行"]
+      operations: ["领料", "报工", "完工"]
+
+    - name: "财务"
+      description: "财务人员"
+      permissions: ["财务结算"]
+      operations: ["采购结算", "成本核算", "财务报表"]
+
+  matrix:
+    - operation: "创建采购单"
+      module: "采购"
+      roles:
+        采购员: "allow"
+        审批人: "deny"
+        仓库管理员: "deny"
+        生产计划员: "deny"
+        车间操作员: "deny"
+        财务: "deny"
+
+    - operation: "审批采购单"
+      module: "采购"
+      roles:
+        采购员: "deny"
+        审批人: "allow"
+        仓库管理员: "deny"
+        生产计划员: "deny"
+        车间操作员: "deny"
+        财务: "allow"
+
+    - operation: "入库/出库"
+      module: "库存"
+      roles:
+        采购员: "deny"
+        审批人: "deny"
+        仓库管理员: "allow"
+        生产计划员: "deny"
+        车间操作员: "deny"
+        财务: "deny"
+
+    - operation: "创建工单"
+      module: "生产"
+      roles:
+        采购员: "deny"
+        审批人: "deny"
+        仓库管理员: "deny"
+        生产计划员: "allow"
+        车间操作员: "deny"
+        财务: "deny"
+
+    - operation: "领料"
+      module: "生产"
+      roles:
+        采购员: "deny"
+        审批人: "deny"
+        仓库管理员: "deny"
+        生产计划员: "deny"
+        车间操作员: "allow"
+        财务: "deny"
+
+    - operation: "采购结算"
+      module: "财务"
+      roles:
+        采购员: "deny"
+        审批人: "deny"
+        仓库管理员: "deny"
+        生产计划员: "deny"
+        车间操作员: "deny"
+        财务: "allow"
+
+# ============================================================
+# 模块6: 行业标准参考
+# ============================================================
+industry_references:
+
+  standards:
+    - name: "ERP标准模块划分"
+      description: "采购/库存/生产/销售/财务/HR标准模块"
+      scope: "ERP系统架构"
+
+    - name: "BOM管理规范"
+      description: "物料清单管理标准"
+      scope: "生产管理"
+
+  best_practices:
+    - practice: "MRP物料需求计划"
+      description: "基于BOM+库存+计划自动计算物料需求"
+      source: "业界共识"
+
+    - practice: "批次追溯"
+      description: "物料按批次管理，可追溯"
+      source: "制造业标准"
+
+    - practice: "先进先出"
+      description: "库存出库按先进先出原则"
+      source: "业界共识"
+
+  common_patterns:
+    - pattern: "MRP"
+      description: "物料需求计划，BOM展开+库存校验"
+      use_case: "制造企业"
+      pros: "物料计划准确"
+      cons: "BOM维护复杂"
+
+    - pattern: "JIT"
+      description: "准时制生产，按需采购"
+      use_case: "精益制造"
+      pros: "库存成本低"
+      cons: "供应链要求高"
+
+  anti_patterns:
+    - pattern: "BOM不完整"
+      description: "BOM层级缺失或用量错误"
+      risk: "物料需求计算错误"
+      solution: "BOM严格审核+版本管理"
+
+    - pattern: "库存无批次"
+      description: "库存不按批次管理"
+      risk: "无法追溯，过期风险"
+      solution: "批次管理+效期预警"
+
+  reference_platforms:
+    - name: "SAP ERP"
+      url: "https://www.sap.com"
+      description: "全球领先ERP"
+      key_features:
+        - "全模块覆盖"
+        - "MRP"
+        - "财务一体化"
+
+    - name: "用友ERP"
+      url: "https://www.yonyou.com"
+      description: "国产ERP"
+      key_features:
+        - "本地化"
+        - "财务一体"
+        - "供应链管理"
+
+usage_guide:
+  ba_integration:
+    description: "BA在Round 0预加载ERP领域知识"
+    load_condition: "需求关键词命中（ERP/采购/库存/生产/BOM等）"
+    usage_points:
+      - "§1 业务流程：采购/生产/库存3条流程"
+      - "§2 状态机：采购单/工单/物料3个状态机"
+      - "§3 数据实体：8个核心实体"
+      - "§4 业务规则：6条核心规则"
+      - "§5 角色权限矩阵：6角色×6操作"

@@ -1,0 +1,183 @@
+# ============================================
+# 文档标准规范 V1.0.0 (V8 适配版)
+# ============================================
+# 定位：V8 全局文档生命周期/版本管理/命名规范/冻结规则
+# 适配说明：从 V6 迁移，抽离 V6 的 PRD 模板内容（V8 已有 req-standards.yml），
+#           只保留跨 Agent 通用的文档规范——文档演化/版本管理/何时冻结
+# 关联：req-standards.yml（PRD 内容模板）/ design-standards.yml（设计内容模板）
+# ============================================
+
+version: "1.0.0"
+last_updated: "2026-08-04"
+description: |
+  V8 全局文档生命周期、版本管理、命名规范、冻结规则的单一事实源。
+  不包含具体产物的内容模板（内容模板在各 standards/*.yml 中），
+  只定义跨 Agent 通用的"文档如何演化/版本如何管理/何时冻结"。
+
+# ============================================
+# 一、文档生命周期
+# ============================================
+document_lifecycle:
+  stages:
+    draft:
+      name: "草稿态"
+      description: "Agent 正在产出中，可随意修改"
+      can_be_referenced_by_downstream: false
+      mark: "[DRAFT]"
+
+    in_review:
+      name: "评审态"
+      description: "Agent 产出完成，进入交叉内审/联合评审"
+      can_be_referenced_by_downstream: false
+      mark: "[REVIEW]"
+
+    frozen:
+      name: "冻结态"
+      description: "通过门控评审后冻结，下游 Agent 可基于此产出"
+      can_be_referenced_by_downstream: true
+      mark: "[FROZEN v{version}]"
+      rule: "冻结后修改必须走 dev-change-flow，不允许直接编辑"
+
+    deprecated:
+      name: "废弃态"
+      description: "版本升级后被新版本取代，保留追溯"
+      can_be_referenced_by_downstream: false
+      mark: "[DEPRECATED]"
+
+  transition_rules:
+    - "draft → in_review：Agent 完成产出，触发门控检查"
+    - "in_review → frozen：门控通过，Agent 冻结文档"
+    - "frozen → deprecated：新版本冻结后，旧版本标记为 deprecated"
+    - "frozen → draft（例外）：dev-change-flow 触发解冻修改"
+
+# ============================================
+# 二、冻结机制（FREEZE 铁律）
+# ============================================
+freeze_mechanism:
+  description: |
+    V8 文档冻结机制——通过对应门控后，文档冻结，下游 Agent 可基于此产出。
+    冻结后修改必须走 dev-change-flow，不允许直接编辑。
+
+  freeze_gates:
+    brainstorm:
+      gate: "G1 通过（BA对照脑暴三流草图标记可实现性）"
+      freeze_target: "脑暴确认稿 BR-脑暴文档-确认稿.md"
+      rule: "G1 通过后冻结脑暴文档，BA 基于此产出 PRD"
+
+    requirement:
+      gate: "G2 通过（UX 逐页检查每个 UC 是否有对应页面）+ G3 通过（BA 反向检查设计是否覆盖所有 UC）"
+      freeze_target: "REQ-{module}-PRD-v{version}.md"
+      rule: "G2+G3 通过后冻结 PRD，UX/Arch/FD 基于此产出"
+
+    design:
+      gate: "G4 通过（架构联合评审）"
+      freeze_target: "设计文档-{module}-v{version}.md"
+      rule: "G4 通过后冻结设计文档，FD 基于此实现"
+      note: "G4 是联合评审，需要 UX/Arch/BA 三方通过"
+
+    architecture:
+      gate: "G5 通过（技术方案决策检查）+ G6 通过（技术方案冻结）"
+      freeze_target: "架构设计-{module}-v{version}.md"
+      rule: "G5+G6 通过后冻结架构文档，FD 基于此实现"
+
+  unfreeze_via_dev_change:
+    description: "冻结后如需修改，必须走 dev-change-flow"
+    flow:
+      - "1. 识别变更（用户反馈/测试失败/Demo 反馈）"
+      - "2. AI 分析变更影响范围（受影响的产物/FN/UC）"
+      - "3. 生成变更包（BA_PACKET/UX_PACKET/ARCH_PACKET）"
+      - "4. 对应 Agent 消费变更包，执行文件级 replace_in_file 编辑"
+      - "5. 重新走门控验证"
+      - "6. 通过后重新冻结"
+
+  freeze_violation_prohibition:
+    rule: "冻结后的文档不允许直接编辑"
+    violation_examples:
+      - "❌ FD 开发时直接修改 PRD 内容（应该走 dev-change-flow）"
+      - "❌ UX 设计时直接修改 PRD 用例（应该走 dev-change-flow）"
+      - "❌ 测试反馈时直接改 PRD（应该走 defect-reflow）"
+
+# ============================================
+# 三、版本管理
+# ============================================
+version_management:
+  version_format: "v{major}.{minor}.{patch}"
+  version_rules:
+    major: "重大重构/产品方向变化"
+    minor: "新功能/新模块"
+    patch: "Bug 修复/小优化"
+
+  version_history_required: true
+  version_history_format: |
+    ## 版本历史
+    | 版本 | 日期 | 变更类型 | 变更摘要 | 变更人 |
+    |------|------|---------|---------|--------|
+    | v1.0.0 | 2026-08-04 | 初始版本 | {摘要} | {agent} |
+    | v1.1.0 | 2026-08-10 | 功能增强 | {摘要} | {agent} |
+
+  no_overwrite_history: true
+  rule: "文档升级时保留历史版本，不覆盖；旧版本标记 deprecated 但保留"
+
+# ============================================
+# 四、命名规范
+# ============================================
+naming_conventions:
+  prd: "{域编号}-{域名}-PRD-v{版本}.md"
+  design: "设计文档-{module}-v{版本}.md"
+  architecture: "架构设计-{module}-v{版本}.md"
+  test: "测试报告-{module}-v{版本}.md"
+  acceptance: "验收报告-{module}-v{版本}.md"
+  handoff: "handoff报告-{module}-v{版本}.md"
+  close: "版本关闭报告-v{版本}.md"
+  brainstorm: "{项目}-{议题}-brainstorm-v{版本}.md"
+
+# ============================================
+# 五、项目文档目录组织
+# ============================================
+document_organization_standard:
+  description: "所有项目文档按 项目→版本 组织"
+  directory_structure: |
+    projects/{project}/docs/
+    ├── 00-brainstorm/{goal}/confirmed/
+    ├── 01-requirements/{域编号}-{域名}-PRD-v{version}.md
+    ├── 02-design/设计文档-{module}-v{version}.md
+    ├── 03-architecture/架构设计-{module}-v{version}.md
+    ├── 04-development/
+    ├── 05-test/测试报告-{module}-v{version}.md
+    ├── 06-acceptance/验收报告-{module}-v{version}.md
+    ├── 07-version-guard/VERSION-GUARD-{project}-v{version}.md
+    ├── 08-close/VERSION-CLOSE-{project}-v{version}.md
+    └── 09-versions/v{version}/（版本快照）
+  version_management: "所有文档必须有版本号，版本号与项目版本一致"
+
+# ============================================
+# 六、HTML 需求文档命名规范
+# ============================================
+html_document_naming:
+  rule: "/close 阶段生成的 HTML 需求文档按 {项目}-{版本}.html 命名"
+  format: "{项目}-{版本}.html"
+  examples:
+    - "SAAS-v2.0.0.html"
+    - "CRM-v1.0.0.html"
+  path: "docs/09-versions/v{version}/prd-html/{项目}-{版本}.html"
+  note: "同时生成 index.html 入口页（自动重定向到最新版本 PRD）"
+
+# ============================================
+# 七、文档同步铁律
+# ============================================
+sync_rules:
+  - "无论新增/迭代/变更/修复，凡涉及需求变动，受影响模块的 REQ 产物必须同步更新"
+  - "当前立项存在未 close 需求流时，BA 开工新版本前须扫描历史版本 REQ 产物缺口并补齐，禁止只产局部"
+  - "REQ 产物变更后，下游 UX/Arch/FD/handoff 标注须以最新 REQ 版本为准重对齐"
+
+# ============================================
+# 八、文档组织模式
+# ============================================
+document_model:
+  single_document:
+    enabled: true
+    rule: >
+      每个产品版本（如 v1.1.0）只允许产出 ONE 份主需求文档，落库于
+      docs/01-requirements/，内部强逻辑串联。禁止按端口/模块拆分多份
+      「场景需求 / 流程闭环 / 业务操作矩阵 / 信息流 / 时序流 / ER / 状态机」兄弟文档。
+    naming: "{项目}-PRD-{version}.md"

@@ -1,0 +1,654 @@
+# ============================================================
+# live-knowledge.yml - 直播领域知识库
+# 版本: 1.0.0
+# 创建时间: 2026-08-04
+# 说明: 覆盖直播间/弹幕/礼物/连麦/禁言/数据看板
+# ============================================================
+
+domain:
+  name: "直播"
+  key: "live"
+  description: "直播平台核心体系，含直播间/弹幕/礼物/连麦/禁言/数据看板"
+  version: "1.0.0"
+  created: "2026-08-04"
+  last_updated: "2026-08-04"
+  status: "ready"
+
+# ============================================================
+# 模块1: 业务流程
+# ============================================================
+business_flows:
+
+  live_lifecycle:
+    description: "直播生命周期：创建→开播→直播中→结束→回放"
+    trigger: "主播创建直播间"
+    swimlanes: ["主播", "直播系统", "观众", "CDN"]
+    main_steps:
+      - step: 1
+        action: "主播创建直播间（标题/封面/分类）"
+        actor: "主播"
+        type: "[手动]"
+        input: "直播间信息"
+        output: "直播间创建"
+      - step: 2
+        action: "主播开始推流"
+        actor: "主播"
+        type: "[手动]"
+        input: "推流地址"
+        output: "推流开始"
+      - step: 3
+        action: "直播系统转码+CDN分发"
+        actor: "直播系统"
+        type: "[系统自动]"
+        input: "推流"
+        output: "直播流分发"
+      - step: 4
+        action: "观众观看直播，发弹幕/送礼"
+        actor: "观众"
+        type: "[手动]"
+        input: "直播间ID"
+        output: "互动数据"
+      - step: 5
+        action: "主播结束直播"
+        actor: "主播"
+        type: "[手动]"
+        input: "结束请求"
+        output: "直播结束"
+      - step: 6
+        action: "系统生成回放"
+        actor: "直播系统"
+        type: "[系统自动]"
+        input: "直播录像"
+        output: "回放视频"
+    exception_paths:
+      - name: "推流异常"
+        trigger: "推流中断/码率异常"
+        handling: "CDN告警，主播重连"
+        recovery: "重连成功恢复直播"
+      - name: "直播间违规"
+        trigger: "内容违规被举报/系统检测"
+        handling: "强制关播，封禁处理"
+        recovery: "不可恢复"
+
+  gift_flow:
+    description: "礼物流程：观众送礼→扣费→展示→分佣"
+    trigger: "观众发送礼物"
+    swimlanes: ["观众", "直播系统", "支付系统", "主播"]
+    main_steps:
+      - step: 1
+        action: "观众选择礼物发送"
+        actor: "观众"
+        type: "[手动]"
+        input: "礼物ID+数量"
+        output: "送礼请求"
+      - step: 2
+        action: "直播系统校验余额/扣费"
+        actor: "直播系统"
+        type: "[系统自动]"
+        input: "送礼请求"
+        output: "扣费结果"
+      - step: 3
+        action: "直播间展示礼物动效"
+        actor: "直播系统"
+        type: "[系统自动]"
+        input: "送礼成功"
+        output: "动效展示"
+      - step: 4
+        action: "记录礼物数据，计算分佣"
+        actor: "直播系统"
+        type: "[系统自动]"
+        input: "送礼记录"
+        output: "分佣记录"
+    exception_paths:
+      - name: "余额不足"
+        trigger: "观众余额不足"
+        handling: "提示充值"
+        recovery: "充值后重试"
+
+  interaction_flow:
+    description: "互动流程：弹幕/点赞/连麦"
+    trigger: "观众发送互动消息"
+    swimlanes: ["观众", "直播系统", "主播"]
+    main_steps:
+      - step: 1
+        action: "观众发送弹幕/点赞"
+        actor: "观众"
+        type: "[手动]"
+        input: "互动内容"
+        output: "互动消息"
+      - step: 2
+        action: "直播系统消息审核（敏感词过滤）"
+        actor: "直播系统"
+        type: "[系统自动]"
+        input: "互动消息"
+        output: "审核结果"
+      - step: 3
+        action: "通过审核的消息广播至直播间"
+        actor: "直播系统"
+        type: "[系统自动]"
+        input: "审核通过"
+        output: "消息广播"
+    exception_paths:
+      - name: "敏感词命中"
+        trigger: "弹幕含敏感词"
+        handling: "拒绝展示/替换为*"
+        recovery: "无"
+      - name: "被禁言"
+        trigger: "观众被主播/管理员禁言"
+        handling: "拒绝发送弹幕"
+        recovery: "禁言期满恢复"
+
+# ============================================================
+# 模块2: 状态机
+# ============================================================
+state_machines:
+
+  live_room:
+    description: "直播间状态机"
+    initial_state: "未开始"
+    states:
+      - name: "未开始"
+        description: "直播间已创建未开播"
+        is_initial: true
+        is_final: false
+      - name: "直播中"
+        description: "正在直播"
+        is_initial: false
+        is_final: false
+      - name: "已结束"
+        description: "直播结束"
+        is_initial: false
+        is_final: false
+      - name: "已封禁"
+        description: "直播间被封禁"
+        is_initial: false
+        is_final: true
+      - name: "回放可用"
+        description: "回放已生成"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "未开始"
+        to: "直播中"
+        trigger: "主播开始推流"
+        actor: "主播"
+        pre_condition: "推流成功"
+        post_action: "通知观众"
+      - from: "直播中"
+        to: "已结束"
+        trigger: "主播结束直播"
+        actor: "主播"
+        pre_condition: "无"
+        post_action: "生成回放"
+      - from: "直播中"
+        to: "已封禁"
+        trigger: "违规封禁"
+        actor: "系统/管理员"
+        pre_condition: "违规检测"
+        post_action: "强制关播"
+      - from: "已结束"
+        to: "回放可用"
+        trigger: "回放生成完成"
+        actor: "系统"
+        pre_condition: "录像处理完成"
+        post_action: "开放回放"
+    diagram: |
+      ```mermaid
+      stateDiagram-v2
+        [*] --> 未开始
+        未开始 --> 直播中: 开始推流
+        直播中 --> 已结束: 结束直播
+        直播中 --> 已封禁: 违规封禁
+        已结束 --> 回放可用: 回放生成
+        已封禁 --> [*]
+        回放可用 --> [*]
+      ```
+
+  audience:
+    description: "观众状态机（直播间内）"
+    initial_state: "进入"
+    states:
+      - name: "进入"
+        description: "观众进入直播间"
+        is_initial: true
+        is_final: false
+      - name: "正常"
+        description: "正常观看互动"
+        is_initial: false
+        is_final: false
+      - name: "禁言"
+        description: "被禁言"
+        is_initial: false
+        is_final: false
+      - name: "踢出"
+        description: "被踢出直播间"
+        is_initial: false
+        is_final: true
+      - name: "离开"
+        description: "主动离开"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "进入"
+        to: "正常"
+        trigger: "进入直播间"
+        actor: "观众"
+        pre_condition: "无"
+        post_action: "记录观看"
+      - from: "正常"
+        to: "禁言"
+        trigger: "主播/管理员禁言"
+        actor: "主播/管理员"
+        pre_condition: "无"
+        post_action: "禁止发弹幕"
+      - from: "禁言"
+        to: "正常"
+        trigger: "禁言期满/解除"
+        actor: "系统/管理员"
+        pre_condition: "无"
+        post_action: "恢复弹幕"
+      - from: "正常"
+        to: "踢出"
+        trigger: "主播/管理员踢出"
+        actor: "主播/管理员"
+        pre_condition: "无"
+        post_action: "强制退出"
+      - from: "正常"
+        to: "离开"
+        trigger: "观众主动离开"
+        actor: "观众"
+        pre_condition: "无"
+        post_action: "记录离开"
+
+# ============================================================
+# 模块3: 数据实体
+# ============================================================
+data_entities:
+
+  live_room:
+    description: "直播间"
+    table_name: "t_live_room"
+    key_fields:
+      - name: "room_id"
+        type: "string"
+        description: "直播间ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "anchor_id"
+        type: "string"
+        description: "主播ID"
+        is_required: true
+      - name: "title"
+        type: "string"
+        description: "直播标题"
+        is_required: true
+      - name: "cover_url"
+        type: "string"
+        description: "封面图URL"
+        is_required: false
+      - name: "category"
+        type: "string"
+        description: "直播分类"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "直播间状态"
+        is_required: true
+      - name: "push_url"
+        type: "string"
+        description: "推流地址"
+        is_required: false
+      - name: "play_url"
+        type: "string"
+        description: "播放地址"
+        is_required: false
+      - name: "viewer_count"
+        type: "int"
+        description: "当前观看人数"
+        is_required: true
+      - name: "start_time"
+        type: "datetime"
+        description: "开播时间"
+        is_required: false
+      - name: "end_time"
+        type: "datetime"
+        description: "结束时间"
+        is_required: false
+
+  gift:
+    description: "礼物"
+    table_name: "t_gift"
+    key_fields:
+      - name: "gift_id"
+        type: "string"
+        description: "礼物ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "gift_name"
+        type: "string"
+        description: "礼物名称"
+        is_required: true
+      - name: "price"
+        type: "decimal(18,2)"
+        description: "礼物价格"
+        is_required: true
+      - name: "animation_url"
+        type: "string"
+        description: "动效资源URL"
+        is_required: true
+      - name: "gift_type"
+        type: "string"
+        description: "礼物类型（普通/豪华/全屏）"
+        is_required: true
+
+  gift_record:
+    description: "送礼记录"
+    table_name: "t_gift_record"
+    key_fields:
+      - name: "record_id"
+        type: "string"
+        description: "记录ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "room_id"
+        type: "string"
+        description: "直播间ID"
+        is_required: true
+      - name: "sender_id"
+        type: "string"
+        description: "送礼人ID"
+        is_required: true
+      - name: "anchor_id"
+        type: "string"
+        description: "主播ID"
+        is_required: true
+      - name: "gift_id"
+        type: "string"
+        description: "礼物ID"
+        is_required: true
+      - name: "quantity"
+        type: "int"
+        description: "礼物数量"
+        is_required: true
+      - name: "total_amount"
+        type: "decimal(18,2)"
+        description: "总金额"
+        is_required: true
+      - name: "created_at"
+        type: "datetime"
+        description: "送礼时间"
+        is_required: true
+
+  danmaku:
+    description: "弹幕"
+    table_name: "t_danmaku"
+    key_fields:
+      - name: "danmaku_id"
+        type: "string"
+        description: "弹幕ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "room_id"
+        type: "string"
+        description: "直播间ID"
+        is_required: true
+      - name: "sender_id"
+        type: "string"
+        description: "发送人ID"
+        is_required: true
+      - name: "content"
+        type: "string"
+        description: "弹幕内容"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "弹幕状态（正常/屏蔽）"
+        is_required: true
+      - name: "created_at"
+        type: "datetime"
+        description: "发送时间"
+        is_required: true
+
+  anchor:
+    description: "主播"
+    table_name: "t_anchor"
+    key_fields:
+      - name: "anchor_id"
+        type: "string"
+        description: "主播ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "user_id"
+        type: "string"
+        description: "用户ID"
+        is_required: true
+      - name: "nickname"
+        type: "string"
+        description: "主播昵称"
+        is_required: true
+      - name: "level"
+        type: "int"
+        description: "主播等级"
+        is_required: true
+      - name: "fans_count"
+        type: "int"
+        description: "粉丝数"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "主播状态"
+        is_required: true
+
+# ============================================================
+# 模块4: 业务规则
+# ============================================================
+business_rules:
+
+  BR-LIVE-001:
+    name: "推流鉴权"
+    description: "推流地址需鉴权，防止非法推流"
+    trigger: "推流请求"
+    action: "校验推流token"
+    exception: "鉴权失败拒绝推流"
+    type: "校验"
+    priority: "P0"
+
+  BR-LIVE-002:
+    name: "弹幕审核"
+    description: "弹幕需经过敏感词过滤"
+    trigger: "弹幕发送"
+    action: "敏感词匹配+替换/拒绝"
+    exception: "命中敏感词则屏蔽"
+    type: "校验"
+    priority: "P0"
+
+  BR-LIVE-003:
+    name: "礼物余额校验"
+    description: "送礼前校验余额"
+    trigger: "送礼请求"
+    action: "校验余额≥礼物金额"
+    exception: "余额不足则提示充值"
+    type: "校验"
+    priority: "P0"
+
+  BR-LIVE-004:
+    name: "禁言管理"
+    description: "主播/管理员可禁言观众"
+    trigger: "禁言操作"
+    action: "设置禁言时长"
+    exception: "禁言期内禁止发弹幕"
+    type: "流转"
+    priority: "P0"
+
+  BR-LIVE-005:
+    name: "连麦申请"
+    description: "观众申请连麦需主播同意"
+    trigger: "连麦申请"
+    action: "主播审核同意/拒绝"
+    exception: "拒绝则连麦失败"
+    type: "流转"
+    priority: "P1"
+
+  BR-LIVE-006:
+    name: "违规封禁"
+    description: "违规直播被封禁，主播受到处罚"
+    trigger: "违规检测"
+    action: "强制关播+封禁主播"
+    exception: "无"
+    type: "流转"
+    priority: "P0"
+
+  BR-LIVE-007:
+    name: "分佣规则"
+    description: "礼物收入按平台/主播分佣比例分配"
+    trigger: "礼物收入"
+    action: "按分佣比例分配"
+    exception: "无"
+    type: "计算"
+    priority: "P0"
+
+# ============================================================
+# 模块5: 角色权限矩阵
+# ============================================================
+role_permission_matrix:
+
+  roles:
+    - name: "主播"
+      description: "直播发起者"
+      permissions: ["直播管理", "互动管理"]
+      operations: ["开播/关播", "禁言观众", "踢出观众", "连麦管理"]
+
+    - name: "观众"
+      description: "观看直播的用户"
+      permissions: ["观看", "互动"]
+      operations: ["观看直播", "发弹幕", "送礼", "点赞", "申请连麦"]
+
+    - name: "超管"
+      description: "平台管理员"
+      permissions: ["全部管理权限"]
+      operations: ["封禁直播间", "封禁主播", "管理弹幕", "查看数据"]
+
+    - name: "运营"
+      description: "平台运营人员"
+      permissions: ["运营管理"]
+      operations: ["推荐直播", "分类管理", "数据查看"]
+
+  matrix:
+    - operation: "开播/关播"
+      module: "直播"
+      roles:
+        主播: "allow"
+        观众: "deny"
+        超管: "allow"
+        运营: "deny"
+
+    - operation: "禁言观众"
+      module: "互动"
+      roles:
+        主播: "allow"
+        观众: "deny"
+        超管: "allow"
+        运营: "deny"
+
+    - operation: "封禁直播间"
+      module: "管理"
+      roles:
+        主播: "deny"
+        观众: "deny"
+        超管: "allow"
+        运营: "deny"
+
+    - operation: "发弹幕"
+      module: "互动"
+      roles:
+        主播: "allow"
+        观众: "allow"
+        超管: "allow"
+        运营: "allow"
+
+    - operation: "送礼"
+      module: "礼物"
+      roles:
+        主播: "allow"
+        观众: "allow"
+        超管: "deny"
+        运营: "deny"
+
+# ============================================================
+# 模块6: 行业标准参考
+# ============================================================
+industry_references:
+
+  standards:
+    - name: "RTMP/HTTP-FLV/HLS推流协议"
+      description: "直播推流和播放标准协议"
+      scope: "直播流传输"
+
+    - name: "WebRTC"
+      description: "低延迟实时通信协议"
+      scope: "连麦/低延迟直播"
+
+  best_practices:
+    - practice: "CDN分发"
+      description: "直播流通过CDN边缘节点分发，降低延迟"
+      source: "业界共识"
+
+    - practice: "弹幕审核"
+      description: "敏感词+AI双重审核"
+      source: "业界共识"
+
+    - practice: "礼物动效"
+      description: "礼物动效资源预加载"
+      source: "业界共识"
+
+  common_patterns:
+    - pattern: "PK连麦"
+      description: "两个主播连麦互动"
+      use_case: "娱乐直播"
+      pros: "增强互动性"
+      cons: "带宽要求高"
+
+    - pattern: "直播打赏"
+      description: "观众购买虚拟礼物送给主播"
+      use_case: "娱乐直播"
+      pros: "变现直接"
+      cons: "依赖头部主播"
+
+  anti_patterns:
+    - pattern: "无弹幕审核"
+      description: "弹幕不审核直接展示"
+      risk: "违规内容传播"
+      solution: "敏感词+AI审核"
+
+    - pattern: "无推流鉴权"
+      description: "推流地址无鉴权"
+      risk: "非法推流"
+      solution: "推流token鉴权"
+
+  reference_platforms:
+    - name: "抖音直播"
+      url: "https://www.douyin.com"
+      description: "短视频+直播平台"
+      key_features:
+        - "娱乐直播"
+        - "直播电商"
+        - "PK连麦"
+
+    - name: "B站直播"
+      url: "https://live.bilibili.com"
+      description: "弹幕式直播"
+      key_features:
+        - "弹幕互动"
+        - "游戏直播"
+        - "虚拟主播"
+
+usage_guide:
+  ba_integration:
+    description: "BA在Round 0预加载直播领域知识"
+    load_condition: "需求关键词命中（直播/弹幕/礼物/连麦等）"
+    usage_points:
+      - "§1 业务流程：直播生命周期/送礼/互动3条流程"
+      - "§2 状态机：直播间/观众2个状态机"
+      - "§3 数据实体：5个核心实体"
+      - "§4 业务规则：7条核心规则"
+      - "§5 角色权限矩阵：4角色×5操作"

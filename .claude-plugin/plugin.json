@@ -1,0 +1,17 @@
+{
+  "name": "pm-os",
+  "version": "2.0.0",
+  "description": "PM-OS 2.0 五层一体跨平台 AI 产品经理工作流插件：Commands 一键全链路编排 + 独立 Subagent 红队/架构/体验评审团 + 11 个自包含 Skill（含 16+ 行业库）+ 无感质量护栏 Hooks + Playwright/Context7 MCP。",
+  "author": {
+    "name": "eltonliz",
+    "url": "https://github.com/eltonliz"
+  },
+  "homepage": "https://github.com/eltonliz/pm-os",
+  "repository": "https://github.com/eltonliz/pm-os",
+  "license": "MIT",
+  "commands": "./commands/",
+  "agents": "./agents/",
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "mcpServers": "./.mcp.json"
+}

@@ -1,0 +1,151 @@
+# ============================================
+# state-machine-page-standards.yml — 状态机页面设计标准
+# 版本：V1.0.0 | 2026-08-14
+# 用途：UX 在 step-6.4 状态机页面时，定义状态机驱动的页面内容切换规则
+#
+# ★V12.0.0 新增（设计工作内容9大盲区之"状态机页面"）
+# 根因：之前流程无状态机页面设计step，同一页面不同状态显示不同操作/信息全靠FD自行决定。
+# 机制：定义状态机页面矩阵（页面×状态×操作×显隐规则）5项标准。
+#
+# 引用关系：
+#   - design-flow.yml step-6.4 状态机页面引用本库
+#   - AI 状态机页面推理器 state-machine-page-inferencer 引用本库
+# ============================================
+
+version: "1.0.0"
+last_updated: "2026-08-14"
+description: |
+  V12.0.0新增——状态机页面设计标准。
+  定义同一页面不同状态机状态下的操作/信息/按钮显隐规则。
+
+# ============================================
+# 一、状态机页面矩阵标准
+# ============================================
+state_machine_page_matrix:
+  description: "每个有状态机的实体页面必须定义状态机页面矩阵"
+  required_dimensions:
+    button_visibility:
+      description: "每个状态×每个按钮的可见性"
+      states: ["visible(显示)", "disabled(禁用)", "hidden(隐藏)"]
+      rule: "每个状态×每个操作按钮必须定义三态之一"
+    info_field_visibility:
+      description: "每个状态显示哪些信息字段"
+      states: ["visible(显示)", "hidden(隐藏)"]
+      rule: "不同状态显示不同信息字段（如已取消显示取消原因，已签收显示签收信息）"
+    block_visibility:
+      description: "每个状态显示哪些区块"
+      states: ["visible(显示区块)", "hidden(隐藏区块)"]
+      rule: "某些状态下隐藏整个区块（如已签收隐藏商品明细编辑区）"
+    action_availability:
+      description: "每个状态下字段的可编辑性"
+      states: ["editable(可编辑)", "readonly(只读)", "disabled(禁用)"]
+      rule: "某些状态下字段不可编辑（如已支付订单不可修改收货地址）"
+    state_transition_feedback:
+      description: "状态切换时的页面反馈"
+      types: ["toast(轻提示)", "confirm_dialog(确认弹窗)", "page_jump(页面跳转)", "partial_refresh(局部刷新)"]
+      rule: "需用户确认的状态变更用confirm_dialog；自动变更用toast+局部刷新"
+
+# ============================================
+# 二、常见业务状态机页面规则
+# ============================================
+common_state_machine_pages:
+
+  order_state_machine:
+    entity: "订单"
+    states: ["待支付", "待发货", "待收货", "已完成", "已取消", "已退款"]
+    page_rules:
+      待支付:
+        buttons: {"去支付": "visible", "取消订单": "visible", "查看物流": "hidden", "确认收货": "hidden"}
+        info_fields: {"取消原因": "hidden", "签收信息": "hidden", "物流信息": "hidden"}
+        editable_fields: ["收货地址"]
+      待发货:
+        buttons: {"去支付": "hidden", "取消订单": "disabled", "查看物流": "hidden", "确认收货": "hidden", "提醒发货": "visible"}
+        info_fields: {"取消原因": "hidden", "签收信息": "hidden"}
+        editable_fields: []
+      待收货:
+        buttons: {"去支付": "hidden", "取消订单": "hidden", "查看物流": "visible", "确认收货": "visible"}
+        info_fields: {"物流信息": "visible", "签收信息": "hidden"}
+        editable_fields: []
+      已完成:
+        buttons: {"去支付": "hidden", "评价": "visible", "再次购买": "visible", "申请售后": "visible"}
+        info_fields: {"签收信息": "visible", "物流信息": "visible"}
+        editable_fields: []
+      已取消:
+        buttons: {"再次购买": "visible"}
+        info_fields: {"取消原因": "visible", "取消时间": "visible"}
+        editable_fields: []
+
+  after_sale_state_machine:
+    entity: "售后单"
+    states: ["申请中", "审核中", "处理中", "已完成", "已拒绝", "已取消"]
+    page_rules:
+      申请中:
+        buttons: {"修改申请": "visible", "取消申请": "visible", "补充凭证": "visible"}
+        editable_fields: ["售后原因", "退款金额"]
+      审核中:
+        buttons: {"修改申请": "disabled", "取消申请": "visible"}
+        editable_fields: []
+      处理中:
+        buttons: {"查看进度": "visible"}
+        info_fields: {"处理说明": "visible"}
+        editable_fields: []
+      已完成:
+        buttons: {"查看详情": "visible"}
+        info_fields: {"处理结果": "visible", "退款金额": "visible", "完成时间": "visible"}
+      已拒绝:
+        buttons: {"重新申请": "visible"}
+        info_fields: {"拒绝原因": "visible", "拒绝时间": "visible"}
+
+# ============================================
+# 三、状态切换反馈标准
+# ============================================
+state_transition_feedback_standard:
+  description: "状态切换时的页面反馈标准"
+  rules:
+    needs_confirm:
+      description: "需要用户确认的状态变更"
+      examples: ["取消订单", "删除", "退款审核"]
+      feedback_type: "confirm_dialog"
+      rule: "弹窗确认+变更后Toast提示"
+    auto_transition:
+      description: "自动状态变更（如支付超时自动取消）"
+      examples: ["支付超时取消", "自动确认收货", "自动完成"]
+      feedback_type: "toast + partial_refresh"
+      rule: "页面局部刷新+Toast提示状态已变更"
+    user_action_transition:
+      description: "用户操作触发的状态变更"
+      examples: ["点击支付", "点击发货", "点击确认收货"]
+      feedback_type: "toast"
+      rule: "操作后Toast提示+页面刷新或跳转"
+
+# ============================================
+# 四、状态机页面矩阵模板
+# ============================================
+matrix_template:
+  description: "UX step-6.4 产出状态机页面矩阵模板"
+  structure:
+    entity_id: "实体编号（如ORDER）"
+    states: ["状态1", "状态2", "状态3"]
+    per_page_state_rules:
+      - page_id: "PG-ORDER-PC-001"
+        page_name: "订单详情页"
+        state_rules:
+          - state: "待支付"
+            button_visibility: {"去支付": "visible", "取消订单": "visible"}
+            info_field_visibility: {"取消原因": "hidden"}
+            block_visibility: {"物流信息区": "hidden"}
+            action_availability: {"收货地址": "editable"}
+          - state: "已发货"
+            button_visibility: {"去支付": "hidden", "查看物流": "visible"}
+            info_field_visibility: {"物流信息": "visible"}
+            block_visibility: {"物流信息区": "visible"}
+            action_availability: {"收货地址": "readonly"}
+    state_transition_feedback:
+      - transition: "待支付→已取消"
+        trigger: "用户点击取消订单"
+        feedback_type: "confirm_dialog"
+        feedback_content: "确认取消此订单？"
+      - transition: "待支付→支付超时取消"
+        trigger: "系统自动（支付超时）"
+        feedback_type: "toast + partial_refresh"
+        feedback_content: "订单因支付超时已自动取消"

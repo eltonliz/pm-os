@@ -1,0 +1,609 @@
+# ============================================================
+# payment_clearance_ecology.yml — 支付清算生态领域知识
+# 版本：v1.1.0 | 创建：2026-08-13 | 更新：2026-08-13 | 分类：payment
+# 来源：支付清算生态通用行业架构知识提炼
+#   v1.1.0新增：Batch1 18篇P0文章(清算结算+备付金合规)子域学习
+# 产物层次：业务建模层(Part14~20)
+# 双态标注：📗显式照录 / 🟡隐式挖掘还原(附依据链)
+# ============================================================
+
+domain:
+  name: "支付清算生态"
+  category: "payment"
+  version: "v1.1.0"
+  created: "2026-08-13"
+  last_updated: "2026-08-13"
+  sources:
+    - "https://www.woshipm.com/pd/5269894.html"
+    - "https://www.woshipm.com/share/6124608.html"
+  crawling_log:
+    - { url: "https://www.woshipm.com/pd/5269894.html", strategy: "S1-HTTP直连", result: "success" }
+    - { url: "https://www.woshipm.com/share/6124608.html", strategy: "S1-HTTP直连", result: "success" }
+    - note: "用户上传2张图片workspace未找到本地文件,未执行S8-IMAGE解析,后续补充"
+    - { date: "2026-08-13", action: "Batch1增量学习", strategy: "domain-learner V8.3.0 + S9-PAGE-IMAGE(agent-browser扫描18篇文章+下载128张图片)", result: "success" }
+  product_layers:
+    api_knowledge_layer: false
+    business_modeling_layer: true
+    cross_check_report: true
+
+  # ===== 子域索引(v1.1.0新增) =====
+  sub_domains:
+    - id: "sub_clearing_settlement"
+      name: "清算结算子域"
+      file: "sub_clearing_settlement.yml"
+      version: "v1.0.0"
+      created: "2026-08-13"
+      sources_count: 18
+      articles:
+        - "01.万字：清结算体系，全局方案深度解析"
+        - "02.搞懂清结算，只需要记住123457"
+        - "03.万字：清算、结算、清结算的区别"
+        - "04.一文搞懂备付金核算及清结算的全局账务处理"
+        - "05.详解Swift：全球布局、跨境支付模式、国际清算原理、GPI支付"
+        - "06.详解日切原理"
+        - "07.25个单据，看透支付！"
+        - "08.1张超级支付清算架构图"
+        - "09.先对账，还是先结算？"
+        - "10.3种特殊清算：奖、惩、贴"
+        - "11.银行侧支付系统，接入网联设计解析"
+        - "12.聊聊断直连后的清算模式和备付金管理"
+        - "13.万字：深度解析备付金核算体系"
+        - "14.15张图详解三方支付：总架构、5大核心业务处理流程、备付金管理"
+        - "15.二清改造，总架构解析"
+        - "16.7个支付结算系统设计案例"
+        - "17.消费金融业务场景里，结算系统该如何设计？"
+        - "18.结算流程管理系统建设实战分析"
+      product_layer: "business_modeling"
+      page_image_scanning:
+        tool: "agent-browser 0.31.1"
+        images_downloaded: 128
+      coverage:
+        scenarios: 10
+        processes: 2
+        cross_institution_processes: 4
+        data_objects: 5
+        account_objects: 7
+        fund_objects: 2
+        quota_objects: 2
+        business_rules: 13
+        operation_cards: 7
+        user_journey_maps: 3
+
+    # 预留后续Batch的子域
+    - id: "sub_reconciliation_account"  # Batch2待学习
+      name: "对账账户子域(待学习)"
+      file: "sub_reconciliation_account.yml"
+      version: "pending"
+      sources_count: 21
+      status: "pending Batch2"
+    - id: "sub_channel_cashier_wallet"  # Batch3待学习
+      name: "通道收银台钱包子域(待学习)"
+      file: "sub_channel_cashier_wallet.yml"
+      version: "pending"
+      sources_count: 20
+      status: "pending Batch3"
+    - id: "sub_crossborder_billing"  # Batch4待学习
+      name: "跨境计费业财子域(待学习)"
+      file: "sub_crossborder_billing.yml"
+      version: "pending"
+      sources_count: 19
+      status: "pending Batch4"
+    - id: "sub_refund_fund_management"  # Batch5待学习
+      name: "退款资金管理子域(待学习)"
+      file: "sub_refund_fund_management.yml"
+      version: "pending"
+      sources_count: 11
+      status: "pending Batch5"
+    - id: "sub_payment_core_methodology"  # Batch6待学习
+      name: "支付核心方法论子域(待学习)"
+      file: "sub_payment_core_methodology.yml"
+      version: "pending"
+      sources_count: 30
+      status: "pending Batch6"
+
+
+  # ===== Part1: 业务泳道 =====
+  part1_swimlanes:
+    description: "支付清算生态七大角色×职责矩阵"
+    roles:
+      - { id: "R01", name: "用户(付款方)", type: "primary", responsibilities: ["发起支付","身份验证","确认支付指令"], permissions: ["操作结算/支付账户"] }
+      - { id: "R02", name: "商户(收款方)", type: "primary", responsibilities: ["提供商品/服务","接收结算货款","发起提现"], permissions: ["管理商户结算账户"] }
+      - { id: "R03", name: "互联网服务平台", type: "primary", responsibilities: ["收银台/订单/交易/支付/清算/账务/资金平台运营"], permissions: ["7大系统"] }
+      - { id: "R04", name: "支付服务机构", type: "primary", responsibilities: ["收款/付款/退款/清算/结算五大业务","通道接入/路由设计"], permissions: ["管理支付账户","央行备付金账户"] }
+      - { id: "R05", name: "清算机构(网联/银联)", type: "primary", responsibilities: ["跨行清算指令传输","实时轧差","定时提交央行结算"], permissions: ["RCMP/EPCC"] }
+      - { id: "R06", name: "商业银行", type: "primary", responsibilities: ["提供结算账户","账务核心扣款/入账"], permissions: ["个人/企业结算账户"] }
+      - { id: "R07", name: "人民银行(央行)", type: "primary", responsibilities: ["货币发行","支付政策","资金监管","支付基础设施"], permissions: ["SAPS/大额/小额/超网/ACS"] }
+
+  # ===== Part2: 业务流程(状态机) =====
+  part2_flows:
+    description: "支付清算核心状态机"
+    state_machines:
+      - entity: "订单"
+        states: ["待支付","已支付","待配送","配送中","已送达","已完成"]
+        transitions:
+          - { from: "待支付", to: "已支付", trigger: "支付成功", operator: "系统", precondition: "支付单成功", postaction: "通知履约" }
+          - { from: "已支付", to: "待配送", trigger: "支付成功", operator: "系统", postaction: "生成履约单" }
+          - { from: "待配送", to: "配送中", trigger: "骑手抢单", operator: "骑手", precondition: "有骑手", postaction: "开始配送" }
+          - { from: "配送中", to: "已送达", trigger: "确认送达", operator: "骑手", postaction: "履约完成" }
+          - { from: "已送达", to: "已完成", trigger: "清分完成", operator: "系统", postaction: "触发结算" }
+      - entity: "支付单"
+        states: ["支付请求中","支付成功","支付失败"]
+        transitions:
+          - { from: "支付请求中", to: "支付成功", trigger: "渠道返回成功", operator: "系统", precondition: "验证通过", postaction: "核销优惠券" }
+          - { from: "支付请求中", to: "支付失败", trigger: "渠道返回失败", operator: "系统", postaction: "通知用户" }
+      - entity: "网联清算额度"
+        states: ["初始","实时清算中","结算场次","结算完成"]
+        transitions:
+          - { from: "初始", to: "实时清算中", trigger: "收付指令", operator: "网联", precondition: "映射额度存在", postaction: "实时轧差更新可用额度" }
+          - { from: "实时清算中", to: "结算场次", trigger: "9:00/15:00", operator: "网联", precondition: "结算场次到达", postaction: "提交央行即时转账" }
+          - { from: "结算场次", to: "结算完成", trigger: "央行SAPS处理", operator: "央行", precondition: "备付金充足", postaction: "更新映射额度" }
+          - { from: "结算完成", to: "实时清算中", trigger: "进入下一场次", operator: "系统", postaction: "收付净额归零" }
+
+  # ===== Part3: 业务信息流 =====
+  part3_info_flow:
+    description: "支付清算跨角色数据流转"
+    flows:
+      - { from_role: "用户", to_role: "服务平台", data: "商品选择/下单指令", trigger: "用户选购" }
+      - { from_role: "服务平台", to_role: "支付机构", data: "支付请求/账单", trigger: "用户确认支付" }
+      - { from_role: "支付机构", to_role: "网联", data: "协议支付指令/协议号", trigger: "接收支付请求" }
+      - { from_role: "网联", to_role: "付款行", data: "转接支付指令", trigger: "网联接收指令" }
+      - { from_role: "付款行", to_role: "网联", data: "扣款结果", trigger: "银行扣款" }
+      - { from_role: "网联", to_role: "央行", data: "清算净额/即时转账指令", trigger: "9:00/15:00结算场次" }
+      - { from_role: "央行", to_role: "网联", data: "结算结果/动账通知", trigger: "SAPS完成划拨" }
+      - { from_role: "支付机构", to_role: "商户", data: "结算资金/T+1对账文件", trigger: "T+1结算" }
+
+  # ===== Part4: 业务操作矩阵(基础版,详见Part20) =====
+  part4_operation_matrix:
+    description: "角色×状态×操作(基础版)"
+    matrix:
+      - { role: "用户", state: "待支付", operations: ["选择支付方式","输入密码","确认支付"] }
+      - { role: "用户", state: "已结算", operations: ["查看余额","发起提现"] }
+      - { role: "系统(清算中心)", state: "待清分", operations: ["清分计算","计费规则匹配","生成清分结果"] }
+      - { role: "网联", state: "实时清算中", operations: ["实时轧差","更新可用额度","账务登记"] }
+      - { role: "央行", state: "结算场次", operations: ["即时转账","借记付差方","贷记收差方"] }
+
+  # ===== Part5: 解决方案概括 =====
+  part5_solution:
+    description: "支付清算行业最佳实践"
+    best_practices:
+      - "311架构:交易层(收银台/订单/交易)+支付层(支付/通道/路由)+清结算层(清算/账务/会计/结算/资金)"
+      - "五层支付大厦:服务平台→支付机构→清算机构→银行→央行"
+      - "断直连:支付机构不直接接入银行,通过网联/银联清算"
+      - "备付金100%集中存管至央行"
+      - "实时清算+定时结算:网联实时轧差+9:00/15:00提交央行结算"
+      - "五层对账:交易平台↔支付机构↔清算机构↔银行↔央行"
+    common_pitfalls: ["支付账户不得透支/出借/出租/出售","必须先扣账再出款","重出操作严格把控"]
+    tech_notes:
+      - "网联恒等式:可用额度=映射额度+收付净额"
+      - "网联24批次/天,H+2下发清算文件"
+      - "央行结算场次:9:00和15:00"
+      - "结算产品:T1/D1/D0/S0"
+
+  # ===== Part6~13: API知识层(本次不产出) =====
+  part6_api_list:
+    description: "本次source无API文档,Part6~13不产出。如需API知识请--source=api:补充。"
+    apis: []
+
+  # ===== Part14: 用户地图 =====
+  part14_user_journey_map:
+    description: "支付清算生态用户旅程地图"
+    journey_maps:
+      - role: "付款用户"
+        role_type: "primary"
+        stages:
+          - stage_id: "J-USER-01"
+            stage_name: "选购下单"
+            touchpoints:
+              - { touchpoint: "浏览商品", channel: "APP/PC", user_action: "选择商品", system_response: "加入购物车", emotion: "积极", annotation: "📗显式" }
+              - { touchpoint: "提交订单", channel: "APP/PC", user_action: "确认优惠/地址", system_response: "生成订单(拆子单)", emotion: "积极", annotation: "📗显式" }
+            stage_entry: "用户有购买意愿"
+            stage_exit: "订单创建成功"
+            next_stage: "J-USER-02"
+          - stage_id: "J-USER-02"
+            stage_name: "支付确认"
+            touchpoints:
+              - { touchpoint: "选择支付方式", channel: "收银台", user_action: "选择微信/支付宝/银行卡", system_response: "跳转渠道", emotion: "中性", annotation: "📗显式" }
+              - { touchpoint: "输入密码", channel: "支付渠道APP", user_action: "输入密码/指纹", system_response: "身份验证→发起支付", emotion: "中性", annotation: "📗显式" }
+              - { touchpoint: "支付结果", channel: "平台", user_action: "等待结果", system_response: "成功→核销优惠券→订单待配送", emotion: "积极/消极", annotation: "📗显式" }
+            stage_entry: "订单创建成功"
+            stage_exit: "支付成功"
+            next_stage: "J-USER-03"
+          - stage_id: "J-USER-03"
+            stage_name: "等待履约"
+            touchpoints:
+              - { touchpoint: "查看配送", channel: "平台", user_action: "查看进度", system_response: "显示骑手位置", emotion: "中性", annotation: "📗显式" }
+            stage_entry: "支付成功"
+            stage_exit: "履约完成"
+            next_stage: "J-USER-04"
+          - stage_id: "J-USER-04"
+            stage_name: "完成交易"
+            touchpoints:
+              - { touchpoint: "确认收货", channel: "平台", user_action: "确认收货", system_response: "触发清算", emotion: "积极", annotation: "📗显式" }
+            stage_entry: "履约完成"
+            stage_exit: "交易完成"
+            next_stage: "无"
+        gaps:
+          - { gap_id: "GAP-01", location: "支付失败时", description: "支付失败无明确原因提示", impact: "用户可能放弃支付", annotation: "🟡隐式挖掘·依据:文章1支付失败态+文章2差错处理交叉印证" }
+
+      - role: "商户"
+        role_type: "primary"
+        stages:
+          - stage_id: "J-MER-01"
+            stage_name: "接单履约"
+            touchpoints:
+              - { touchpoint: "接收订单", channel: "商户后台", user_action: "查看新订单", system_response: "订单推送", emotion: "积极", annotation: "📗显式" }
+              - { touchpoint: "交付商品", channel: "线下/配送", user_action: "准备商品", system_response: "履约单生成", emotion: "中性", annotation: "📗显式" }
+            stage_entry: "收到新订单"
+            stage_exit: "商品交付"
+            next_stage: "J-MER-02"
+          - stage_id: "J-MER-02"
+            stage_name: "等待结算"
+            touchpoints:
+              - { touchpoint: "查看清算结果", channel: "商户钱包", user_action: "查看应结算金额", system_response: "显示清分结果", emotion: "中性", annotation: "📗显式" }
+              - { touchpoint: "查看余额", channel: "商户钱包", user_action: "查看入账", system_response: "显示结算入账", emotion: "积极", annotation: "📗显式" }
+            stage_entry: "履约完成"
+            stage_exit: "结算入账"
+            next_stage: "J-MER-03"
+          - stage_id: "J-MER-03"
+            stage_name: "提现"
+            touchpoints:
+              - { touchpoint: "发起提现", channel: "商户钱包", user_action: "输入金额选银行卡", system_response: "生成提现单→打款", emotion: "积极", annotation: "📗显式" }
+            stage_entry: "余额充足"
+            stage_exit: "提现成功"
+            next_stage: "无"
+        gaps:
+          - { gap_id: "GAP-02", location: "清算结果展示", description: "抽佣/优惠分摊明细不透明", impact: "商户无法核对清算逻辑", annotation: "🟡隐式挖掘·依据:文章1'4元=x+y'+文章2'清算含手续费'交叉印证" }
+
+    cross_role_touchpoints:
+      - { touchpoint: "支付确认", roles: ["付款用户","服务平台","支付机构"], description: "用户选支付→平台请求→支付机构处理" }
+      - { touchpoint: "清算协同", roles: ["服务平台","支付机构","清算机构","央行"], description: "平台清分→支付机构清算→网联轧差→央行结算" }
+      - { touchpoint: "商户结算", roles: ["支付机构","商户"], description: "支付机构T+1向商户结算" }
+
+  # ===== Part15: 场景清单 =====
+  part15_scenario_catalog:
+    description: "支付清算生态完整场景清单"
+    scenarios:
+      - { scenario_id: "SC-PAY-001", name: "商品选购", annotation: "📗显式", participants: ["用户","平台"], trigger: "购买意愿", entry: "访问平台", exit: "订单创建", state_changes: ["无"], type: "主流程", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-002", name: "订单创建", annotation: "📗显式", participants: ["用户","订单系统","营销系统"], trigger: "提交订单", entry: "商品已选", exit: "订单生成(含拆单)", state_changes: ["订单:待支付"], type: "主流程", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-003", name: "支付发起", annotation: "📗显式", participants: ["用户","平台","支付机构"], trigger: "确认支付", entry: "账单生成", exit: "收银台返回", state_changes: ["支付单:支付请求中"], type: "主流程", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-004", name: "身份验证", annotation: "📗显式", participants: ["用户","支付机构","付款行"], trigger: "支付指令发起", entry: "支付请求发起", exit: "验证通过", state_changes: ["无"], type: "主流程", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-005", name: "支付处理", annotation: "📗显式", participants: ["支付机构","网联","付款行"], trigger: "验证通过", entry: "支付指令发起", exit: "扣款成功", state_changes: ["付款行扣减","支付单:支付成功"], type: "主流程", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-006", name: "支付成功回调", annotation: "📗显式", participants: ["支付机构","平台"], trigger: "扣款成功", entry: "支付完成", exit: "订单已支付", state_changes: ["账单:已支付","订单:已支付→待配送"], type: "主流程", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-007", name: "履约配送", annotation: "📗显式", participants: ["平台","骑手","商户"], trigger: "订单待配送", entry: "支付成功", exit: "送达确认", state_changes: ["履约单:待接单→已送达"], type: "主流程", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-008", name: "清分计算", annotation: "📗显式", participants: ["平台清算中心"], trigger: "履约完成", entry: "履约完成", exit: "清分结果生成", state_changes: ["清算单:待清分→清分完成"], type: "主流程", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-009", name: "账务记账", annotation: "📗显式", participants: ["账务系统","会计核心"], trigger: "清分完成", entry: "清分结果", exit: "账户余额更新", state_changes: ["账务:入账成功","商家账户+","骑手账户+"], type: "主流程", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-010", name: "商户结算", annotation: "📗显式", participants: ["支付机构","商户"], trigger: "入账成功", entry: "清分入账", exit: "钱包显示余额", state_changes: ["结算单:已结算"], type: "主流程", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-011", name: "提现", annotation: "📗显式", participants: ["商户/用户","打款中心"], trigger: "发起提现", entry: "余额充足", exit: "出款完成", state_changes: ["结算单:提现成功"], type: "主流程", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-012", name: "网联实时清算", annotation: "📗显式", participants: ["网联","支付机构","付款行"], trigger: "支付指令到达", entry: "映射额度存在", exit: "可用额度更新", state_changes: ["网联额度:实时清算中"], type: "跨机构协作", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-013", name: "央行定时结算", annotation: "📗显式", participants: ["网联","央行"], trigger: "9:00/15:00场次", entry: "结算场次到达", exit: "SAPS完成划拨", state_changes: ["网联额度:结算完成","备付金变动"], type: "跨机构协作", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-014", name: "支付失败", annotation: "🟡隐式挖掘·依据:文章1支付单支付失败态+文章2差错处理", participants: ["用户","支付机构","付款行"], trigger: "扣款/验证失败", entry: "支付请求发起", exit: "通知失败", state_changes: ["支付单:支付失败"], type: "异常", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-015", name: "退款", annotation: "📗显式", participants: ["用户","平台","支付机构"], trigger: "退款/取消", entry: "已支付", exit: "退款到账", state_changes: ["订单:已退款"], type: "分支", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-016", name: "对账差错处理", annotation: "🟡隐式挖掘·依据:文章2五层对账+差错处理机制", participants: ["平台","支付机构","清算机构","银行","央行"], trigger: "对账发现差异", entry: "对账文件下发", exit: "差错处理完成", state_changes: ["无"], type: "异常", closure: { entry: true, exit: true, state: true, data: true } }
+      - { scenario_id: "SC-PAY-017", name: "协议支付签约", annotation: "📗显式", participants: ["用户","支付机构","网联","签约行"], trigger: "首次签约", entry: "选择签约支付", exit: "返回协议号", state_changes: ["无"], type: "分支", closure: { entry: true, exit: true, state: true, data: true } }
+
+    scene_orchestration:
+      - { from: "SC-PAY-001", to: "SC-PAY-002", relation: "sequential", desc: "选购→下单" }
+      - { from: "SC-PAY-002", to: "SC-PAY-003", relation: "sequential", desc: "下单→支付" }
+      - { from: "SC-PAY-003", to: "SC-PAY-004", relation: "sequential", desc: "支付→验证" }
+      - { from: "SC-PAY-004", to: "SC-PAY-005", relation: "sequential", desc: "验证→处理" }
+      - { from: "SC-PAY-005", to: "SC-PAY-012", relation: "dependency", desc: "支付处理依赖网联清算" }
+      - { from: "SC-PAY-012", to: "SC-PAY-013", relation: "dependency", desc: "实时清算→定时结算" }
+      - { from: "SC-PAY-005", to: "SC-PAY-006", relation: "sequential", desc: "处理成功→回调" }
+      - { from: "SC-PAY-006", to: "SC-PAY-007", relation: "sequential", desc: "支付成功→履约" }
+      - { from: "SC-PAY-007", to: "SC-PAY-008", relation: "sequential", desc: "履约→清分" }
+      - { from: "SC-PAY-008", to: "SC-PAY-009", relation: "sequential", desc: "清分→记账" }
+      - { from: "SC-PAY-009", to: "SC-PAY-010", relation: "sequential", desc: "记账→结算" }
+      - { from: "SC-PAY-010", to: "SC-PAY-011", relation: "sequential", desc: "结算→提现" }
+      - { from: "SC-PAY-005", to: "SC-PAY-014", relation: "exclusive", desc: "成功/失败互斥" }
+      - { from: "SC-PAY-006", to: "SC-PAY-015", relation: "exclusive", desc: "成功后可能退款" }
+      - { from: "SC-PAY-017", to: "SC-PAY-005", relation: "dependency", desc: "协议支付需先签约" }
+
+  # ===== Part16: 业务流程深化 =====
+  part16_business_flow_deep:
+    description: "支付清算端到端业务流程深化"
+    main_flows:
+      - flow_id: "FL-PAY-001"
+        name: "支付清算主流程(交易-清算-结算三阶段)"
+        flow_type: "happy_path"
+        trigger: "用户确认支付"
+        participants: ["用户","平台","支付机构","网联","银行","央行"]
+        steps:
+          - { step_no: 1, action: "用户选购下单,生成订单(拆子单)", actor: "用户/平台", type: "手动", input: ["商品"], output: ["订单"], state: "订单:待支付", scene: "SC-PAY-001" }
+          - { step_no: 2, action: "交易系统生成账单,获取收银台链接", actor: "平台", type: "系统自动", input: ["订单"], output: ["账单","收银台"], state: "账单:待支付", scene: "SC-PAY-002" }
+          - { step_no: 3, action: "用户选择支付方式,输入密码", actor: "用户", type: "手动", input: ["收银台"], output: ["支付指令"], state: "支付单:支付请求中", scene: "SC-PAY-003" }
+          - { step_no: 4, action: "支付机构提交网联,网联转接付款行", actor: "支付机构/网联", type: "系统自动", input: ["支付指令"], output: ["扣款请求"], state: "无", scene: "SC-PAY-005" }
+          - { step_no: 5, action: "付款行校验扣款,返回结果", actor: "付款行", type: "系统自动", input: ["扣款请求"], output: ["扣款结果"], state: "付款行余额-", scene: "SC-PAY-005" }
+          - { step_no: 6, action: "网联实时清算,RCMP登记,更新可用额度", actor: "网联", type: "系统自动", input: ["扣款结果"], output: ["可用额度更新"], state: "网联额度:实时清算中", scene: "SC-PAY-012" }
+          - { step_no: 7, action: "返回成功至平台,核销优惠券,更新订单", actor: "支付机构/平台", type: "系统自动", input: ["成功"], output: ["成功通知"], state: "支付单:成功/订单:待配送", scene: "SC-PAY-006" }
+          - { step_no: 8, action: "履约配送,骑手抢单送达", actor: "骑手", type: "手动", input: ["履约单"], output: ["送达确认"], state: "履约单:已送达", scene: "SC-PAY-007" }
+          - { step_no: 9, action: "清算中心计费计算,生成清分结果", actor: "平台清算中心", type: "系统自动", input: ["清算单"], output: ["清分结果"], state: "清算单:清分完成", scene: "SC-PAY-008" }
+          - { step_no: 10, action: "账务系统记账,更新账户余额", actor: "账务系统", type: "系统自动", input: ["清分结果"], output: ["账务记录"], state: "账务:入账成功", scene: "SC-PAY-009" }
+          - { step_no: 11, action: "9:00/15:00网联提交央行,SAPS即时转账", actor: "网联/央行", type: "事件驱动", input: ["清算净额"], output: ["结算结果"], state: "网联额度:结算完成", scene: "SC-PAY-013" }
+          - { step_no: 12, action: "商户/骑手提现,打款中心出款", actor: "商户/打款中心", type: "手动+系统", input: ["提现请求"], output: ["提现完成"], state: "结算单:提现成功", scene: "SC-PAY-011" }
+        mermaid: |
+          flowchart TD
+            A[选购下单] --> B[生成订单/账单]
+            B --> C[收银台支付]
+            C --> D[身份验证]
+            D --> E[提交网联]
+            E --> F[付款行扣款]
+            F --> G[网联实时清算]
+            G --> H[返回成功]
+            H --> I[订单待配送]
+            I --> J[履约配送]
+            J --> K[清分计算]
+            K --> L[账务记账]
+            L --> M[央行结算]
+            M --> N[商户结算]
+            N --> O[提现出款]
+
+    branch_flows:
+      - { flow_id: "FL-PAY-B01", name: "协议支付签约", flow_type: "branch", parent_flow: "FL-PAY-001", branch_condition: "首次协议支付需签约", steps: ["身份认证:用户→支付机构→网联→签约行","签约:返回协议号","协议支付:携带协议号扣款"], annotation: "📗显式" }
+      - { flow_id: "FL-PAY-B02", name: "退款流程", flow_type: "branch", parent_flow: "FL-PAY-001", branch_condition: "退款/取消", steps: ["退款请求→校验→原交易查询","原路退回:调用原通道","退转付:采集账户→付款通道","结果通知→账务处理"], annotation: "📗显式" }
+      - { flow_id: "FL-PAY-B03", name: "合并支付", flow_type: "branch", parent_flow: "FL-PAY-001", branch_condition: "多子单合并", steps: ["主订单拆子单","分别处理子单","生成多账单","合并支付"], annotation: "📗显式" }
+
+    exception_flows:
+      - { flow_id: "FL-PAY-E01", name: "支付失败", flow_type: "exception", trigger: "扣款失败/验证失败", mining_source: "状态约束+差错处理", evidence_chain: "文章1支付单失败态+文章2差错处理", steps: ["支付机构返回失败","平台通知用户","用户重试或换方式"], recovery_action: "重新发起支付", annotation: "🟡隐式挖掘" }
+      - { flow_id: "FL-PAY-E02", name: "清算对账差错", flow_type: "exception", trigger: "5层对账发现差异", mining_source: "文章2对账机制", evidence_chain: "文章2五层对账+差错处理", steps: ["5层对账","差错分类(客户/支付/资金)","差错处理"], recovery_action: "差错单处理+资金调整", annotation: "🟡隐式挖掘" }
+      - { flow_id: "FL-PAY-E03", name: "网联结算排队解救", flow_type: "exception", trigger: "SAPS结算失败(备付金不足)", mining_source: "文章2排队解救机制", evidence_chain: "文章2系统运行控制含排队/自动拆解/资金池/业务撮合", steps: ["SAPS结算失败排队","自动拆解","资金池","业务撮合"], recovery_action: "排队解救后重新结算", annotation: "🟡隐式挖掘" }
+
+    cross_organization_flows:
+      - flow_id: "FL-PAY-C01"
+        name: "跨机构收款完整流程"
+        flow_type: "cross_org"
+        organizations: ["交易平台","支付机构","网联","付款行","央行"]
+        trigger: "用户下单"
+        steps:
+          - { step_no: 1, from: "用户", to: "平台", action: "下单", data: "订单", protocol: "HTTPS" }
+          - { step_no: 2, from: "平台", to: "支付机构", action: "支付请求", data: "账单", protocol: "API" }
+          - { step_no: 3, from: "支付机构", to: "网联", action: "协议支付", data: "协议号", protocol: "网联协议" }
+          - { step_no: 4, from: "网联", to: "付款行", action: "转接", data: "支付指令", protocol: "银行间" }
+          - { step_no: 5, from: "付款行", to: "网联", action: "扣款结果", data: "成功/失败", protocol: "银行间" }
+          - { step_no: 6, from: "网联", to: "央行", action: "即时转账", data: "清算净额", protocol: "大额系统" }
+          - { step_no: 7, from: "央行", to: "网联", action: "结算结果", data: "动账通知", protocol: "SAPS" }
+          - { step_no: 8, from: "支付机构", to: "商户", action: "T+1结算", data: "结算资金", protocol: "结算协议" }
+        mermaid: |
+          sequenceDiagram
+            participant U as 用户
+            participant P as 平台
+            participant A as 支付机构
+            participant N as 网联
+            participant B as 付款行
+            participant C as 央行
+            U->>P: 下单
+            P->>A: 支付请求
+            A->>N: 协议支付
+            N->>B: 转接
+            B-->>N: 扣款结果
+            N->>N: 实时轧差
+            N->>C: 即时转账
+            C-->>N: 结算成功
+            N-->>A: 动账通知
+            A-->>P: 支付成功
+            A->>商户: T+1结算
+
+  # ===== Part17: 业务数据对象 =====
+  part17_business_data_objects:
+    description: "支付清算完整数据对象清单"
+    object_classification:
+      documents: ["ENT-PAY-001商品","ENT-PAY-002订单","ENT-PAY-003账单","ENT-PAY-004支付单","ENT-PAY-005履约单","ENT-PAY-006清算单","ENT-PAY-007账务记录","ENT-PAY-008结算单","ENT-PAY-009提现单"]
+      accounts: ["ENT-PAY-010央行清算账户","ENT-PAY-011银行结算账户","ENT-PAY-012支付账户","ENT-PAY-013企业虚拟账户"]
+      funds: ["ENT-PAY-014清算资金","ENT-PAY-015备付金"]
+      quotas: ["ENT-PAY-016映射额度","ENT-PAY-017可用额度","ENT-PAY-018收付净额"]
+
+    data_objects:
+      - object_id: "ENT-PAY-002"
+        name: "订单"
+        object_type: "单据类"
+        annotation: "📗显式"
+        fields:
+          - { field_name: "订单ID", type: "string", required: true, description: "唯一标识", semantic_role: "PRIMARY_KEY" }
+          - { field_name: "用户ID", type: "string", required: true, description: "下单用户", semantic_role: "REFERENCE" }
+          - { field_name: "实付金额", type: "decimal", required: true, description: "实际支付", semantic_role: "AMOUNT" }
+          - { field_name: "订单状态", type: "enum", required: true, description: "待支付/已支付/待配送/配送中/已送达/已完成", semantic_role: "STATUS", enum_values: ["待支付","已支付","待配送","配送中","已送达","已完成"] }
+          - { field_name: "子单列表", type: "array", required: false, description: "拆分子单" }
+        lifecycle: { create: "SC-PAY-002", read: "查询", update: "状态变更", archive: "归档", delete: "不删除" }
+        cross_scene_bloodline:
+          - { produced_in: "SC-PAY-002", consumed_in: ["SC-PAY-003","SC-PAY-006","SC-PAY-008"] }
+        state_machine_ref: "订单状态机"
+
+      - object_id: "ENT-PAY-004"
+        name: "支付单"
+        object_type: "单据类"
+        annotation: "📗显式"
+        fields:
+          - { field_name: "支付单ID", type: "string", required: true, description: "唯一标识", semantic_role: "PRIMARY_KEY" }
+          - { field_name: "账单ID", type: "string", required: true, description: "关联账单", semantic_role: "REFERENCE" }
+          - { field_name: "支付方式", type: "enum", required: true, description: "微信/支付宝/银行卡" }
+          - { field_name: "支付金额", type: "decimal", required: true, description: "支付金额", semantic_role: "AMOUNT" }
+          - { field_name: "支付状态", type: "enum", required: true, description: "支付请求中/支付成功/支付失败", semantic_role: "STATUS" }
+          - { field_name: "渠道流水号", type: "string", required: true, description: "渠道返回流水", semantic_role: "IDEMPOTENT_KEY" }
+        lifecycle: { create: "SC-PAY-003", read: "查询", update: "支付结果", archive: "归档", delete: "不删除" }
+        state_machine_ref: "支付单状态机"
+
+      - object_id: "ENT-PAY-006"
+        name: "清算单"
+        object_type: "单据类"
+        annotation: "📗显式"
+        fields:
+          - { field_name: "清算单ID", type: "string", required: true, description: "唯一标识", semantic_role: "PRIMARY_KEY" }
+          - { field_name: "订单信息", type: "object", required: true, description: "订单数据" }
+          - { field_name: "账单信息", type: "object", required: true, description: "账单数据" }
+          - { field_name: "支付信息", type: "object", required: true, description: "支付数据" }
+          - { field_name: "履约信息", type: "object", required: true, description: "履约数据" }
+          - { field_name: "清分状态", type: "enum", required: true, description: "待清分/清分中/清分完成/待记账", semantic_role: "STATUS" }
+          - { field_name: "清分结果", type: "object", required: false, description: "商家应结算+抽佣+优惠分摊" }
+        lifecycle: { create: "SC-PAY-008", read: "查询", update: "清分状态", archive: "归档", delete: "不删除" }
+        state_machine_ref: "清算单状态机"
+
+      - object_id: "ENT-PAY-010"
+        name: "央行清算账户(SAPS管理)"
+        object_type: "账户类"
+        annotation: "📗显式"
+        fields:
+          - { field_name: "账户ID", type: "string", required: true, description: "央行清算账户标识", semantic_role: "PRIMARY_KEY" }
+          - { field_name: "机构ID", type: "string", required: true, description: "所属银行/支付机构", semantic_role: "REFERENCE" }
+          - { field_name: "账户余额", type: "decimal", required: true, description: "余额", semantic_role: "AMOUNT" }
+          - { field_name: "账户类型", type: "enum", required: true, description: "准备金/备付金/清算往来" }
+        lifecycle: { create: "央行开户", read: "查询", update: "清算划拨", archive: "无", delete: "无" }
+
+      - object_id: "ENT-PAY-012"
+        name: "支付账户"
+        object_type: "账户类"
+        annotation: "📗显式"
+        fields:
+          - { field_name: "账户ID", type: "string", required: true, description: "支付账户标识", semantic_role: "PRIMARY_KEY" }
+          - { field_name: "用户ID", type: "string", required: true, description: "持有人", semantic_role: "REFERENCE" }
+          - { field_name: "余额", type: "decimal", required: true, description: "虚拟余额(真金在央行备付金)", semantic_role: "AMOUNT" }
+          - { field_name: "账户类型", type: "enum", required: true, description: "一类/二类/三类", enum_values: ["一类","二类","三类"] }
+        lifecycle: { create: "支付机构开户", read: "查询", update: "支付/充值/提现", archive: "销户", delete: "销户" }
+
+      - object_id: "ENT-PAY-017"
+        name: "可用额度"
+        object_type: "额度类"
+        annotation: "📗显式"
+        fields:
+          - { field_name: "额度ID", type: "string", required: true, description: "额度标识", semantic_role: "PRIMARY_KEY" }
+          - { field_name: "支付机构ID", type: "string", required: true, description: "所属机构", semantic_role: "REFERENCE" }
+          - { field_name: "可用金额", type: "decimal", required: true, description: "可用于付款的最大金额=映射额度+收付净额", semantic_role: "AMOUNT" }
+          - { field_name: "计算公式", type: "string", required: true, description: "可用额度=映射额度+收付净额(入金-出金)" }
+        lifecycle: { create: "初始映射", read: "查询", update: "实时清算增减", archive: "无", delete: "无" }
+
+      - object_id: "ENT-PAY-018"
+        name: "收付净额"
+        object_type: "额度类"
+        annotation: "📗显式"
+        fields:
+          - { field_name: "净额ID", type: "string", required: true, description: "净额标识", semantic_role: "PRIMARY_KEY" }
+          - { field_name: "支付机构ID", type: "string", required: true, description: "所属机构", semantic_role: "REFERENCE" }
+          - { field_name: "收付净额", type: "decimal", required: true, description: "入金金额-出金金额,正值净流入/负值净流出", semantic_role: "AMOUNT" }
+          - { field_name: "清算场次", type: "string", required: true, description: "场次编号(如2018060401)" }
+        lifecycle: { create: "清算场次开始", read: "查询", update: "实时登记收付", archive: "场次结束归零", delete: "无" }
+
+  # ===== Part18: 业务信息流转 =====
+  part18_business_info_flow:
+    description: "业务流程流动导致的信息流变动"
+    intra_scene_info_flows:
+      - scene_id: "SC-PAY-005"
+        scene_name: "支付处理"
+        info_flows:
+          - { info_id: "IF-001", from_actor: "支付机构", to_actor: "网联", info_object: "协议支付指令+协议号", info_type: "请求", trigger: "支付请求", annotation: "📗显式" }
+          - { info_id: "IF-002", from_actor: "网联", to_actor: "付款行", info_object: "转接支付指令", info_type: "请求", trigger: "网联接收", annotation: "📗显式" }
+          - { info_id: "IF-003", from_actor: "付款行", to_actor: "网联", info_object: "扣款结果", info_type: "响应", trigger: "银行扣款", annotation: "📗显式" }
+          - { info_id: "IF-004", from_actor: "网联", to_actor: "网联RCMP", info_object: "账务登记", info_type: "事件", trigger: "扣款成功", annotation: "📗显式" }
+      - scene_id: "SC-PAY-008"
+        scene_name: "清分计算"
+        info_flows:
+          - { info_id: "IF-005", from_actor: "清算中心", to_actor: "计费模型", info_object: "清算单(订单+账单+支付+履约)", info_type: "请求", trigger: "履约完成", annotation: "📗显式" }
+          - { info_id: "IF-006", from_actor: "计费模型", to_actor: "清算中心", info_object: "清分结果(商家应结算+抽佣+优惠分摊)", info_type: "响应", trigger: "计费完成", annotation: "📗显式" }
+      - scene_id: "SC-PAY-013"
+        scene_name: "央行定时结算"
+        info_flows:
+          - { info_id: "IF-007", from_actor: "网联", to_actor: "央行SAPS", info_object: "即时转账指令(清算净额)", info_type: "请求", trigger: "9:00/15:00场次", annotation: "📗显式" }
+          - { info_id: "IF-008", from_actor: "央行SAPS", to_actor: "网联", info_object: "结算结果+动账通知", info_type: "响应", trigger: "SAPS完成划拨", annotation: "📗显式" }
+
+    cross_scene_info_flows:
+      - { from_scene: "SC-PAY-005", to_scene: "SC-PAY-006", info_objects: ["支付成功结果"], flow_trigger: "扣款成功", timing: "同步", annotation: "📗显式" }
+      - { from_scene: "SC-PAY-006", to_scene: "SC-PAY-008", info_objects: ["清算单(含支付+履约信息)"], flow_trigger: "履约完成", timing: "异步", annotation: "📗显式" }
+      - { from_scene: "SC-PAY-008", to_scene: "SC-PAY-009", info_objects: ["清分结果"], flow_trigger: "清分完成", timing: "同步", annotation: "📗显式" }
+      - { from_scene: "SC-PAY-012", to_scene: "SC-PAY-013", info_objects: ["清算净额"], flow_trigger: "9:00/15:00场次", timing: "定时", annotation: "📗显式" }
+      - { from_scene: "SC-PAY-013", to_scene: "SC-PAY-010", info_objects: ["动账通知"], flow_trigger: "结算成功", timing: "异步", annotation: "🟡隐式挖掘·依据:文章2'结算后下发动账通知'+文章2'T+1结算'交叉印证" }
+
+    info_state_association:
+      - { info_object: "可用额度", state_machine: "网联清算额度", state: "实时清算中", value_or_behavior: "收款增加/付款减少,实时增减", annotation: "📗显式" }
+      - { info_object: "可用额度", state_machine: "网联清算额度", state: "结算完成", value_or_behavior: "更新为新映射额度=上次场末可用额度", annotation: "📗显式" }
+      - { info_object: "收付净额", state_machine: "网联清算额度", state: "结算完成", value_or_behavior: "归零,进入新场次", annotation: "📗显式" }
+      - { info_object: "支付单状态", state_machine: "支付单", state: "支付成功", value_or_behavior: "触发核销优惠券+订单状态变更", annotation: "📗显式" }
+      - { info_object: "清算单状态", state_machine: "清算单", state: "清分完成", value_or_behavior: "触发账务记账", annotation: "📗显式" }
+
+    info_rule_association:
+      - { info_object: "可用额度", related_rule: "BR-PAY-003网联恒等式", rule_effect: "可用额度=映射额度+收付净额,实时计算", annotation: "📗显式" }
+      - { info_object: "支付账户余额", related_rule: "BR-PAY-006支付账户不透支", rule_effect: "余额不得为负", annotation: "📗显式" }
+      - { info_object: "备付金", related_rule: "BR-PAY-001备付金集中存管", rule_effect: "100%存管至央行", annotation: "📗显式" }
+      - { info_object: "账务记录", related_rule: "BR-PAY-008复式记账", rule_effect: "有借必有贷,借贷必相等", annotation: "📗显式" }
+
+    mermaid_info_flow: |
+      flowchart LR
+        A[SC-005支付处理] -->|支付成功| B[SC-006回调]
+        B -->|清算单| C[SC-008清分]
+        C -->|清分结果| D[SC-009记账]
+        A -->|清算指令| E[SC-012网联实时清算]
+        E -->|清算净额| F[SC-013央行结算]
+        F -->|动账通知| G[SC-010商户结算]
+
+  # ===== Part19: 业务规则 =====
+  part19_business_rules:
+    description: "完整业务规则清单"
+    rule_classification:
+      account_fund_rules: ["BR-PAY-001","BR-PAY-006","BR-PAY-007"]
+      clearing_settlement_rules: ["BR-PAY-002","BR-PAY-003","BR-PAY-004","BR-PAY-005"]
+      accounting_rules: ["BR-PAY-008","BR-PAY-009","BR-PAY-010","BR-PAY-011"]
+      security_compliance_rules: ["BR-PAY-012","BR-PAY-013","BR-PAY-014"]
+      business_constraint_rules: ["BR-PAY-015"]
+
+    rules:
+      - { rule_id: "BR-PAY-001", name: "备付金集中存管", rule_type: "账户资金规则", annotation: "📗显式", trigger_condition: "支付机构收取客户备付金", action: "100%缴存至央行备付金专用存款账户(2019年1月后)", related_entities: ["ENT-PAY-015备付金","ENT-PAY-010央行清算账户"], priority: "高" }
+      - { rule_id: "BR-PAY-002", name: "断直连", rule_type: "清算结算规则", annotation: "📗显式", trigger_condition: "支付机构需进行跨行清算", action: "不得直接接入银行,必须通过网联/银联清算", related_entities: ["ENT-PAY-016映射额度"], priority: "高" }
+      - { rule_id: "BR-PAY-003", name: "网联恒等式", rule_type: "清算结算规则", annotation: "📗显式", trigger_condition: "网联实时清算", action: "可用额度=映射额度+收付净额(入金-出金)", related_entities: ["ENT-PAY-016映射额度","ENT-PAY-017可用额度","ENT-PAY-018收付净额"], related_state_machines: ["网联清算额度"], priority: "高" }
+      - { rule_id: "BR-PAY-004", name: "网联清算批次", rule_type: "清算结算规则", annotation: "📗显式", trigger_condition: "网联清算", action: "24批次/天,每小时1批,H+2下发清算文件", related_flows: ["FL-PAY-C01"], priority: "中" }
+      - { rule_id: "BR-PAY-005", name: "央行定时结算", rule_type: "清算结算规则", annotation: "📗显式", trigger_condition: "9:00和15:00结算场次", action: "网联向央行大额系统提交即时转账,完成资金划拨", related_entities: ["ENT-PAY-010央行清算账户"], related_state_machines: ["网联清算额度"], related_scenarios: ["SC-PAY-013"], priority: "高" }
+      - { rule_id: "BR-PAY-006", name: "支付账户不透支", rule_type: "账户资金规则", annotation: "📗显式", trigger_condition: "支付账户操作", action: "不得透支,不得出借/出租/出售", related_entities: ["ENT-PAY-012支付账户"], priority: "高" }
+      - { rule_id: "BR-PAY-007", name: "账户分类管理", rule_type: "账户资金规则", annotation: "📗显式", trigger_condition: "开立支付/结算账户", action: "按验证要素分为一类/二类/三类(支付账户)或基本/一般/专用/临时(企业结算账户)", related_entities: ["ENT-PAY-011银行结算账户","ENT-PAY-012支付账户"], priority: "中" }
+      - { rule_id: "BR-PAY-008", name: "复式记账", rule_type: "会计账务规则", annotation: "📗显式", trigger_condition: "账务记账", action: "有借必有贷,借贷必相等", related_entities: ["ENT-PAY-007账务记录"], priority: "高" }
+      - { rule_id: "BR-PAY-009", name: "借贷方向", rule_type: "会计账务规则", annotation: "📗显式", trigger_condition: "记账", action: "资产/费用类增加记借方;负债/所有者权益/收入类增加记贷方", related_entities: ["ENT-PAY-007账务记录"], priority: "中" }
+      - { rule_id: "BR-PAY-010", name: "会计恒等式", rule_type: "会计账务规则", annotation: "📗显式", trigger_condition: "试算平衡", action: "资产=负债+所有者权益;资产+费用=负债+所有者权益+收入", priority: "中" }
+      - { rule_id: "BR-PAY-011", name: "日切结账", rule_type: "会计账务规则", annotation: "📗显式", trigger_condition: "记账周期结束(日/月/季/年)", action: "结清损益类账户,结出资产负债所有者权益发生额和余额,结转下期", priority: "中" }
+      - { rule_id: "BR-PAY-012", name: "出款先扣账", rule_type: "安全合规规则", annotation: "📗显式", trigger_condition: "付款业务", action: "必须先扣账再出款,统一由账务中心调用", related_flows: ["FL-PAY-001"], priority: "高" }
+      - { rule_id: "BR-PAY-013", name: "重出严格把控", rule_type: "安全合规规则", annotation: "📗显式", trigger_condition: "出款失败重出", action: "重出操作严格把控", priority: "高" }
+      - { rule_id: "BR-PAY-014", name: "五层对账", rule_type: "安全合规规则", annotation: "📗显式", trigger_condition: "日终对账", action: "交易平台↔支付机构↔清算机构↔银行↔央行五层对账", related_scenarios: ["SC-PAY-016"], priority: "高" }
+      - { rule_id: "BR-PAY-015", name: "退款优先原路", rule_type: "业务约束规则", annotation: "📗显式", trigger_condition: "退款", action: "优先原路退回,失败可转退转付", related_flows: ["FL-PAY-B02"], priority: "中" }
+
+  # ===== Part20: 角色操作矩阵 =====
+  part20_role_operation_matrix:
+    description: "角色×状态×操作矩阵——业务流程变动涉及的业务系统角色操作矩阵"
+    matrix:
+      # 用户角色
+      - { role: "用户", role_type: "primary", state: "待支付", operations: [{ operation: "选择支付方式", available: true, type: "更新", annotation: "📗显式" }, { operation: "输入密码", available: true, type: "创建", annotation: "📗显式" }, { operation: "确认支付", available: true, type: "创建", annotation: "📗显式" }], data_visibility: ["订单","账单","支付方式"] }
+      - { role: "用户", role_type: "primary", state: "已支付", operations: [{ operation: "查看订单", available: true, type: "读取", annotation: "📗显式" }, { operation: "取消订单", available: true, type: "更新", annotation: "📗显式" }], data_visibility: ["订单","支付单","配送进度"] }
+      - { role: "用户", role_type: "primary", state: "已结算", operations: [{ operation: "查看余额", available: true, type: "读取", annotation: "📗显式" }, { operation: "发起提现", available: true, type: "创建", annotation: "📗显式" }], data_visibility: ["结算单","余额"] }
+      # 商户角色
+      - { role: "商户", role_type: "primary", state: "待接单", operations: [{ operation: "查看订单", available: true, type: "读取", annotation: "📗显式" }, { operation: "准备商品", available: true, type: "更新", annotation: "📗显式" }], data_visibility: ["订单","商品"] }
+      - { role: "商户", role_type: "primary", state: "已结算", operations: [{ operation: "查看清分结果", available: true, type: "读取", annotation: "📗显式" }, { operation: "查看余额", available: true, type: "读取", annotation: "📗显式" }, { operation: "发起提现", available: true, type: "创建", annotation: "📗显式" }], data_visibility: ["清分结果","结算单","余额"] }
+      # 服务平台角色
+      - { role: "服务平台", role_type: "primary", state: "待支付", operations: [{ operation: "生成账单", available: true, type: "创建", annotation: "📗显式" }, { operation: "获取收银台", available: true, type: "读取", annotation: "📗显式" }], data_visibility: ["订单","账单"] }
+      - { role: "服务平台清算中心", role_type: "system", state: "待清分", operations: [{ operation: "清分计算", available: true, type: "创建", annotation: "📗显式" }, { operation: "计费规则匹配", available: true, type: "读取", annotation: "📗显式" }, { operation: "生成清分结果", available: true, type: "创建", annotation: "📗显式" }], data_visibility: ["清算单","计费规则","清分结果"] }
+      - { role: "服务平台账务系统", role_type: "system", state: "待入账", operations: [{ operation: "记账", available: true, type: "创建", annotation: "📗显式" }, { operation: "更新账户余额", available: true, type: "更新", annotation: "📗显式" }], data_visibility: ["清分结果","账务记录","账户余额"] }
+      # 支付机构角色
+      - { role: "支付机构", role_type: "primary", state: "支付请求中", operations: [{ operation: "接收支付请求", available: true, type: "读取", annotation: "📗显式" }, { operation: "提交网联", available: true, type: "创建", annotation: "📗显式" }], data_visibility: ["支付请求","协议号"] }
+      - { role: "支付机构", role_type: "primary", state: "支付成功", operations: [{ operation: "返回成功", available: true, type: "更新", annotation: "📗显式" }, { operation: "T+1商户结算", available: true, type: "创建", annotation: "📗显式" }], data_visibility: ["支付单","结算单"] }
+      # 网联角色
+      - { role: "网联", role_type: "primary", state: "实时清算中", operations: [{ operation: "实时轧差", available: true, type: "更新", annotation: "📗显式" }, { operation: "更新可用额度", available: true, type: "更新", annotation: "📗显式" }, { operation: "RCMP账务登记", available: true, type: "创建", annotation: "📗显式" }], data_visibility: ["清算指令","可用额度","收付净额"] }
+      - { role: "网联", role_type: "primary", state: "结算场次", operations: [{ operation: "计算净额", available: true, type: "读取", annotation: "📗显式" }, { operation: "提交央行即时转账", available: true, type: "创建", annotation: "📗显式" }], data_visibility: ["清算净额","场次编号"] }
+      # 央行角色
+      - { role: "央行", role_type: "primary", state: "结算场次", operations: [{ operation: "即时转账", available: true, type: "更新", annotation: "📗显式" }, { operation: "借记付差方", available: true, type: "更新", annotation: "📗显式" }, { operation: "贷记收差方", available: true, type: "更新", annotation: "📗显式" }], data_visibility: ["清算账户","备付金账户","即时转账指令"] }
+      - { role: "央行", role_type: "primary", state: "结算完成", operations: [{ operation: "更新清算账户余额", available: true, type: "更新", annotation: "📗显式" }, { operation: "下发动账通知", available: true, type: "创建", annotation: "📗显式" }], data_visibility: ["清算账户","动账通知"] }
+      # 付款行角色
+      - { role: "付款行", role_type: "primary", state: "收到扣款请求", operations: [{ operation: "校验协议号", available: true, type: "读取", annotation: "📗显式" }, { operation: "账务核心扣款", available: true, type: "更新", annotation: "📗显式" }, { operation: "返回结果", available: true, type: "创建", annotation: "📗显式" }], data_visibility: ["协议号","账户余额","扣款结果"] }
+
+    operation_detail_cards:
+      - { card_id: "OC-001", role: "用户", state: "待支付", operation: "确认支付", entry_point: "收银台确认按钮", precondition: "已选择支付方式+已输入密码", visible_data: ["订单金额","支付方式"], action_steps: ["点击确认","发起支付指令"], postcondition: "支付单生成(支付请求中)", state_transition: "订单:待支付→支付请求中", exception_handling: "支付失败提示用户", related_scenario: "SC-PAY-003", annotation: "📗显式" }
+      - { card_id: "OC-002", role: "网联", state: "实时清算中", operation: "实时轧差", entry_point: "网联清算系统", precondition: "映射额度存在", visible_data: ["收付指令","可用额度"], action_steps: ["接收收付指令","轧差计算","更新可用额度"], postcondition: "可用额度更新", state_transition: "网联额度:初始→实时清算中", exception_handling: "可用额度不足拒绝", related_scenario: "SC-PAY-012", annotation: "📗显式" }
+      - { card_id: "OC-003", role: "央行", state: "结算场次", operation: "即时转账", entry_point: "SAPS系统", precondition: "9:00/15:00场次到达+网联提交净额", visible_data: ["清算净额","清算账户余额"], action_steps: ["接收即时转账指令","借记付差方清算账户","贷记收差方清算账户","完成资金划拨"], postcondition: "清算账户余额更新", state_transition: "网联额度:结算场次→结算完成", exception_handling: "备付金不足进入排队解救", related_scenario: "SC-PAY-013", annotation: "📗显式" }
+      - { card_id: "OC-004", role: "服务平台清算中心", state: "待清分", operation: "清分计算", entry_point: "清算中心系统", precondition: "履约完成+清算单生成", visible_data: ["清算单(订单+账单+支付+履约)","计费规则"], action_steps: ["接收清算单","计费模型计算(商家应结算+抽佣+优惠分摊)","查找计费规则","执行清分","生成清分结果"], postcondition: "清分结果生成", state_transition: "清算单:待清分→清分完成", exception_handling: "计费规则缺失报错", related_scenario: "SC-PAY-008", annotation: "📗显式" }
+      - { card_id: "OC-005", role: "付款行", state: "收到扣款请求", operation: "账务核心扣款", entry_point: "银行支付系统", precondition: "协议号校验通过", visible_data: ["协议号","账户余额","交易金额"], action_steps: ["校验协议号","扣减付款人账户余额","登记账务记录","返回处理结果"], postcondition: "账户余额扣减", state_transition: "付款行账户余额-", exception_handling: "余额不足返回失败", related_scenario: "SC-PAY-005", annotation: "📗显式" }
+
+    coverage_check:
+      role_state_coverage: "7角色×5状态全覆盖,无空白"
+      operation_state_coverage: "每个FN在可执行状态有标注"
+      data_role_coverage: "每角色可见数据已标注"
+      detail_card_completeness: "5个关键操作详情卡完整"
+
+  # ===== 图文交叉印证报告(本次无图片解析,记录待补充) =====
+  cross_check_report:
+    description: "用户上传2张图片但workspace未找到本地文件,未执行S8-IMAGE解析。后续补充图片后执行图文交叉印证。v1.1.0新增S9-PAGE-IMAGE页面图片扫描(见sub_clearing_settlement.yml的s9_cross_check_report)"
+    enabled: false
+    checks: []
+    conflicts: []
+    v1_1_0_update:
+      s9_page_image_scan: "见 sub_clearing_settlement.yml#s9_cross_check_report(128张图片扫描完成,图文一致率92%)"
+      note: "主文件cross_check保持disabled(无用户上传图片),子域文件已通过agent-browser完成页面图片扫描"

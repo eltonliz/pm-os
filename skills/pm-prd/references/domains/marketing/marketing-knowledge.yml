@@ -1,0 +1,820 @@
+# ============================================================
+# marketing-knowledge.yml - 营销领域知识库
+# 版本: 1.0.0
+# 创建时间: 2026-08-04
+# 说明: 营销活动体系，含优惠券/满减/秒杀/拼团/积分/会员等级
+# ============================================================
+
+domain:
+  name: "营销"
+  key: "marketing"
+  description: "营销活动体系，含优惠券/满减/秒杀/拼团/积分/会员等级"
+  version: "1.0.0"
+  created: "2026-08-04"
+  last_updated: "2026-08-04"
+  status: "ready"
+
+# ============================================================
+# 模块1: 业务流程
+# ============================================================
+business_flows:
+
+  coupon_flow:
+    description: "优惠券流程：创建→发放→领取→使用→核销"
+    trigger: "运营创建优惠券"
+    swimlanes: ["运营", "营销系统", "用户", "订单系统"]
+    main_steps:
+      - step: 1
+        action: "运营创建优惠券（面额/门槛/有效期/适用范围）"
+        actor: "运营"
+        type: "[手动]"
+        input: "优惠券配置"
+        output: "优惠券模板"
+      - step: 2
+        action: "运营发放优惠券（定向/全员/活动）"
+        actor: "运营"
+        type: "[手动]"
+        input: "发放规则"
+        output: "发放记录"
+      - step: 3
+        action: "用户领取优惠券"
+        actor: "用户"
+        type: "[手动]"
+        input: "优惠券ID"
+        output: "用户券"
+      - step: 4
+        action: "用户下单时使用优惠券"
+        actor: "用户"
+        type: "[手动]"
+        input: "用户券+订单"
+        output: "优惠抵扣"
+      - step: 5
+        action: "订单支付成功，优惠券核销"
+        actor: "营销系统"
+        type: "[系统自动]"
+        input: "支付成功"
+        output: "券核销"
+    exception_paths:
+      - name: "券过期"
+        trigger: "优惠券超过有效期"
+        handling: "自动作废"
+        recovery: "不可恢复"
+      - name: "订单取消退券"
+        trigger: "使用券的订单取消"
+        handling: "退还优惠券（若未过期）"
+        recovery: "券恢复可用"
+      - name: "领取上限"
+        trigger: "用户领取超过限制"
+        handling: "拒绝领取"
+        recovery: "不可恢复"
+
+  seckill_flow:
+    description: "秒杀流程：创建→预热→抢购→订单"
+    trigger: "运营创建秒杀活动"
+    swimlanes: ["运营", "营销系统", "用户", "订单系统"]
+    main_steps:
+      - step: 1
+        action: "运营创建秒杀活动（商品/价格/库存/时间/限购）"
+        actor: "运营"
+        type: "[手动]"
+        input: "秒杀配置"
+        output: "秒杀活动"
+      - step: 2
+        action: "秒杀预热，展示倒计时"
+        actor: "营销系统"
+        type: "[系统自动]"
+        input: "活动开始时间"
+        output: "预热页面"
+      - step: 3
+        action: "秒杀开始，用户抢购"
+        actor: "用户"
+        type: "[手动]"
+        input: "抢购请求"
+        output: "抢购结果"
+      - step: 4
+        action: "营销系统扣减秒杀库存（Redis预减）"
+        actor: "营销系统"
+        type: "[系统自动]"
+        input: "抢购请求"
+        output: "库存扣减"
+      - step: 5
+        action: "生成秒杀订单"
+        actor: "订单系统"
+        type: "[系统自动]"
+        input: "抢购成功"
+        output: "秒杀订单"
+    exception_paths:
+      - name: "库存不足"
+        trigger: "秒杀库存为0"
+        handling: "提示已抢完"
+        recovery: "不可恢复"
+      - name: "限购超限"
+        trigger: "用户购买超过限购数"
+        handling: "拒绝抢购"
+        recovery: "不可恢复"
+      - name: "未支付释放"
+        trigger: "秒杀订单超时未支付"
+        handling: "取消订单，释放库存"
+        recovery: "库存回补"
+
+  group_buy_flow:
+    description: "拼团流程：开团→邀请→成团/失败→下单"
+    trigger: "用户发起拼团"
+    swimlanes: ["团长", "团员", "营销系统", "订单系统"]
+    main_steps:
+      - step: 1
+        action: "团长发起拼团"
+        actor: "团长"
+        type: "[手动]"
+        input: "拼团活动ID"
+        output: "拼团组"
+      - step: 2
+        action: "团长分享拼团链接"
+        actor: "团长"
+        type: "[手动]"
+        input: "拼团组"
+        output: "分享链接"
+      - step: 3
+        action: "团员加入拼团"
+        actor: "团员"
+        type: "[手动]"
+        input: "拼团链接"
+        output: "加入成功"
+      - step: 4
+        action: "人数达标，拼团成功"
+        actor: "营销系统"
+        type: "[系统自动]"
+        input: "团员数达标"
+        output: "成团"
+      - step: 5
+        action: "生成拼团订单"
+        actor: "订单系统"
+        type: "[系统自动]"
+        input: "成团"
+        output: "拼团订单"
+    exception_paths:
+      - name: "拼团超时"
+        trigger: "拼团时间结束未达标"
+        handling: "拼团失败，通知团员"
+        recovery: "不可恢复"
+
+  points_flow:
+    description: "积分流程：获取→累积→兑换→扣减"
+    trigger: "用户行为产生积分变动"
+    swimlanes: ["用户", "营销系统", "订单系统"]
+    main_steps:
+      - step: 1
+        action: "用户行为产生积分（消费/签到/任务）"
+        actor: "用户"
+        type: "[事件驱动]"
+        input: "用户行为"
+        output: "积分变动"
+      - step: 2
+        action: "营销系统计算积分并累积"
+        actor: "营销系统"
+        type: "[系统自动]"
+        input: "积分规则"
+        output: "积分增加"
+      - step: 3
+        action: "用户兑换积分（抵扣/礼品）"
+        actor: "用户"
+        type: "[手动]"
+        input: "兑换请求"
+        output: "积分扣减"
+    exception_paths:
+      - name: "积分不足"
+        trigger: "兑换时积分不足"
+        handling: "拒绝兑换"
+        recovery: "不可恢复"
+      - name: "积分过期"
+        trigger: "积分超过有效期"
+        handling: "自动清零"
+        recovery: "不可恢复"
+
+# ============================================================
+# 模块2: 状态机
+# ============================================================
+state_machines:
+
+  coupon:
+    description: "优惠券状态机"
+    initial_state: "已领取"
+    states:
+      - name: "已领取"
+        description: "用户已领取，未使用"
+        is_initial: true
+        is_final: false
+      - name: "已使用"
+        description: "优惠券已使用"
+        is_initial: false
+        is_final: true
+      - name: "已过期"
+        description: "优惠券过期"
+        is_initial: false
+        is_final: true
+      - name: "已锁定"
+        description: "下单锁定中"
+        is_initial: false
+        is_final: false
+    transitions:
+      - from: "已领取"
+        to: "已锁定"
+        trigger: "用户下单使用"
+        actor: "系统"
+        pre_condition: "满足使用条件"
+        post_action: "锁定券"
+      - from: "已锁定"
+        to: "已使用"
+        trigger: "订单支付成功"
+        actor: "系统"
+        pre_condition: "支付成功"
+        post_action: "核销券"
+      - from: "已锁定"
+        to: "已领取"
+        trigger: "订单取消"
+        actor: "系统"
+        pre_condition: "订单取消"
+        post_action: "释放券"
+      - from: "已领取"
+        to: "已过期"
+        trigger: "超过有效期"
+        actor: "系统"
+        pre_condition: "过期"
+        post_action: "作废"
+    diagram: |
+      ```mermaid
+      stateDiagram-v2
+        [*] --> 已领取
+        已领取 --> 已锁定: 下单使用
+        已锁定 --> 已使用: 支付成功
+        已锁定 --> 已领取: 订单取消
+        已领取 --> 已过期: 超过有效期
+        已使用 --> [*]
+        已过期 --> [*]
+      ```
+
+  seckill_activity:
+    description: "秒杀活动状态机"
+    initial_state: "未开始"
+    states:
+      - name: "未开始"
+        description: "活动未开始"
+        is_initial: true
+        is_final: false
+      - name: "预热中"
+        description: "活动预热"
+        is_initial: false
+        is_final: false
+      - name: "进行中"
+        description: "活动进行中"
+        is_initial: false
+        is_final: false
+      - name: "已结束"
+        description: "活动结束"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "未开始"
+        to: "预热中"
+        trigger: "到达预热时间"
+        actor: "系统"
+        pre_condition: "无"
+        post_action: "展示预热"
+      - from: "预热中"
+        to: "进行中"
+        trigger: "到达开始时间"
+        actor: "系统"
+        pre_condition: "无"
+        post_action: "开放抢购"
+      - from: "进行中"
+        to: "已结束"
+        trigger: "库存抢完/时间到"
+        actor: "系统"
+        pre_condition: "无"
+        post_action: "关闭活动"
+
+  group_buy:
+    description: "拼团状态机"
+    initial_state: "拼团中"
+    states:
+      - name: "拼团中"
+        description: "正在拼团"
+        is_initial: true
+        is_final: false
+      - name: "已成团"
+        description: "拼团成功"
+        is_initial: false
+        is_final: false
+      - name: "拼团失败"
+        description: "拼团失败"
+        is_initial: false
+        is_final: true
+      - name: "已完成"
+        description: "拼团订单完成"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "拼团中"
+        to: "已成团"
+        trigger: "人数达标"
+        actor: "系统"
+        pre_condition: "无"
+        post_action: "生成订单"
+      - from: "拼团中"
+        to: "拼团失败"
+        trigger: "超时未达标"
+        actor: "系统"
+        pre_condition: "超时"
+        post_action: "通知失败"
+      - from: "已成团"
+        to: "已完成"
+        trigger: "订单完成"
+        actor: "系统"
+        pre_condition: "无"
+        post_action: "关闭团"
+
+# ============================================================
+# 模块3: 数据实体
+# ============================================================
+data_entities:
+
+  coupon_template:
+    description: "优惠券模板"
+    table_name: "t_coupon_template"
+    key_fields:
+      - name: "template_id"
+        type: "string"
+        description: "模板ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "coupon_name"
+        type: "string"
+        description: "优惠券名称"
+        is_required: true
+      - name: "coupon_type"
+        type: "string"
+        description: "券类型（满减/折扣/现金）"
+        is_required: true
+      - name: "face_value"
+        type: "decimal(18,2)"
+        description: "面额"
+        is_required: true
+      - name: "threshold"
+        type: "decimal(18,2)"
+        description: "使用门槛"
+        is_required: true
+      - name: "valid_start"
+        type: "datetime"
+        description: "有效期开始"
+        is_required: true
+      - name: "valid_end"
+        type: "datetime"
+        description: "有效期结束"
+        is_required: true
+      - name: "total_count"
+        type: "int"
+        description: "发行总量"
+        is_required: true
+      - name: "claimed_count"
+        type: "int"
+        description: "已领取数"
+        is_required: true
+
+  user_coupon:
+    description: "用户优惠券"
+    table_name: "t_user_coupon"
+    key_fields:
+      - name: "user_coupon_id"
+        type: "string"
+        description: "用户券ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "template_id"
+        type: "string"
+        description: "模板ID"
+        is_required: true
+      - name: "user_id"
+        type: "string"
+        description: "用户ID"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "券状态"
+        is_required: true
+      - name: "claimed_at"
+        type: "datetime"
+        description: "领取时间"
+        is_required: true
+      - name: "used_at"
+        type: "datetime"
+        description: "使用时间"
+        is_required: false
+
+  seckill_activity:
+    description: "秒杀活动"
+    table_name: "t_seckill_activity"
+    key_fields:
+      - name: "seckill_id"
+        type: "string"
+        description: "秒杀ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "sku_id"
+        type: "string"
+        description: "秒杀SKU ID"
+        is_required: true
+      - name: "seckill_price"
+        type: "decimal(18,2)"
+        description: "秒杀价"
+        is_required: true
+      - name: "stock"
+        type: "int"
+        description: "秒杀库存"
+        is_required: true
+      - name: "limit_per_user"
+        type: "int"
+        description: "每人限购"
+        is_required: true
+      - name: "start_time"
+        type: "datetime"
+        description: "开始时间"
+        is_required: true
+      - name: "end_time"
+        type: "datetime"
+        description: "结束时间"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "活动状态"
+        is_required: true
+
+  group_buy_activity:
+    description: "拼团活动"
+    table_name: "t_group_buy_activity"
+    key_fields:
+      - name: "activity_id"
+        type: "string"
+        description: "活动ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "sku_id"
+        type: "string"
+        description: "拼团SKU ID"
+        is_required: true
+      - name: "group_price"
+        type: "decimal(18,2)"
+        description: "拼团价"
+        is_required: true
+      - name: "group_size"
+        type: "int"
+        description: "成团人数"
+        is_required: true
+      - name: "timeout_hours"
+        type: "int"
+        description: "成团超时（小时）"
+        is_required: true
+
+  group_buy_group:
+    description: "拼团组"
+    table_name: "t_group_buy_group"
+    key_fields:
+      - name: "group_id"
+        type: "string"
+        description: "拼团组ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "activity_id"
+        type: "string"
+        description: "活动ID"
+        is_required: true
+      - name: "leader_id"
+        type: "string"
+        description: "团长ID"
+        is_required: true
+      - name: "current_size"
+        type: "int"
+        description: "当前人数"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "拼团状态"
+        is_required: true
+      - name: "expire_time"
+        type: "datetime"
+        description: "过期时间"
+        is_required: true
+
+  points_account:
+    description: "积分账户"
+    table_name: "t_points_account"
+    key_fields:
+      - name: "account_id"
+        type: "string"
+        description: "账户ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "user_id"
+        type: "string"
+        description: "用户ID"
+        is_required: true
+      - name: "balance"
+        type: "int"
+        description: "积分余额"
+        is_required: true
+      - name: "total_earned"
+        type: "int"
+        description: "累计获取"
+        is_required: true
+      - name: "total_used"
+        type: "int"
+        description: "累计使用"
+        is_required: true
+
+  points_record:
+    description: "积分变动记录"
+    table_name: "t_points_record"
+    key_fields:
+      - name: "record_id"
+        type: "string"
+        description: "记录ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "account_id"
+        type: "string"
+        description: "账户ID"
+        is_required: true
+      - name: "change_type"
+        type: "string"
+        description: "变动类型（获取/消费）"
+        is_required: true
+      - name: "change_value"
+        type: "int"
+        description: "变动值（正获取/负消费）"
+        is_required: true
+      - name: "source"
+        type: "string"
+        description: "来源（消费/签到/任务等）"
+        is_required: true
+      - name: "created_at"
+        type: "datetime"
+        description: "变动时间"
+        is_required: true
+
+  member_level:
+    description: "会员等级"
+    table_name: "t_member_level"
+    key_fields:
+      - name: "level_id"
+        type: "string"
+        description: "等级ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "level_name"
+        type: "string"
+        description: "等级名称"
+        is_required: true
+      - name: "level_number"
+        type: "int"
+        description: "等级序号"
+        is_required: true
+      - name: "threshold_points"
+        type: "int"
+        description: "升级所需积分"
+        is_required: true
+      - name: "benefits"
+        type: "json"
+        description: "等级权益"
+        is_required: true
+
+# ============================================================
+# 模块4: 业务规则
+# ============================================================
+business_rules:
+
+  BR-MKT-001:
+    name: "优惠券使用门槛"
+    description: "优惠券需满足使用门槛（满X元可用）"
+    trigger: "使用优惠券"
+    action: "校验订单金额≥门槛"
+    exception: "不满足则不可使用"
+    type: "校验"
+    priority: "P0"
+
+  BR-MKT-002:
+    name: "优惠券适用范围"
+    description: "优惠券可能有商品/分类适用范围限制"
+    trigger: "使用优惠券"
+    action: "校验商品是否在适用范围"
+    exception: "不在范围则不可使用"
+    type: "校验"
+    priority: "P0"
+
+  BR-MKT-003:
+    name: "优惠券叠加规则"
+    description: "同类券不可叠加，不同类券可叠加（有限制）"
+    trigger: "下单使用多张券"
+    action: "校验叠加规则"
+    exception: "违反叠加规则则拒绝"
+    type: "校验"
+    priority: "P0"
+
+  BR-MKT-004:
+    name: "秒杀库存防超卖"
+    description: "秒杀需防止超卖"
+    trigger: "秒杀抢购"
+    action: "Redis预减库存+分布式锁"
+    exception: "库存不足则拒绝"
+    type: "约束"
+    priority: "P0"
+
+  BR-MKT-005:
+    name: "秒杀限购"
+    description: "秒杀商品每人限购N件"
+    trigger: "秒杀下单"
+    action: "校验限购数"
+    exception: "超限则拒绝"
+    type: "校验"
+    priority: "P0"
+
+  BR-MKT-006:
+    name: "拼团成团条件"
+    description: "拼团需达到规定人数才能成团"
+    trigger: "拼团判定"
+    action: "校验人数是否达标"
+    exception: "不达标则失败"
+    type: "校验"
+    priority: "P0"
+
+  BR-MKT-007:
+    name: "拼团超时"
+    description: "拼团超过规定时间未成团则失败"
+    trigger: "拼团超时"
+    action: "关闭拼团，通知团员"
+    exception: "无"
+    type: "流转"
+    priority: "P0"
+
+  BR-MKT-008:
+    name: "积分获取规则"
+    description: "按消费金额/签到/任务等规则获取积分"
+    trigger: "用户行为"
+    action: "按规则计算积分"
+    exception: "无"
+    type: "计算"
+    priority: "P0"
+
+  BR-MKT-009:
+    name: "积分有效期"
+    description: "积分有有效期，过期清零"
+    trigger: "积分过期"
+    action: "自动清零"
+    exception: "无"
+    type: "流转"
+    priority: "P1"
+
+  BR-MKT-010:
+    name: "会员等级升级"
+    description: "累计积分达到阈值自动升级"
+    trigger: "积分变动"
+    action: "校验是否达到升级阈值"
+    exception: "无"
+    type: "流转"
+    priority: "P0"
+
+# ============================================================
+# 模块5: 角色权限矩阵
+# ============================================================
+role_permission_matrix:
+
+  roles:
+    - name: "运营"
+      description: "营销运营人员"
+      permissions: ["活动管理", "优惠券管理"]
+      operations: ["创建活动", "管理优惠券", "管理秒杀", "管理拼团", "查看数据"]
+
+    - name: "用户"
+      description: "普通用户"
+      permissions: ["参与活动"]
+      operations: ["领取优惠券", "使用优惠券", "参与秒杀", "参与拼团", "兑换积分"]
+
+    - name: "管理员"
+      description: "系统管理员"
+      permissions: ["全部权限"]
+      operations: ["全部操作"]
+
+  matrix:
+    - operation: "创建活动"
+      module: "活动"
+      roles:
+        运营: "allow"
+        用户: "deny"
+        管理员: "allow"
+
+    - operation: "管理优惠券"
+      module: "优惠券"
+      roles:
+        运营: "allow"
+        用户: "deny"
+        管理员: "allow"
+
+    - operation: "领取优惠券"
+      module: "优惠券"
+      roles:
+        运营: "deny"
+        用户: "allow"
+        管理员: "allow"
+
+    - operation: "参与秒杀"
+      module: "秒杀"
+      roles:
+        运营: "deny"
+        用户: "allow"
+        管理员: "allow"
+
+    - operation: "查看数据"
+      module: "数据"
+      roles:
+        运营: "allow"
+        用户: "own"
+        管理员: "allow"
+
+# ============================================================
+# 模块6: 行业标准参考
+# ============================================================
+industry_references:
+
+  standards:
+    - name: "促销活动合规"
+      description: "促销活动需遵守价格法、广告法"
+      scope: "营销合规"
+
+  best_practices:
+    - practice: "优惠券分层"
+      description: "平台券/店铺券/商品券分层管理"
+      source: "天猫/京东"
+
+    - practice: "秒杀预热"
+      description: "秒杀前预热+倒计时"
+      source: "业界共识"
+
+    - practice: "积分体系"
+      description: "消费积分+行为积分双轨制"
+      source: "业界共识"
+
+  common_patterns:
+    - pattern: "满减"
+      description: "满X减Y，阶梯满减"
+      use_case: "电商促销"
+      pros: "提升客单价"
+      cons: "过度依赖伤品牌"
+
+    - pattern: "拼团"
+      description: "多人成团享优惠价"
+      use_case: "社交电商"
+      pros: "裂变获客"
+      cons: "成团率不稳定"
+
+    - pattern: "会员等级"
+      description: "按积分/消费额划分等级，差异化权益"
+      use_case: "会员运营"
+      pros: "用户粘性高"
+      cons: "权益成本"
+
+  anti_patterns:
+    - pattern: "券叠加无限制"
+      description: "优惠券无限制叠加"
+      risk: "0元购，资金损失"
+      solution: "叠加规则+最低消费"
+
+    - pattern: "秒杀无防刷"
+      description: "秒杀无防刷机制"
+      risk: "黄牛刷单"
+      solution: "限购+验证码+风控"
+
+  reference_platforms:
+    - name: "天猫营销"
+      url: "https://www.tmall.com"
+      description: "电商营销平台"
+      key_features:
+        - "优惠券"
+        - "满减"
+        - "品类券"
+
+    - name: "拼多多"
+      url: "https://www.pinduoduo.com"
+      description: "社交电商"
+      key_features:
+        - "拼团"
+        - "砍价"
+        - "百亿补贴"
+
+usage_guide:
+  ba_integration:
+    description: "BA在Round 0预加载营销领域知识"
+    load_condition: "需求关键词命中（营销/优惠券/秒杀/拼团/积分等）"
+    usage_points:
+      - "§1 业务流程：优惠券/秒杀/拼团/积分4条流程"
+      - "§2 状态机：优惠券/秒杀/拼团3个状态机"
+      - "§3 数据实体：8个核心实体"
+      - "§4 业务规则：10条核心规则"
+      - "§5 角色权限矩阵：3角色×5操作"

@@ -1,0 +1,1525 @@
+# ============================================================
+# payment-knowledge.yml - 支付领域知识库
+# 版本: 1.0.0
+# 创建时间: 2026-08-04
+# 来源: 行业支付系统最佳实践131篇支付文章（10篇深度结构化+121篇索引参考）
+# 作者: 行业支付系统最佳实践（原文）+ AI知识整合
+# 说明: 覆盖支付清结算全体系8大子系统
+# ============================================================
+
+domain:
+  name: "支付"
+  key: "payment"
+  description: "支付清结算全体系，含支付核心/路由/通道/账户/清算/结算/对账/账务8大子系统"
+  version: "1.0.0"
+  created: "2026-08-04"
+  last_updated: "2026-08-04"
+  status: "ready"
+
+# ============================================================
+# 模块1: 业务流程（business_flows）
+# 8大子系统 × 主流程+异常流+分支流
+# ============================================================
+business_flows:
+
+  # ========== 支付核心4大流程 ==========
+  payment_core_flow:
+    description: "支付核心4大处理流程：下单→签约→支付→回调"
+    trigger: "用户在收银台选择支付方式并确认支付"
+    swimlanes: ["用户", "收银台", "支付核心", "通道系统", "银行/渠道"]
+    main_steps:
+      - step: 1
+        action: "收银台提交支付请求（含订单号、金额、支付方式）"
+        actor: "收银台"
+        type: "[系统自动]"
+        input: "订单信息+支付方式"
+        output: "支付请求"
+      - step: 2
+        action: "支付核心创建支付单，生成支付流水号"
+        actor: "支付核心"
+        type: "[系统自动]"
+        input: "支付请求"
+        output: "支付单"
+      - step: 3
+        action: "路由系统选择支付通道"
+        actor: "路由系统"
+        type: "[系统自动]"
+        input: "支付单+通道可用性"
+        output: "选定通道"
+      - step: 4
+        action: "通道系统向银行/渠道发起支付请求"
+        actor: "通道系统"
+        type: "[系统自动]"
+        input: "支付单+通道信息"
+        output: "渠道支付请求"
+      - step: 5
+        action: "银行/渠道处理支付，返回支付结果"
+        actor: "银行/渠道"
+        type: "[事件驱动]"
+        input: "渠道支付请求"
+        output: "支付结果（成功/失败/处理中）"
+      - step: 6
+        action: "通道系统接收异步回调，更新支付单状态"
+        actor: "通道系统"
+        type: "[事件驱动]"
+        input: "渠道回调"
+        output: "支付单状态更新"
+      - step: 7
+        action: "支付核心通知业务系统支付结果"
+        actor: "支付核心"
+        type: "[系统自动]"
+        input: "支付单最终状态"
+        output: "业务通知"
+    exception_paths:
+      - name: "支付超时"
+        trigger: "渠道处理超过阈值（通常30秒）"
+        handling: "支付单标记为超时，定时任务查询渠道真实状态"
+        recovery: "渠道返回成功则补单，返回失败则关闭支付单"
+      - name: "通道降级"
+        trigger: "通道连续失败超过阈值"
+        handling: "路由系统自动切换备用通道"
+        recovery: "自动切换，无需人工"
+      - name: "重复支付"
+        trigger: "用户重复提交支付请求"
+        handling: "支付核心幂等校验，返回已有支付单状态"
+        recovery: "自动恢复"
+      - name: "渠道回调丢失"
+        trigger: "渠道未在约定时间回调"
+        handling: "定时任务主动查询渠道状态"
+        recovery: "查询到成功则补单"
+
+  # ========== 退款流程 ==========
+  refund_flow:
+    description: "退款处理流程，支持全额退款、部分退款、退款转付款"
+    trigger: "用户申请退款或系统触发退款（如超时未发货）"
+    swimlanes: ["用户", "业务系统", "退款中心", "支付核心", "通道系统", "银行/渠道"]
+    main_steps:
+      - step: 1
+        action: "业务系统发起退款请求（含原支付单号、退款金额）"
+        actor: "业务系统"
+        type: "[系统自动]"
+        input: "原支付单+退款金额"
+        output: "退款请求"
+      - step: 2
+        action: "退款中心校验退款条件（可退金额、退款时效）"
+        actor: "退款中心"
+        type: "[系统自动]"
+        input: "退款请求"
+        output: "校验结果"
+      - step: 3
+        action: "创建退款单，调用支付核心发起退款"
+        actor: "退款中心"
+        type: "[系统自动]"
+        input: "校验通过的退款请求"
+        output: "退款单"
+      - step: 4
+        action: "支付核心通过原通道发起退款"
+        actor: "支付核心"
+        type: "[系统自动]"
+        input: "退款单"
+        output: "渠道退款请求"
+      - step: 5
+        action: "银行/渠道处理退款，原路返回资金"
+        actor: "银行/渠道"
+        type: "[事件驱动]"
+        input: "渠道退款请求"
+        output: "退款结果"
+      - step: 6
+        action: "退款中心接收退款结果，更新退款单状态"
+        actor: "退款中心"
+        type: "[事件驱动]"
+        input: "退款回调"
+        output: "退款单状态更新"
+      - step: 7
+        action: "通知业务系统退款结果"
+        actor: "退款中心"
+        type: "[系统自动]"
+        input: "退款单最终状态"
+        output: "业务通知"
+    exception_paths:
+      - name: "退款金额超限"
+        trigger: "退款金额大于可退金额"
+        handling: "拒绝退款，返回错误"
+        recovery: "不可恢复"
+      - name: "原通道不可用"
+        trigger: "原支付通道已下线"
+        handling: "走退款转付款流程（通过其他通道付款给用户）"
+        recovery: "人工审核后执行"
+      - name: "退款超时"
+        trigger: "渠道退款处理超过阈值（通常1-3个工作日）"
+        handling: "定时查询渠道退款状态"
+        recovery: "查询到结果后更新退款单"
+    branch_paths:
+      - name: "退款转付款"
+        condition: "原通道不可用或原支付方式不支持退款"
+        flow: "通过其他通道向用户付款，而非原路退回"
+        next_flow: "payment_core_flow"
+
+  # ========== 清算流程 ==========
+  clearing_flow:
+    description: "清算流程：清分→轧差→生成清算结果"
+    trigger: "实时清算（每笔交易触发）或定时清算（日切触发）"
+    swimlanes: ["支付系统", "清算系统", "计费子系统", "账务系统"]
+    main_steps:
+      - step: 1
+        action: "支付系统将交易数据推送至清算系统"
+        actor: "支付系统"
+        type: "[事件驱动]"
+        input: "交易数据"
+        output: "清算请求"
+      - step: 2
+        action: "清算系统加载对象模型（商家、平台、渠道方）"
+        actor: "清算系统"
+        type: "[系统自动]"
+        input: "清算请求"
+        output: "清算对象"
+      - step: 3
+        action: "计费子系统计算各方应收应付（手续费、分润等）"
+        actor: "计费子系统"
+        type: "[系统自动]"
+        input: "清算对象+计费规则"
+        output: "计费结果"
+      - step: 4
+        action: "清算系统按对象汇总轧差，形成应收应付净额"
+        actor: "清算系统"
+        type: "[系统自动]"
+        input: "计费结果"
+        output: "轧差结果"
+      - step: 5
+        action: "生成清算结果，推送至账务系统入账"
+        actor: "清算系统"
+        type: "[系统自动]"
+        input: "轧差结果"
+        output: "清算结果+会计分录"
+    exception_paths:
+      - name: "日切失败"
+        trigger: "日切时点轧差失败"
+        handling: "回滚日切，恢复联机交易，告警人工介入"
+        recovery: "人工介入"
+      - name: "计费规则缺失"
+        trigger: "交易类型未配置计费规则"
+        handling: "清算挂起，告警补充规则"
+        recovery: "补充规则后重试"
+
+  # ========== 结算流程 ==========
+  settlement_flow:
+    description: "结算流程：将代收款结算给商家"
+    trigger: "自动（按结算周期T1/D1/D0/S0）或自助（商家申请）"
+    swimlanes: ["结算系统", "清算系统", "账务系统", "银行"]
+    main_steps:
+      - step: 1
+        action: "结算系统按结算协议筛选待结算交易批次"
+        actor: "结算系统"
+        type: "[系统自动]"
+        input: "结算协议+交易数据"
+        output: "待结算批次"
+      - step: 2
+        action: "汇总待结算金额，扣减手续费"
+        actor: "结算系统"
+        type: "[系统自动]"
+        input: "待结算批次"
+        output: "结算金额"
+      - step: 3
+        action: "生成结算单，发起资金划拨"
+        actor: "结算系统"
+        type: "[系统自动]"
+        input: "结算金额+商家账户"
+        output: "结算单"
+      - step: 4
+        action: "银行执行资金划拨，资金到账"
+        actor: "银行"
+        type: "[事件驱动]"
+        input: "结算单"
+        output: "划拨结果"
+      - step: 5
+        action: "结算系统更新结算单状态，通知商家"
+        actor: "结算系统"
+        type: "[系统自动]"
+        input: "划拨结果"
+        output: "结算完成通知"
+    exception_paths:
+      - name: "结算失败"
+        trigger: "银行划拨失败（账户信息错误等）"
+        handling: "结算单标记失败，告警人工处理"
+        recovery: "人工修正后重试"
+      - name: "可结算金额不足"
+        trigger: "待结算金额小于最低结算额度"
+        handling: "延至下一周期累积结算"
+        recovery: "自动恢复"
+    branch_paths:
+      - name: "结算到银行卡"
+        condition: "商家签约结算到银行卡"
+        flow: "资金直接划拨至商家银行卡"
+        next_flow: null
+      - name: "结算到虚拟户"
+        condition: "商家签约结算到虚拟户"
+        flow: "资金入账商家虚拟户，商家自主提现"
+        next_flow: "withdrawal_flow"
+
+  # ========== 对账流程 ==========
+  reconciliation_flow:
+    description: "四段式对账：数据准备→对账文件获取→对账执行→差错处理"
+    trigger: "每日定时（通常T+1日凌晨）"
+    swimlanes: ["对账系统", "支付系统", "渠道/银行", "账务系统"]
+    main_steps:
+      - step: 1
+        action: "对账系统筛选昨日交易数据，生成本端对账文件"
+        actor: "对账系统"
+        type: "[系统自动]"
+        input: "交易数据"
+        output: "本端对账文件"
+      - step: 2
+        action: "获取渠道/银行对账文件（下载或接口拉取）"
+        actor: "对账系统"
+        type: "[系统自动]"
+        input: "渠道对账文件URL"
+        output: "渠道对账文件"
+      - step: 3
+        action: "解析两端对账文件，按订单号逐笔比对"
+        actor: "对账系统"
+        type: "[系统自动]"
+        input: "本端文件+渠道文件"
+        output: "对账结果（平账/长款/短款）"
+      - step: 4
+        action: "对平账交易标记完成，对差错交易生成差错单"
+        actor: "对账系统"
+        type: "[系统自动]"
+        input: "对账结果"
+        output: "差错单"
+      - step: 5
+        action: "差错处理（自动补单/退款，或人工审核）"
+        actor: "对账系统"
+        type: "[手动]"
+        input: "差错单"
+        output: "差错处理结果"
+    exception_paths:
+      - name: "渠道对账文件未到"
+        trigger: "约定时间未获取到渠道对账文件"
+        handling: "定时重试获取，超过阈值告警"
+        recovery: "人工催要"
+      - name: "长款（渠道有本端无）"
+        trigger: "渠道对账文件存在但本端无对应交易"
+        handling: "生成长款差错单，核实是否遗漏"
+        recovery: "补单或挂账"
+      - name: "短款（本端有渠道无）"
+        trigger: "本端存在交易但渠道对账文件无"
+        handling: "生成短款差错单，核实渠道是否遗漏"
+        recovery: "渠道补记或本端冲正"
+
+  # ========== 账务核算流程 ==========
+  accounting_flow:
+    description: "复式记账流程：业务事件→会计分录→记账"
+    trigger: "每笔交易/清算/结算事件"
+    swimlanes: ["业务系统", "会计引擎", "账务核心", "总账"]
+    main_steps:
+      - step: 1
+        action: "业务系统推送业务事件至会计引擎"
+        actor: "业务系统"
+        type: "[事件驱动]"
+        input: "业务事件（支付/退款/清算等）"
+        output: "会计事件"
+      - step: 2
+        action: "会计引擎匹配记账规则，生成会计分录"
+        actor: "会计引擎"
+        type: "[系统自动]"
+        input: "会计事件+记账规则"
+        output: "会计分录（借/贷）"
+      - step: 3
+        action: "账务核心执行复式记账，更新账户余额"
+        actor: "账务核心"
+        type: "[系统自动]"
+        input: "会计分录"
+        output: "账户余额变更"
+      - step: 4
+        action: "汇总至总账，生成财务报表"
+        actor: "总账"
+        type: "[系统自动]"
+        input: "会计分录"
+        output: "总账+报表"
+    exception_paths:
+      - name: "记账规则缺失"
+        trigger: "业务事件类型未配置记账规则"
+        handling: "事件挂起，告警补充规则"
+        recovery: "补充规则后重放"
+      - name: "借贷不平衡"
+        trigger: "会计分录借方≠贷方"
+        handling: "拒绝记账，告警人工介入"
+        recovery: "人工介入"
+
+# ============================================================
+# 模块2: 状态机（state_machines）
+# 8个核心实体的状态机
+# ============================================================
+state_machines:
+
+  # 支付单状态机
+  payment_order:
+    description: "支付单状态机"
+    initial_state: "待支付"
+    states:
+      - name: "待支付"
+        description: "支付单已创建，等待用户支付"
+        is_initial: true
+        is_final: false
+      - name: "支付中"
+        description: "用户已提交支付，渠道处理中"
+        is_initial: false
+        is_final: false
+      - name: "已支付"
+        description: "渠道返回支付成功"
+        is_initial: false
+        is_final: false
+      - name: "已关闭"
+        description: "支付超时或用户取消，支付单关闭"
+        is_initial: false
+        is_final: true
+      - name: "已退款"
+        description: "支付金额已全额退款"
+        is_initial: false
+        is_final: true
+      - name: "部分退款"
+        description: "部分金额已退款"
+        is_initial: false
+        is_final: false
+    transitions:
+      - from: "待支付"
+        to: "支付中"
+        trigger: "用户确认支付"
+        actor: "用户"
+        pre_condition: "支付单未超时"
+        post_action: "调用渠道支付接口"
+      - from: "待支付"
+        to: "已关闭"
+        trigger: "支付超时（30分钟）"
+        actor: "系统"
+        pre_condition: "超过支付时效"
+        post_action: "释放占用资源"
+      - from: "支付中"
+        to: "已支付"
+        trigger: "渠道回调支付成功"
+        actor: "系统"
+        pre_condition: "渠道签名验证通过"
+        post_action: "通知业务系统"
+      - from: "支付中"
+        to: "已关闭"
+        trigger: "渠道返回支付失败"
+        actor: "系统"
+        pre_condition: "渠道确认失败"
+        post_action: "通知业务系统"
+      - from: "已支付"
+        to: "部分退款"
+        trigger: "部分退款成功"
+        actor: "系统"
+        pre_condition: "退款金额≤可退金额"
+        post_action: "更新可退金额"
+      - from: "已支付"
+        to: "已退款"
+        trigger: "全额退款成功"
+        actor: "系统"
+        pre_condition: "退款金额=支付金额"
+        post_action: "关闭支付单"
+      - from: "部分退款"
+        to: "已退款"
+        trigger: "剩余金额退款成功"
+        actor: "系统"
+        pre_condition: "累计退款=支付金额"
+        post_action: "关闭支付单"
+    diagram: |
+      ```mermaid
+      stateDiagram-v2
+        [*] --> 待支付
+        待支付 --> 支付中: 用户确认支付
+        待支付 --> 已关闭: 超时/取消
+        支付中 --> 已支付: 渠道回调成功
+        支付中 --> 已关闭: 渠道返回失败
+        已支付 --> 部分退款: 部分退款成功
+        已支付 --> 已退款: 全额退款成功
+        部分退款 --> 已退款: 剩余金额退款
+        已关闭 --> [*]
+        已退款 --> [*]
+      ```
+
+  # 退款单状态机
+  refund_order:
+    description: "退款单状态机"
+    initial_state: "待退款"
+    states:
+      - name: "待退款"
+        description: "退款单已创建，待执行退款"
+        is_initial: true
+        is_final: false
+      - name: "退款中"
+        description: "已向渠道发起退款，处理中"
+        is_initial: false
+        is_final: false
+      - name: "已退款"
+        description: "退款成功，资金已退回"
+        is_initial: false
+        is_final: true
+      - name: "退款失败"
+        description: "退款失败"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "待退款"
+        to: "退款中"
+        trigger: "退款中心发起退款"
+        actor: "系统"
+        pre_condition: "校验通过"
+        post_action: "调用渠道退款接口"
+      - from: "退款中"
+        to: "已退款"
+        trigger: "渠道回调退款成功"
+        actor: "系统"
+        pre_condition: "渠道签名验证通过"
+        post_action: "通知业务系统"
+      - from: "退款中"
+        to: "退款失败"
+        trigger: "渠道回调退款失败"
+        actor: "系统"
+        pre_condition: "渠道确认失败"
+        post_action: "通知业务系统"
+      - from: "退款失败"
+        to: "待退款"
+        trigger: "人工重试"
+        actor: "管理员"
+        pre_condition: "失败原因已解决"
+        post_action: "重新发起退款"
+
+  # 清算批次状态机
+  clearing_batch:
+    description: "清算批次状态机"
+    initial_state: "未生成"
+    states:
+      - name: "未生成"
+        description: "尚未生成清算批次"
+        is_initial: true
+        is_final: false
+      - name: "生成中"
+        description: "正在生成清算批次"
+        is_initial: false
+        is_final: false
+      - name: "已轧差"
+        description: "清算批次已完成轧差"
+        is_initial: false
+        is_final: false
+      - name: "待结算"
+        description: "清算结果已生成，待结算"
+        is_initial: false
+        is_final: false
+      - name: "已结算"
+        description: "清算批次已结算完成"
+        is_initial: false
+        is_final: true
+      - name: "已关闭"
+        description: "清算批次已关闭"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "未生成"
+        to: "生成中"
+        trigger: "日切时点到达或实时清算触发"
+        actor: "系统"
+        pre_condition: "前置交易已完成"
+        post_action: "冻结当日联机交易"
+      - from: "生成中"
+        to: "已轧差"
+        trigger: "轧差完成"
+        actor: "系统"
+        pre_condition: "计费完成"
+        post_action: "生成轧差结果"
+      - from: "已轧差"
+        to: "待结算"
+        trigger: "清算结果生成"
+        actor: "系统"
+        pre_condition: "轧差无异常"
+        post_action: "推送至结算系统"
+      - from: "待结算"
+        to: "已结算"
+        trigger: "结算完成"
+        actor: "系统"
+        pre_condition: "资金划拨成功"
+        post_action: "关闭清算批次"
+
+  # 结算单状态机
+  settlement_order:
+    description: "结算单状态机"
+    initial_state: "待结算"
+    states:
+      - name: "待结算"
+        description: "结算单已生成，待执行"
+        is_initial: true
+        is_final: false
+      - name: "结算中"
+        description: "正在执行资金划拨"
+        is_initial: false
+        is_final: false
+      - name: "已结算"
+        description: "资金已划拨至商家账户"
+        is_initial: false
+        is_final: true
+      - name: "结算失败"
+        description: "资金划拨失败"
+        is_initial: false
+        is_final: false
+    transitions:
+      - from: "待结算"
+        to: "结算中"
+        trigger: "结算系统执行结算"
+        actor: "系统"
+        pre_condition: "可结算金额≥最低额度"
+        post_action: "发起银行划拨"
+      - from: "结算中"
+        to: "已结算"
+        trigger: "银行划拨成功"
+        actor: "系统"
+        pre_condition: "银行确认到账"
+        post_action: "通知商家"
+      - from: "结算中"
+        to: "结算失败"
+        trigger: "银行划拨失败"
+        actor: "系统"
+        pre_condition: "银行返回失败"
+        post_action: "告警人工处理"
+      - from: "结算失败"
+        to: "待结算"
+        trigger: "人工重试"
+        actor: "管理员"
+        pre_condition: "失败原因已解决"
+        post_action: "重新发起结算"
+
+  # 对账差错单状态机
+  reconciliation_error:
+    description: "对账差错单状态机"
+    initial_state: "待处理"
+    states:
+      - name: "待处理"
+        description: "差错单已生成，待处理"
+        is_initial: true
+        is_final: false
+      - name: "处理中"
+        description: "正在处理差错"
+        is_initial: false
+        is_final: false
+      - name: "已处理"
+        description: "差错已处理完成"
+        is_initial: false
+        is_final: true
+      - name: "已挂账"
+        description: "无法自动处理，挂账待人工核实"
+        is_initial: false
+        is_final: false
+    transitions:
+      - from: "待处理"
+        to: "处理中"
+        trigger: "自动处理规则匹配或人工认领"
+        actor: "系统/管理员"
+        pre_condition: "差错类型有处理规则"
+        post_action: "执行处理动作"
+      - from: "处理中"
+        to: "已处理"
+        trigger: "处理完成"
+        actor: "系统"
+        pre_condition: "处理动作执行成功"
+        post_action: "关闭差错单"
+      - from: "处理中"
+        to: "已挂账"
+        trigger: "无法自动处理"
+        actor: "系统"
+        pre_condition: "无匹配处理规则"
+        post_action: "等待人工核实"
+      - from: "已挂账"
+        to: "处理中"
+        trigger: "人工认领处理"
+        actor: "管理员"
+        pre_condition: "人工核实后决定处理方式"
+        post_action: "执行人工处理"
+
+  # 账户状态机
+  account:
+    description: "支付账户状态机"
+    initial_state: "正常"
+    states:
+      - name: "正常"
+        description: "账户正常使用"
+        is_initial: true
+        is_final: false
+      - name: "冻结"
+        description: "账户被冻结，不可交易"
+        is_initial: false
+        is_final: false
+      - name: "注销"
+        description: "账户已注销"
+        is_initial: false
+        is_final: true
+      - name: "沉睡"
+        description: "长时间未使用的账户"
+        is_initial: false
+        is_final: false
+    transitions:
+      - from: "正常"
+        to: "冻结"
+        trigger: "风控冻结/司法冻结"
+        actor: "系统/管理员"
+        pre_condition: "风控规则触发"
+        post_action: "禁止账户交易"
+      - from: "冻结"
+        to: "正常"
+        trigger: "解冻"
+        actor: "管理员"
+        pre_condition: "冻结原因已解除"
+        post_action: "恢复账户交易"
+      - from: "正常"
+        to: "沉睡"
+        trigger: "超过1年未交易"
+        actor: "系统"
+        pre_condition: "无交易记录"
+        post_action: "标记沉睡状态"
+      - from: "沉睡"
+        to: "正常"
+        trigger: "用户激活"
+        actor: "用户"
+        pre_condition: "用户重新登录"
+        post_action: "恢复正常状态"
+      - from: "正常"
+        to: "注销"
+        trigger: "用户注销账户"
+        actor: "用户"
+        pre_condition: "无未完成交易"
+        post_action: "余额清零"
+
+# ============================================================
+# 模块3: 数据实体（data_entities）
+# 核心实体+字段+关系
+# ============================================================
+data_entities:
+
+  payment_order:
+    description: "支付单"
+    table_name: "t_payment_order"
+    key_fields:
+      - name: "payment_id"
+        type: "string"
+        description: "支付单号（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "order_id"
+        type: "string"
+        description: "业务订单号"
+        is_required: true
+      - name: "amount"
+        type: "decimal(18,2)"
+        description: "支付金额（分）"
+        is_required: true
+      - name: "currency"
+        type: "string(3)"
+        description: "币种（ISO 4217）"
+        is_required: true
+      - name: "payment_method"
+        type: "string"
+        description: "支付方式（微信/支付宝/银行卡等）"
+        is_required: true
+      - name: "channel"
+        type: "string"
+        description: "支付通道"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "支付单状态"
+        is_required: true
+      - name: "refundable_amount"
+        type: "decimal(18,2)"
+        description: "可退金额"
+        is_required: true
+      - name: "created_at"
+        type: "datetime"
+        description: "创建时间"
+        is_required: true
+      - name: "paid_at"
+        type: "datetime"
+        description: "支付成功时间"
+        is_required: false
+    relationships:
+      - target: "refund_order"
+        type: "1:N"
+        description: "一个支付单可对应多个退款单"
+        foreign_key: "payment_id"
+      - target: "clearing_record"
+        type: "1:N"
+        description: "一个支付单可对应多条清算记录"
+        foreign_key: "payment_id"
+    indexes:
+      - fields: ["order_id"]
+        type: "normal"
+        description: "按订单号查询支付单"
+      - fields: ["status", "created_at"]
+        type: "normal"
+        description: "按状态和时间查询"
+
+  refund_order:
+    description: "退款单"
+    table_name: "t_refund_order"
+    key_fields:
+      - name: "refund_id"
+        type: "string"
+        description: "退款单号（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "payment_id"
+        type: "string"
+        description: "原支付单号"
+        is_required: true
+      - name: "refund_amount"
+        type: "decimal(18,2)"
+        description: "退款金额"
+        is_required: true
+      - name: "refund_reason"
+        type: "string"
+        description: "退款原因"
+        is_required: false
+      - name: "status"
+        type: "string"
+        description: "退款状态"
+        is_required: true
+      - name: "created_at"
+        type: "datetime"
+        description: "创建时间"
+        is_required: true
+    relationships:
+      - target: "payment_order"
+        type: "N:1"
+        description: "退款单归属支付单"
+        foreign_key: "payment_id"
+
+  clearing_record:
+    description: "清算记录"
+    table_name: "t_clearing_record"
+    key_fields:
+      - name: "clearing_id"
+        type: "string"
+        description: "清算记录号（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "payment_id"
+        type: "string"
+        description: "关联支付单号"
+        is_required: true
+      - name: "clearing_batch_id"
+        type: "string"
+        description: "清算批次号"
+        is_required: true
+      - name: "participant_id"
+        type: "string"
+        description: "清算参与方ID"
+        is_required: true
+      - name: "receivable_amount"
+        type: "decimal(18,2)"
+        description: "应收金额"
+        is_required: true
+      - name: "payable_amount"
+        type: "decimal(18,2)"
+        description: "应付金额"
+        is_required: true
+      - name: "fee"
+        type: "decimal(18,2)"
+        description: "手续费"
+        is_required: true
+      - name: "net_amount"
+        type: "decimal(18,2)"
+        description: "轧差净额"
+        is_required: true
+    relationships:
+      - target: "payment_order"
+        type: "N:1"
+        description: "清算记录归属支付单"
+        foreign_key: "payment_id"
+      - target: "settlement_order"
+        type: "N:1"
+        description: "清算记录归属结算单"
+        foreign_key: "settlement_id"
+
+  settlement_order:
+    description: "结算单"
+    table_name: "t_settlement_order"
+    key_fields:
+      - name: "settlement_id"
+        type: "string"
+        description: "结算单号（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "merchant_id"
+        type: "string"
+        description: "商家ID"
+        is_required: true
+      - name: "settlement_amount"
+        type: "decimal(18,2)"
+        description: "结算金额"
+        is_required: true
+      - name: "fee_amount"
+        type: "decimal(18,2)"
+        description: "手续费总额"
+        is_required: true
+      - name: "settlement_type"
+        type: "string"
+        description: "结算类型（T1/D1/D0/S0）"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "结算状态"
+        is_required: true
+      - name: "bank_account"
+        type: "string"
+        description: "结算银行账户"
+        is_required: true
+    relationships:
+      - target: "clearing_record"
+        type: "1:N"
+        description: "一个结算单包含多条清算记录"
+        foreign_key: "settlement_id"
+
+  account:
+    description: "支付账户"
+    table_name: "t_account"
+    key_fields:
+      - name: "account_id"
+        type: "string"
+        description: "账户号（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "user_id"
+        type: "string"
+        description: "用户ID"
+        is_required: true
+      - name: "account_type"
+        type: "string"
+        description: "账户类型（余额/保证金/备付金等）"
+        is_required: true
+      - name: "balance"
+        type: "decimal(18,2)"
+        description: "账户余额"
+        is_required: true
+      - name: "available_balance"
+        type: "decimal(18,2)"
+        description: "可用余额"
+        is_required: true
+      - name: "frozen_balance"
+        type: "decimal(18,2)"
+        description: "冻结余额"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "账户状态"
+        is_required: true
+    relationships:
+      - target: "account_entry"
+        type: "1:N"
+        description: "一个账户有多条账务流水"
+        foreign_key: "account_id"
+
+  account_entry:
+    description: "账务流水"
+    table_name: "t_account_entry"
+    key_fields:
+      - name: "entry_id"
+        type: "string"
+        description: "流水号（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "account_id"
+        type: "string"
+        description: "账户号"
+        is_required: true
+      - name: "direction"
+        type: "string"
+        description: "借贷方向（借/贷）"
+        is_required: true
+      - name: "amount"
+        type: "decimal(18,2)"
+        description: "金额"
+        is_required: true
+      - name: "balance_after"
+        type: "decimal(18,2)"
+        description: "记账后余额"
+        is_required: true
+      - name: "business_type"
+        type: "string"
+        description: "业务类型（支付/退款/清算等）"
+        is_required: true
+      - name: "related_order"
+        type: "string"
+        description: "关联单号"
+        is_required: false
+
+  reconciliation_record:
+    description: "对账记录"
+    table_name: "t_reconciliation_record"
+    key_fields:
+      - name: "recon_id"
+        type: "string"
+        description: "对账记录号（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "recon_date"
+        type: "date"
+        description: "对账日期"
+        is_required: true
+      - name: "payment_id"
+        type: "string"
+        description: "支付单号"
+        is_required: true
+      - name: "local_amount"
+        type: "decimal(18,2)"
+        description: "本端金额"
+        is_required: true
+      - name: "channel_amount"
+        type: "decimal(18,2)"
+        description: "渠道端金额"
+        is_required: true
+      - name: "recon_result"
+        type: "string"
+        description: "对账结果（平账/长款/短款）"
+        is_required: true
+    relationships:
+      - target: "reconciliation_error"
+        type: "1:1"
+        description: "差错记录关联对账记录"
+        foreign_key: "recon_id"
+
+  reconciliation_error:
+    description: "对账差错单"
+    table_name: "t_reconciliation_error"
+    key_fields:
+      - name: "error_id"
+        type: "string"
+        description: "差错单号（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "recon_id"
+        type: "string"
+        description: "关联对账记录"
+        is_required: true
+      - name: "error_type"
+        type: "string"
+        description: "差错类型（长款/短款/金额不符）"
+        is_required: true
+      - name: "error_amount"
+        type: "decimal(18,2)"
+        description: "差错金额"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "处理状态"
+        is_required: true
+      - name: "handling_method"
+        type: "string"
+        description: "处理方式（补单/冲正/挂账）"
+        is_required: false
+
+# ============================================================
+# 模块4: 业务规则（business_rules）
+# ============================================================
+business_rules:
+
+  BR-PAY-001:
+    name: "支付幂等"
+    description: "同一业务订单的多次支付请求，只处理第一次，后续返回已有支付单状态"
+    trigger: "重复支付请求"
+    action: "返回已有支付单状态"
+    exception: "已有支付单已关闭，允许创建新支付单"
+    type: "校验"
+    priority: "P0"
+    related_entities: ["payment_order"]
+    related_flows: ["payment_core_flow"]
+
+  BR-PAY-002:
+    name: "支付超时取消"
+    description: "支付单创建后30分钟未支付，自动关闭"
+    trigger: "支付单创建30分钟未支付"
+    action: "自动关闭支付单，释放占用资源"
+    exception: "已进入支付中状态的不自动关闭"
+    type: "流转"
+    priority: "P0"
+    related_entities: ["payment_order"]
+    related_flows: ["payment_core_flow"]
+
+  BR-PAY-003:
+    name: "原路退款"
+    description: "退款必须通过原支付通道原路退回"
+    trigger: "退款请求"
+    action: "通过原支付通道发起退款"
+    exception: "原通道不可用时，走退款转付款流程"
+    type: "约束"
+    priority: "P0"
+    related_entities: ["refund_order", "payment_order"]
+    related_flows: ["refund_flow"]
+
+  BR-PAY-004:
+    name: "退款金额校验"
+    description: "退款金额不能超过支付单可退金额"
+    trigger: "退款请求"
+    action: "校验退款金额≤可退金额"
+    exception: "超出可退金额则拒绝退款"
+    type: "校验"
+    priority: "P0"
+    related_entities: ["refund_order", "payment_order"]
+
+  BR-PAY-005:
+    name: "金额一致性校验"
+    description: "支付金额=订单金额+营销抵扣金额，三者必须一致"
+    trigger: "支付请求"
+    action: "校验金额一致性"
+    exception: "不一致则拒绝支付"
+    type: "校验"
+    priority: "P0"
+
+  BR-CLRG-001:
+    name: "日切时点冻结"
+    description: "日切时点冻结当日联机交易，归集至日切批次"
+    trigger: "日切时点到达（通常23:59）"
+    action: "冻结联机交易，生成日切批次"
+    exception: "日切失败回滚，恢复联机交易"
+    type: "流转"
+    priority: "P0"
+    related_entities: ["clearing_batch"]
+    related_flows: ["clearing_flow"]
+
+  BR-CLRG-002:
+    name: "轧差净额结算"
+    description: "清算按对象汇总轧差，按净额结算，不逐笔结算"
+    trigger: "清算轧差"
+    action: "按对象汇总应收应付，计算净额"
+    exception: "无"
+    type: "计算"
+    priority: "P0"
+    related_flows: ["clearing_flow"]
+
+  BR-STLM-001:
+    name: "结算周期约束"
+    description: "按结算协议执行结算（T1/D1/D0/S0），不可提前结算"
+    trigger: "结算执行"
+    action: "按结算协议筛选可结算交易"
+    exception: "D0/S0需特殊签约"
+    type: "约束"
+    priority: "P0"
+    related_entities: ["settlement_order"]
+    related_flows: ["settlement_flow"]
+
+  BR-STLM-002:
+    name: "最低结算额度"
+    description: "可结算金额低于最低额度时，延至下一周期累积结算"
+    trigger: "结算执行"
+    action: "校验可结算金额≥最低额度"
+    exception: "低于额度则延后"
+    type: "校验"
+    priority: "P1"
+    related_entities: ["settlement_order"]
+
+  BR-STLM-003:
+    name: "手续费扣减"
+    description: "结算金额=清算金额-手续费，手续费在结算时扣减"
+    trigger: "结算计算"
+    action: "扣减手续费后划拨净额"
+    exception: "无"
+    type: "计算"
+    priority: "P0"
+
+  BR-RECON-001:
+    name: "T+1对账"
+    description: "每日交易T+1日完成对账，对账文件T+1日凌晨获取"
+    trigger: "每日凌晨定时"
+    action: "获取渠道对账文件，执行对账"
+    exception: "对账文件未到则重试"
+    type: "流转"
+    priority: "P0"
+    related_flows: ["reconciliation_flow"]
+
+  BR-RECON-002:
+    name: "差错处理优先级"
+    description: "差错处理优先级：自动补单>自动退款>人工挂账"
+    trigger: "对账差错"
+    action: "按优先级匹配处理规则"
+    exception: "无匹配规则则挂账"
+    type: "流转"
+    priority: "P0"
+    related_entities: ["reconciliation_error"]
+
+  BR-ACCT-001:
+    name: "复式记账"
+    description: "每笔业务事件必须复式记账，借贷必相等"
+    trigger: "业务事件记账"
+    action: "生成借贷分录，借贷必相等"
+    exception: "借贷不平衡则拒绝记账"
+    type: "约束"
+    priority: "P0"
+    related_flows: ["accounting_flow"]
+
+  BR-ACCT-002:
+    name: "备付金集中存管"
+    description: "支付机构备付金集中交存央行，不在商业银行存管"
+    trigger: "备付金管理"
+    action: "按央行规定集中存管"
+    exception: "无"
+    type: "约束"
+    priority: "P0"
+
+  BR-ACCT-003:
+    name: "热点账户缓冲"
+    description: "高频交易账户采用缓冲记账，避免余额更新冲突"
+    trigger: "热点账户交易"
+    action: "先记入缓冲池，定时合并至主账户"
+    exception: "无"
+    type: "流转"
+    priority: "P1"
+
+  BR-ACCT-004:
+    name: "二清合规"
+    description: "非银行支付机构不得开展资金二次清算，必须通过持牌机构清算"
+    trigger: "平台代收代付"
+    action: "通过持牌支付机构清算，平台不自建清结算"
+    exception: "无"
+    type: "约束"
+    priority: "P0"
+
+  BR-ROUTE-001:
+    name: "路由优先级"
+    description: "支付路由按20条规则匹配，包括成本/成功率/限额/地区等"
+    trigger: "支付路由选择"
+    action: "按规则优先级匹配最优通道"
+    exception: "无可用通道则降级或拒绝"
+    type: "计算"
+    priority: "P0"
+
+  BR-ROUTE-002:
+    name: "通道降级"
+    description: "通道连续失败超过阈值，自动降级切换备用通道"
+    trigger: "通道失败率超阈值"
+    action: "自动切换备用通道"
+    exception: "无备用通道则拒绝交易"
+    type: "流转"
+    priority: "P0"
+
+# ============================================================
+# 模块5: 角色权限矩阵（role_permission_matrix）
+# ============================================================
+role_permission_matrix:
+
+  roles:
+    - name: "普通用户"
+      description: "发起支付的用户"
+      permissions: ["支付", "查询自己的支付单", "申请退款"]
+      operations: ["发起支付", "查看支付记录", "申请退款"]
+
+    - name: "商家"
+      description: "平台入驻商家"
+      permissions: ["查看结算单", "申请结算", "查看交易记录", "管理退款"]
+      operations: ["查看交易记录", "申请结算", "处理退款", "查看结算单"]
+
+    - name: "平台运营"
+      description: "平台运营人员"
+      permissions: ["管理通道", "管理路由规则", "管理计费规则", "处理对账差错"]
+      operations: ["配置通道", "配置路由规则", "配置计费规则", "处理差错单", "监控交易"]
+
+    - name: "财务"
+      description: "财务人员"
+      permissions: ["管理结算", "管理账户", "查看账务", "处理对账"]
+      operations: ["审核结算", "账户管理", "查看账务报表", "对账管理", "差错处理"]
+
+    - name: "风控"
+      description: "风控人员"
+      permissions: ["风控规则配置", "账户冻结/解冻", "交易拦截"]
+      operations: ["配置风控规则", "冻结账户", "解冻账户", "拦截交易"]
+
+    - name: "管理员"
+      description: "系统管理员"
+      permissions: ["全部权限"]
+      operations: ["全部操作"]
+
+  matrix:
+    - operation: "发起支付"
+      module: "支付"
+      roles:
+        普通用户: "allow"
+        商家: "deny"
+        平台运营: "deny"
+        财务: "deny"
+        风控: "deny"
+        管理员: "allow"
+
+    - operation: "申请退款"
+      module: "退款"
+      roles:
+        普通用户: "own"
+        商家: "own"
+        平台运营: "allow"
+        财务: "allow"
+        风控: "deny"
+        管理员: "allow"
+
+    - operation: "处理退款"
+      module: "退款"
+      roles:
+        普通用户: "deny"
+        商家: "own"
+        平台运营: "allow"
+        财务: "allow"
+        风控: "deny"
+        管理员: "allow"
+
+    - operation: "查看结算单"
+      module: "结算"
+      roles:
+        普通用户: "deny"
+        商家: "own"
+        平台运营: "allow"
+        财务: "allow"
+        风控: "deny"
+        管理员: "allow"
+
+    - operation: "审核结算"
+      module: "结算"
+      roles:
+        普通用户: "deny"
+        商家: "deny"
+        平台运营: "deny"
+        财务: "allow"
+        风控: "deny"
+        管理员: "allow"
+
+    - operation: "配置通道"
+      module: "通道"
+      roles:
+        普通用户: "deny"
+        商家: "deny"
+        平台运营: "allow"
+        财务: "deny"
+        风控: "deny"
+        管理员: "allow"
+
+    - operation: "配置路由规则"
+      module: "路由"
+      roles:
+        普通用户: "deny"
+        商家: "deny"
+        平台运营: "allow"
+        财务: "deny"
+        风控: "deny"
+        管理员: "allow"
+
+    - operation: "配置计费规则"
+      module: "清算"
+      roles:
+        普通用户: "deny"
+        商家: "deny"
+        平台运营: "allow"
+        财务: "allow"
+        风控: "deny"
+        管理员: "allow"
+
+    - operation: "处理对账差错"
+      module: "对账"
+      roles:
+        普通用户: "deny"
+        商家: "deny"
+        平台运营: "allow"
+        财务: "allow"
+        风控: "deny"
+        管理员: "allow"
+
+    - operation: "冻结/解冻账户"
+      module: "账户"
+      roles:
+        普通用户: "deny"
+        商家: "deny"
+        平台运营: "deny"
+        财务: "deny"
+        风控: "allow"
+        管理员: "allow"
+
+    - operation: "查看账务报表"
+      module: "账务"
+      roles:
+        普通用户: "deny"
+        商家: "deny"
+        平台运营: "deny"
+        财务: "allow"
+        风控: "deny"
+        管理员: "allow"
+
+# ============================================================
+# 模块6: 行业标准参考（industry_references）
+# ============================================================
+industry_references:
+
+  standards:
+    - name: "《支付清算组织管理办法》"
+      description: "支付清算组织监管基础法规"
+      scope: "支付清算组织定义、业务范围、监管要求"
+
+    - name: "《非银行支付机构网络支付业务管理办法》"
+      description: "非银行支付机构网络支付业务规范"
+      scope: "三方支付业务合规"
+
+    - name: "断直连"
+      description: "支付机构不得直接连接银行，必须通过网联/银联清算"
+      scope: "支付清算架构"
+
+    - name: "备付金集中存管"
+      description: "支付机构客户备付金集中交存央行"
+      scope: "备付金管理"
+
+    - name: "二清禁止"
+      description: "非持牌机构不得开展资金二次清算"
+      scope: "平台代收代付合规"
+
+  best_practices:
+    - practice: "四段式对账"
+      description: "数据准备→对账文件获取→对账执行→差错处理"
+      source: "业界共识"
+
+    - practice: "三层式清结算中台"
+      description: "清算层/结算层/账务层分离，各层独立扩展"
+      source: "业界共识"
+
+    - practice: "支付路由20条规则"
+      description: "按成本/成功率/限额/地区/通道权重等20条规则选择最优通道"
+      source: "业界共识"
+
+    - practice: "复式记账"
+      description: "每笔业务事件借贷必相等，保证账务平衡"
+      source: "会计准则"
+
+    - practice: "T+1对账"
+      description: "交易次日完成对账，T+1日凌晨获取渠道对账文件"
+      source: "业界共识"
+
+  common_patterns:
+    - pattern: "聚合支付"
+      description: "聚合多种支付方式（微信/支付宝/银行卡），统一收银台"
+      use_case: "电商平台收银台"
+      pros: "用户体验统一，开发成本低"
+      cons: "依赖聚合方稳定性"
+
+    - pattern: "分账支付"
+      description: "一笔支付按规则分账给多个接收方"
+      use_case: "平台型电商、O2O"
+      pros: "合规（避免二清），资金自动分配"
+      cons: "分账规则复杂，需持牌机构支持"
+
+    - pattern: "担保交易"
+      description: "买家付款至担保账户，确认收货后付款给卖家"
+      use_case: "C2C电商（淘宝）"
+      pros: "信任保障，降低交易风险"
+      cons: "资金沉淀，合规要求高"
+
+    - pattern: "预付卡/余额"
+      description: "用户充值至余额，后续从余额扣款"
+      use_case: "会员储值、电子钱包"
+      pros: "支付便捷，沉淀资金"
+      cons: "备付金管理要求，退款复杂"
+
+    - pattern: "代收代付"
+      description: "平台代收用户款项，代付给商家"
+      use_case: "平台型业务"
+      pros: "统一收款，体验好"
+      cons: "二清合规风险，需持牌机构支持"
+
+  anti_patterns:
+    - pattern: "平台自建清结算"
+      description: "非持牌平台自行开展资金清结算"
+      risk: "二清违规，监管处罚"
+      solution: "通过持牌支付机构清算"
+
+    - pattern: "备付金挪用"
+      description: "挪用客户备付金用于其他用途"
+      risk: "违法，备付金必须集中存管央行"
+      solution: "备付金集中存管，不可挪用"
+
+    - pattern: "无对账直接结算"
+      description: "未对账即向商家结算"
+      risk: "资金差错无法发现，造成损失"
+      solution: "严格执行T+1对账，对账平账后方可结算"
+
+    - pattern: "单通道无降级"
+      description: "只接入单一支付通道，无备用通道"
+      risk: "通道故障导致支付不可用"
+      solution: "多通道接入，配置自动降级"
+
+  reference_platforms:
+    - name: "支付宝"
+      url: "https://www.alipay.com"
+      description: "国内主流三方支付"
+      key_features:
+        - "担保交易"
+        - "分账"
+        - "预授权"
+        - "代扣"
+
+    - name: "微信支付"
+      url: "https://pay.weixin.qq.com"
+      description: "国内主流三方支付"
+      key_features:
+        - "小程序支付"
+        - "JSAPI支付"
+        - "扫码支付"
+        - "分账"
+
+    - name: "网联"
+      url: "https://www.nucc.com"
+      description: "非银行支付机构网络支付清算平台"
+      key_features:
+        - "断直连后清算枢纽"
+        - "支付机构统一接入"
+
+    - name: "银联"
+      url: "https://www.unionpay.com"
+      description: "银行卡联合组织"
+      key_features:
+        - "银行卡清算"
+        - "跨行清算"
+        - "无卡支付"
+
+# ============================================================
+# 附录：知识来源
+# ============================================================
+knowledge_sources:
+  - type: "article_collection"
+    title: "行业支付系统最佳实践支付系列文章（131篇）"
+    author: "行业支付系统最佳实践"
+    url: "https://www.woshipm.com/u/94217"
+    relevance: "primary"
+    extracted_at: "2026-08-04"
+    note: "10篇深度结构化（ART-001~010），121篇索引参考"
+    workspace: "payment/_learning_workspace/"
+
+  - type: "standard"
+    title: "《支付清算组织管理办法》"
+    author: "中国人民银行"
+    relevance: "primary"
+
+  - type: "standard"
+    title: "《非银行支付机构网络支付业务管理办法》"
+    author: "中国人民银行"
+    relevance: "primary"
+
+# ============================================================
+# 附录：领域知识使用指南
+# ============================================================
+usage_guide:
+  ba_integration:
+    description: "BA在Round 0预加载支付领域知识，用于需求分析时参考"
+    load_condition: "需求关键词命中（支付/清算/结算/对账/退款等）"
+    usage_points:
+      - "§1 业务流程：支付/退款/清算/结算/对账/账务6大流程作为用例设计基础"
+      - "§2 状态机：支付单/退款单/清算批次/结算单/差错单/账户6个状态机作为状态机图设计参考"
+      - "§3 数据实体：8个核心实体作为数据实体识别参考"
+      - "§4 业务规则：17条核心规则作为BR编写参考，避免遗漏关键规则"
+      - "§5 角色权限矩阵：6角色×11操作的权限矩阵作为权限设计参考"
+      - "§6 行业标准：断直连/备付金/二清等合规要求作为约束参考"
+
+  arch_integration:
+    description: "Arch在Round 0加载支付领域知识，参考数据实体和业务规则做架构设计"
+    usage_points:
+      - "§3 数据实体：8个核心实体作为数据库设计参考"
+      - "§4 业务规则：幂等/超时/对账等规则作为系统约束设计参考"
+      - "§6 常见模式：聚合支付/分账/担保交易等作为架构模式选择参考"
+      - "§6 反面模式：二清/备付金挪用等作为架构合规检查参考"

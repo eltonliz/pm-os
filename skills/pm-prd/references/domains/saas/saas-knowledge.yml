@@ -1,0 +1,916 @@
+# ============================================================
+# saas-knowledge.yml - SaaS软件即服务领域知识库
+# 版本: 1.0.0
+# 创建时间: 2026-08-04
+# 说明: 覆盖多租户/订阅计费/资源隔离/权限体系/版本发布
+# ============================================================
+
+domain:
+  name: "SaaS（软件即服务）"
+  key: "saas"
+  description: "多租户SaaS平台，含租户管理/订阅计费/资源隔离/权限体系/版本发布"
+  version: "1.0.0"
+  created: "2026-08-04"
+  last_updated: "2026-08-04"
+  status: "ready"
+
+# ============================================================
+# 模块1: 业务流程
+# ============================================================
+business_flows:
+
+  tenant_onboarding:
+    description: "租户入驻流程：注册→创建租户→选择套餐→开通→配置"
+    trigger: "用户注册SaaS平台"
+    swimlanes: ["租户管理员", "SaaS平台", "计费系统", "资源系统"]
+    main_steps:
+      - step: 1
+        action: "用户注册账号"
+        actor: "租户管理员"
+        type: "[手动]"
+        input: "注册信息"
+        output: "账号创建"
+      - step: 2
+        action: "创建租户（组织/企业）"
+        actor: "租户管理员"
+        type: "[手动]"
+        input: "租户名称+行业"
+        output: "租户创建"
+      - step: 3
+        action: "选择订阅套餐（基础版/专业版/企业版）"
+        actor: "租户管理员"
+        type: "[手动]"
+        input: "套餐选择"
+        output: "套餐确认"
+      - step: 4
+        action: "SaaS平台分配资源（数据库/存储/并发数等）"
+        actor: "资源系统"
+        type: "[系统自动]"
+        input: "套餐配置"
+        output: "资源分配"
+      - step: 5
+        action: "开通租户，初始化默认配置"
+        actor: "SaaS平台"
+        type: "[系统自动]"
+        input: "资源分配"
+        output: "租户开通"
+      - step: 6
+        action: "租户管理员完成初始配置（邀请成员/配置业务）"
+        actor: "租户管理员"
+        type: "[手动]"
+        input: "初始配置"
+        output: "配置完成"
+    exception_paths:
+      - name: "套餐变更"
+        trigger: "用户在开通后变更套餐"
+        handling: "走升级/降级流程"
+        recovery: "自动调整资源"
+      - name: "资源不足"
+        trigger: "平台资源不足无法分配"
+        handling: "排队等待或提示暂不可用"
+        recovery: "资源释放后自动开通"
+
+  subscription_billing:
+    description: "订阅计费流程：账单生成→支付→续费/到期"
+    trigger: "订阅周期到期前触发续费"
+    swimlanes: ["计费系统", "租户管理员", "支付系统"]
+    main_steps:
+      - step: 1
+        action: "计费系统生成账单（按套餐+增值服务+用量）"
+        actor: "计费系统"
+        type: "[系统自动]"
+        input: "订阅信息+用量"
+        output: "账单"
+      - step: 2
+        action: "通知租户管理员支付"
+        actor: "计费系统"
+        type: "[系统自动]"
+        input: "账单"
+        output: "支付通知"
+      - step: 3
+        action: "租户管理员完成支付"
+        actor: "租户管理员"
+        type: "[手动]"
+        input: "账单"
+        output: "支付成功"
+      - step: 4
+        action: "计费系统更新订阅有效期"
+        actor: "计费系统"
+        type: "[系统自动]"
+        input: "支付成功"
+        output: "订阅续期"
+      - step: 5
+        action: "开具发票（如需）"
+        actor: "计费系统"
+        type: "[系统自动]"
+        input: "支付成功"
+        output: "发票"
+    exception_paths:
+      - name: "自动续费"
+        trigger: "已开启自动续费"
+        handling: "自动扣款，无需手动支付"
+        recovery: "扣款失败则通知手动支付"
+      - name: "逾期未支付"
+        trigger: "账单超过宽限期未支付"
+        handling: "降级或暂停服务"
+        recovery: "补缴后恢复"
+      - name: "用量超限"
+        trigger: "实际用量超过套餐包含额度"
+        handling: "按超量计费或提示升级"
+        recovery: "用户升级或支付超量费"
+
+  tenant_upgrade:
+    description: "租户升级/降级流程"
+    trigger: "租户管理员发起套餐变更"
+    swimlanes: ["租户管理员", "SaaS平台", "计费系统", "资源系统"]
+    main_steps:
+      - step: 1
+        action: "租户管理员选择新套餐"
+        actor: "租户管理员"
+        type: "[手动]"
+        input: "新套餐选择"
+        output: "变更请求"
+      - step: 2
+        action: "计费系统计算差价"
+        actor: "计费系统"
+        type: "[系统自动]"
+        input: "原套餐+新套餐+剩余周期"
+        output: "差价账单"
+      - step: 3
+        action: "租户支付差价（升级）或退款（降级）"
+        actor: "租户管理员"
+        type: "[手动]"
+        input: "差价账单"
+        output: "支付成功"
+      - step: 4
+        action: "资源系统调整租户资源配额"
+        actor: "资源系统"
+        type: "[系统自动]"
+        input: "新套餐配置"
+        output: "资源调整"
+      - step: 5
+        action: "SaaS平台更新租户套餐"
+        actor: "SaaS平台"
+        type: "[系统自动]"
+        input: "资源调整"
+        output: "套餐变更完成"
+    exception_paths:
+      - name: "降级资源不足"
+        trigger: "降级后当前数据量超过新套餐限制"
+        handling: "提示用户清理数据或保留原套餐"
+        recovery: "用户清理后重试"
+
+  member_management:
+    description: "成员管理流程：邀请→加入→分配角色→权限控制"
+    trigger: "租户管理员邀请成员"
+    swimlanes: ["租户管理员", "SaaS平台", "成员"]
+    main_steps:
+      - step: 1
+        action: "租户管理员输入成员邮箱/手机号邀请"
+        actor: "租户管理员"
+        type: "[手动]"
+        input: "成员信息"
+        output: "邀请发送"
+      - step: 2
+        action: "成员接收邀请，注册/登录账号"
+        actor: "成员"
+        type: "[手动]"
+        input: "邀请链接"
+        output: "账号关联"
+      - step: 3
+        action: "租户管理员分配角色"
+        actor: "租户管理员"
+        type: "[手动]"
+        input: "角色选择"
+        output: "角色分配"
+      - step: 4
+        action: "SaaS平台按角色授予权限"
+        actor: "SaaS平台"
+        type: "[系统自动]"
+        input: "角色权限配置"
+        output: "权限生效"
+    exception_paths:
+      - name: "成员已是其他租户成员"
+        trigger: "被邀请人已归属其他租户"
+        handling: "提示不可重复加入（或支持多租户）"
+        recovery: "用户切换租户"
+      - name: "邀请超时"
+        trigger: "邀请超过7天未接受"
+        handling: "邀请失效，需重新邀请"
+        recovery: "重新发送邀请"
+
+# ============================================================
+# 模块2: 状态机
+# ============================================================
+state_machines:
+
+  tenant:
+    description: "租户状态机"
+    initial_state: "试用中"
+    states:
+      - name: "试用中"
+        description: "免费试用期"
+        is_initial: true
+        is_final: false
+      - name: "正常"
+        description: "已付费，正常使用"
+        is_initial: false
+        is_final: false
+      - name: "欠费"
+        description: "逾期未续费，服务受限"
+        is_initial: false
+        is_final: false
+      - name: "已暂停"
+        description: "服务暂停（欠费超期/违规）"
+        is_initial: false
+        is_final: false
+      - name: "已注销"
+        description: "租户已注销"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "试用中"
+        to: "正常"
+        trigger: "完成首单支付"
+        actor: "系统"
+        pre_condition: "支付成功"
+        post_action: "更新订阅状态"
+      - from: "试用中"
+        to: "已暂停"
+        trigger: "试用期结束未付费"
+        actor: "系统"
+        pre_condition: "试用期结束"
+        post_action: "限制访问"
+      - from: "正常"
+        to: "欠费"
+        trigger: "订阅到期未续费"
+        actor: "系统"
+        pre_condition: "超过续费时间"
+        post_action: "发送催缴通知"
+      - from: "欠费"
+        to: "正常"
+        trigger: "补缴费用"
+        actor: "系统"
+        pre_condition: "支付成功"
+        post_action: "恢复服务"
+      - from: "欠费"
+        to: "已暂停"
+        trigger: "欠费超过宽限期"
+        actor: "系统"
+        pre_condition: "宽限期结束"
+        post_action: "暂停服务"
+      - from: "已暂停"
+        to: "正常"
+        trigger: "补缴+申请恢复"
+        actor: "管理员"
+        pre_condition: "欠费已清"
+        post_action: "恢复服务"
+      - from: "正常"
+        to: "已注销"
+        trigger: "租户主动注销"
+        actor: "租户管理员"
+        pre_condition: "无未结账单"
+        post_action: "归档数据"
+    diagram: |
+      ```mermaid
+      stateDiagram-v2
+        [*] --> 试用中
+        试用中 --> 正常: 完成支付
+        试用中 --> 已暂停: 试用结束未付费
+        正常 --> 欠费: 到期未续费
+        欠费 --> 正常: 补缴
+        欠费 --> 已暂停: 超宽限期
+        已暂停 --> 正常: 补缴+恢复
+        正常 --> 已注销: 主动注销
+        已注销 --> [*]
+      ```
+
+  subscription:
+    description: "订阅状态机"
+    initial_state: "有效"
+    states:
+      - name: "有效"
+        description: "订阅有效"
+        is_initial: true
+        is_final: false
+      - name: "即将到期"
+        description: "订阅即将到期（7天内）"
+        is_initial: false
+        is_final: false
+      - name: "已到期"
+        description: "订阅已到期"
+        is_initial: false
+        is_final: false
+      - name: "已续费"
+        description: "已续费"
+        is_initial: false
+        is_final: true
+      - name: "已取消"
+        description: "订阅取消"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "有效"
+        to: "即将到期"
+        trigger: "到期前7天"
+        actor: "系统"
+        pre_condition: "未开启自动续费"
+        post_action: "发送续费提醒"
+      - from: "即将到期"
+        to: "已续费"
+        trigger: "用户续费"
+        actor: "用户"
+        pre_condition: "支付成功"
+        post_action: "延长有效期"
+      - from: "即将到期"
+        to: "已到期"
+        trigger: "到期未续费"
+        actor: "系统"
+        pre_condition: "超过到期时间"
+        post_action: "降级或暂停"
+      - from: "有效"
+        to: "已续费"
+        trigger: "自动续费扣款成功"
+        actor: "系统"
+        pre_condition: "已开启自动续费"
+        post_action: "延长有效期"
+      - from: "有效"
+        to: "已取消"
+        trigger: "用户取消订阅"
+        actor: "用户"
+        pre_condition: "无违约"
+        post_action: "到期后不续"
+
+  member:
+    description: "成员状态机"
+    initial_state: "已邀请"
+    states:
+      - name: "已邀请"
+        description: "已发送邀请，未接受"
+        is_initial: true
+        is_final: false
+      - name: "活跃"
+        description: "已加入，正常使用"
+        is_initial: false
+        is_final: false
+      - name: "已禁用"
+        description: "被禁用，不可登录"
+        is_initial: false
+        is_final: false
+      - name: "已移除"
+        description: "已从租户移除"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "已邀请"
+        to: "活跃"
+        trigger: "接受邀请"
+        actor: "成员"
+        pre_condition: "邀请未过期"
+        post_action: "分配角色"
+      - from: "已邀请"
+        to: "已移除"
+        trigger: "邀请过期/撤销"
+        actor: "系统/管理员"
+        pre_condition: "邀请超过7天"
+        post_action: "清理邀请"
+      - from: "活跃"
+        to: "已禁用"
+        trigger: "管理员禁用"
+        actor: "管理员"
+        pre_condition: "无"
+        post_action: "禁止登录"
+      - from: "已禁用"
+        to: "活跃"
+        trigger: "管理员启用"
+        actor: "管理员"
+        pre_condition: "无"
+        post_action: "恢复登录"
+      - from: "活跃"
+        to: "已移除"
+        trigger: "管理员移除/成员退出"
+        actor: "管理员/成员"
+        pre_condition: "无"
+        post_action: "释放席位"
+
+# ============================================================
+# 模块3: 数据实体
+# ============================================================
+data_entities:
+
+  tenant:
+    description: "租户"
+    table_name: "t_tenant"
+    key_fields:
+      - name: "tenant_id"
+        type: "string"
+        description: "租户ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "tenant_name"
+        type: "string"
+        description: "租户名称"
+        is_required: true
+      - name: "industry"
+        type: "string"
+        description: "行业"
+        is_required: false
+      - name: "plan_id"
+        type: "string"
+        description: "当前套餐ID"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "租户状态"
+        is_required: true
+      - name: "created_at"
+        type: "datetime"
+        description: "创建时间"
+        is_required: true
+      - name: "trial_expires_at"
+        type: "datetime"
+        description: "试用到期时间"
+        is_required: false
+    relationships:
+      - target: "subscription"
+        type: "1:N"
+        description: "租户有多个订阅记录"
+        foreign_key: "tenant_id"
+      - target: "member"
+        type: "1:N"
+        description: "租户有多个成员"
+        foreign_key: "tenant_id"
+
+  member:
+    description: "成员"
+    table_name: "t_member"
+    key_fields:
+      - name: "member_id"
+        type: "string"
+        description: "成员ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "tenant_id"
+        type: "string"
+        description: "所属租户ID"
+        is_required: true
+      - name: "user_id"
+        type: "string"
+        description: "用户ID"
+        is_required: true
+      - name: "role_id"
+        type: "string"
+        description: "角色ID"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "成员状态"
+        is_required: true
+      - name: "joined_at"
+        type: "datetime"
+        description: "加入时间"
+        is_required: true
+    relationships:
+      - target: "tenant"
+        type: "N:1"
+        description: "成员归属租户"
+        foreign_key: "tenant_id"
+      - target: "role"
+        type: "N:1"
+        description: "成员拥有角色"
+        foreign_key: "role_id"
+
+  plan:
+    description: "套餐"
+    table_name: "t_plan"
+    key_fields:
+      - name: "plan_id"
+        type: "string"
+        description: "套餐ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "plan_name"
+        type: "string"
+        description: "套餐名称"
+        is_required: true
+      - name: "plan_tier"
+        type: "string"
+        description: "套餐层级（基础/专业/企业）"
+        is_required: true
+      - name: "price"
+        type: "decimal(18,2)"
+        description: "价格"
+        is_required: true
+      - name: "billing_cycle"
+        type: "string"
+        description: "计费周期（月/年）"
+        is_required: true
+      - name: "member_limit"
+        type: "int"
+        description: "成员数上限"
+        is_required: true
+      - name: "storage_limit"
+        type: "bigint"
+        description: "存储上限（字节）"
+        is_required: true
+      - name: "features"
+        type: "json"
+        description: "功能权限清单"
+        is_required: true
+
+  subscription:
+    description: "订阅"
+    table_name: "t_subscription"
+    key_fields:
+      - name: "subscription_id"
+        type: "string"
+        description: "订阅ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "tenant_id"
+        type: "string"
+        description: "租户ID"
+        is_required: true
+      - name: "plan_id"
+        type: "string"
+        description: "套餐ID"
+        is_required: true
+      - name: "start_date"
+        type: "date"
+        description: "开始日期"
+        is_required: true
+      - name: "end_date"
+        type: "date"
+        description: "结束日期"
+        is_required: true
+      - name: "auto_renew"
+        type: "boolean"
+        description: "是否自动续费"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "订阅状态"
+        is_required: true
+
+  invoice:
+    description: "账单"
+    table_name: "t_invoice"
+    key_fields:
+      - name: "invoice_id"
+        type: "string"
+        description: "账单ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "tenant_id"
+        type: "string"
+        description: "租户ID"
+        is_required: true
+      - name: "subscription_id"
+        type: "string"
+        description: "订阅ID"
+        is_required: true
+      - name: "amount"
+        type: "decimal(18,2)"
+        description: "账单金额"
+        is_required: true
+      - name: "period_start"
+        type: "date"
+        description: "账期开始"
+        is_required: true
+      - name: "period_end"
+        type: "date"
+        description: "账期结束"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "账单状态（待付/已付/逾期）"
+        is_required: true
+      - name: "paid_at"
+        type: "datetime"
+        description: "支付时间"
+        is_required: false
+
+  role:
+    description: "角色"
+    table_name: "t_role"
+    key_fields:
+      - name: "role_id"
+        type: "string"
+        description: "角色ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "tenant_id"
+        type: "string"
+        description: "租户ID（系统角色为空）"
+        is_required: false
+      - name: "role_name"
+        type: "string"
+        description: "角色名称"
+        is_required: true
+      - name: "role_type"
+        type: "string"
+        description: "角色类型（系统/自定义）"
+        is_required: true
+      - name: "permissions"
+        type: "json"
+        description: "权限列表"
+        is_required: true
+
+  usage_record:
+    description: "用量记录"
+    table_name: "t_usage_record"
+    key_fields:
+      - name: "record_id"
+        type: "string"
+        description: "记录ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "tenant_id"
+        type: "string"
+        description: "租户ID"
+        is_required: true
+      - name: "resource_type"
+        type: "string"
+        description: "资源类型（存储/API调用/用户数等）"
+        is_required: true
+      - name: "usage_value"
+        type: "decimal(18,2)"
+        description: "用量值"
+        is_required: true
+      - name: "period"
+        type: "string"
+        description: "统计周期（如2026-08）"
+        is_required: true
+
+# ============================================================
+# 模块4: 业务规则
+# ============================================================
+business_rules:
+
+  BR-SAAS-001:
+    name: "多租户数据隔离"
+    description: "租户间数据严格隔离，不可互相访问"
+    trigger: "数据查询/操作"
+    action: "强制按tenant_id过滤"
+    exception: "无"
+    type: "约束"
+    priority: "P0"
+    related_entities: ["tenant"]
+
+  BR-SAAS-002:
+    name: "套餐资源限制"
+    description: "租户资源使用不可超过套餐限制（成员数/存储/API调用等）"
+    trigger: "资源使用操作"
+    action: "校验资源是否超限"
+    exception: "超限则拒绝或提示升级"
+    type: "校验"
+    priority: "P0"
+    related_entities: ["plan", "usage_record"]
+
+  BR-SAAS-003:
+    name: "试用期限制"
+    description: "试用期有明确时长（通常14/30天），到期未付费则暂停服务"
+    trigger: "试用期到期"
+    action: "暂停服务，保留数据N天"
+    exception: "N天内付费可恢复"
+    type: "流转"
+    priority: "P0"
+    related_entities: ["tenant"]
+
+  BR-SAAS-004:
+    name: "自动续费"
+    description: "开启自动续费的订阅，到期自动扣款"
+    trigger: "订阅到期"
+    action: "自动扣款续费"
+    exception: "扣款失败则降级为手动续费"
+    type: "流转"
+    priority: "P0"
+    related_entities: ["subscription"]
+
+  BR-SAAS-005:
+    name: "欠费降级"
+    description: "欠费超过宽限期后降级或暂停服务"
+    trigger: "欠费超期"
+    action: "降级服务（限制功能）或暂停"
+    exception: "补缴后恢复"
+    type: "流转"
+    priority: "P0"
+
+  BR-SAAS-006:
+    name: "成员数限制"
+    description: "租户成员数不可超过套餐上限"
+    trigger: "邀请成员"
+    action: "校验成员数是否达上限"
+    exception: "达上限则拒绝邀请，提示升级"
+    type: "校验"
+    priority: "P0"
+    related_entities: ["member", "plan"]
+
+  BR-SAAS-007:
+    name: "角色权限继承"
+    description: "成员权限=角色权限，角色变更权限立即生效"
+    trigger: "角色权限变更"
+    action: "实时更新该角色下所有成员权限"
+    exception: "无"
+    type: "流转"
+    priority: "P0"
+    related_entities: ["member", "role"]
+
+  BR-SAAS-008:
+    name: "套餐升级即时生效"
+    description: "套餐升级支付差价后即时生效，资源立即调整"
+    trigger: "升级支付成功"
+    action: "立即调整资源配额"
+    exception: "无"
+    type: "流转"
+    priority: "P0"
+
+  BR-SAAS-009:
+    name: "套餐降级周期生效"
+    description: "套餐降级在当前周期结束后生效"
+    trigger: "降级请求"
+    action: "当前周期结束生效，不退差价"
+    exception: "无"
+    type: "约束"
+    priority: "P1"
+
+  BR-SAAS-010:
+    name: "租户注销数据保留"
+    description: "租户注销后数据保留N天后删除"
+    trigger: "租户注销"
+    action: "归档数据，N天后永久删除"
+    exception: "N天内可恢复"
+    type: "流转"
+    priority: "P1"
+
+# ============================================================
+# 模块5: 角色权限矩阵
+# ============================================================
+role_permission_matrix:
+
+  roles:
+    - name: "平台超管"
+      description: "SaaS平台超级管理员"
+      permissions: ["全部平台权限"]
+      operations: ["管理所有租户", "管理平台配置", "查看平台数据"]
+
+    - name: "平台运营"
+      description: "平台运营人员"
+      permissions: ["租户管理", "套餐管理"]
+      operations: ["管理租户", "配置套餐", "查看租户数据"]
+
+    - name: "租户管理员"
+      description: "租户内管理员"
+      permissions: ["租户内全部权限"]
+      operations: ["管理成员", "管理角色", "管理订阅", "配置租户", "查看租户数据"]
+
+    - name: "租户普通成员"
+      description: "租户内普通用户"
+      permissions: ["业务功能权限"]
+      operations: ["使用业务功能", "查看自有数据"]
+
+  matrix:
+    - operation: "管理所有租户"
+      module: "平台"
+      roles:
+        平台超管: "allow"
+        平台运营: "deny"
+        租户管理员: "deny"
+        租户普通成员: "deny"
+
+    - operation: "配置套餐"
+      module: "套餐"
+      roles:
+        平台超管: "allow"
+        平台运营: "allow"
+        租户管理员: "deny"
+        租户普通成员: "deny"
+
+    - operation: "管理成员"
+      module: "成员"
+      roles:
+        平台超管: "allow"
+        平台运营: "deny"
+        租户管理员: "allow"
+        租户普通成员: "deny"
+
+    - operation: "管理角色"
+      module: "角色"
+      roles:
+        平台超管: "allow"
+        平台运营: "deny"
+        租户管理员: "allow"
+        租户普通成员: "deny"
+
+    - operation: "管理订阅"
+      module: "订阅"
+      roles:
+        平台超管: "allow"
+        平台运营: "allow"
+        租户管理员: "allow"
+        租户普通成员: "deny"
+
+    - operation: "使用业务功能"
+      module: "业务"
+      roles:
+        平台超管: "allow"
+        平台运营: "deny"
+        租户管理员: "allow"
+        租户普通成员: "allow"
+
+    - operation: "查看租户数据"
+      module: "数据"
+      roles:
+        平台超管: "allow"
+        平台运营: "allow"
+        租户管理员: "allow"
+        租户普通成员: "own"
+
+# ============================================================
+# 模块6: 行业标准参考
+# ============================================================
+industry_references:
+
+  standards:
+    - name: "多租户架构设计规范"
+      description: "SaaS多租户数据隔离标准"
+      scope: "数据库隔离/应用隔离"
+
+    - name: "订阅计费标准"
+      description: "SaaS订阅计费行业惯例"
+      scope: "计费周期/升降级/自动续费"
+
+  best_practices:
+    - practice: "三层层级隔离"
+      description: "平台层→租户层→用户层，层级清晰"
+      source: "业界共识"
+
+    - practice: "套餐分级"
+      description: "基础版/专业版/企业版三级套餐"
+      source: "业界共识"
+
+    - practice: "用量计费"
+      description: "基础套餐费+超量按需计费"
+      source: "AWS/阿里云"
+
+    - practice: "免费试用"
+      description: "提供14/30天免费试用"
+      source: "业界共识"
+
+  common_patterns:
+    - pattern: "数据库层多租户"
+      description: "独立数据库/共享数据库独立Schema/共享数据库共享Schema"
+      use_case: "不同规模SaaS"
+      pros: "独立DB隔离最强，共享Schema成本最低"
+      cons: "独立DB成本高，共享Schema隔离弱"
+
+    - pattern: "RBAC权限模型"
+      description: "基于角色的权限控制"
+      use_case: "SaaS标准权限模型"
+      pros: "权限管理规范，可扩展"
+      cons: "复杂场景需ABAC补充"
+
+    - pattern: "用量计量"
+      description: "按API调用/存储/用户数等维度计量"
+      use_case: "云服务SaaS"
+      pros: "计费精确，公平"
+      cons: "计量系统复杂"
+
+  anti_patterns:
+    - pattern: "租户数据未隔离"
+      description: "租户间数据可互相访问"
+      risk: "数据泄露"
+      solution: "强制tenant_id过滤"
+
+    - pattern: "无用量限制"
+      description: "套餐无资源限制"
+      risk: "资源滥用，成本失控"
+      solution: "按套餐设置资源上限"
+
+  reference_platforms:
+    - name: "Salesforce"
+      url: "https://www.salesforce.com"
+      description: "CRM SaaS标杆"
+      key_features:
+        - "多租户架构"
+        - "订阅计费"
+        - "AppExchange生态"
+
+    - name: "飞书"
+      url: "https://www.feishu.cn"
+      description: "企业协作SaaS"
+      key_features:
+        - "多租户"
+        - "套餐分级"
+        - "开放平台"
+
+usage_guide:
+  ba_integration:
+    description: "BA在Round 0预加载SaaS领域知识"
+    load_condition: "需求关键词命中（SaaS/多租户/订阅/套餐等）"
+    usage_points:
+      - "§1 业务流程：入驻/计费/升降级/成员管理4条流程"
+      - "§2 状态机：租户/订阅/成员3个状态机"
+      - "§3 数据实体：7个核心实体"
+      - "§4 业务规则：10条核心规则"
+      - "§5 角色权限矩阵：4角色×7操作"

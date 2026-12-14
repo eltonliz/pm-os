@@ -1,0 +1,611 @@
+# ============================================================
+# oms-knowledge.yml - OMS订单管理领域知识库
+# 版本: 1.0.0
+# 创建时间: 2026-08-04
+# 说明: 全渠道订单管理系统，含订单归集/拆合单/路由/履约分配/逆向
+# ============================================================
+
+domain:
+  name: "OMS（订单管理）"
+  key: "oms"
+  description: "全渠道订单管理系统，含订单归集/拆合单/路由/履约分配/逆向"
+  version: "1.0.0"
+  created: "2026-08-04"
+  last_updated: "2026-08-04"
+  status: "ready"
+
+# ============================================================
+# 模块1: 业务流程
+# ============================================================
+business_flows:
+
+  order_aggregation:
+    description: "订单归集流程：多渠道→OMS→统一格式"
+    trigger: "各渠道产生订单"
+    swimlanes: ["渠道", "OMS", "ERP"]
+    main_steps:
+      - step: 1
+        action: "渠道推送订单至OMS"
+        actor: "渠道"
+        type: "[事件驱动]"
+        input: "渠道订单"
+        output: "原始订单"
+      - step: 2
+        action: "OMS接收订单，转换为统一格式"
+        actor: "OMS"
+        type: "[系统自动]"
+        input: "原始订单"
+        output: "标准化订单"
+      - step: 3
+        action: "OMS校验订单（商品/库存/地址）"
+        actor: "OMS"
+        type: "[系统自动]"
+        input: "标准化订单"
+        output: "校验结果"
+      - step: 4
+        action: "校验通过，订单进入待处理队列"
+        actor: "OMS"
+        type: "[系统自动]"
+        input: "校验通过"
+        output: "待处理订单"
+    exception_paths:
+      - name: "订单校验失败"
+        trigger: "商品不存在/库存不足/地址无效"
+        handling: "标记异常订单，待人工处理"
+        recovery: "人工修正后重试"
+
+  order_split_merge:
+    description: "拆合单流程：按仓库/商家/商品类型拆单，同条件合单"
+    trigger: "订单进入处理队列"
+    swimlanes: ["OMS", "库存系统", "商家系统"]
+    main_steps:
+      - step: 1
+        action: "OMS分析订单商品，确定发货仓库"
+        actor: "OMS"
+        type: "[系统自动]"
+        input: "订单商品+仓库库存"
+        output: "仓库分配"
+      - step: 2
+        action: "按仓库拆分订单"
+        actor: "OMS"
+        type: "[系统自动]"
+        input: "仓库分配"
+        output: "拆单结果"
+      - step: 3
+        action: "按商家拆分订单（多商家订单）"
+        actor: "OMS"
+        type: "[系统自动]"
+        input: "商家归属"
+        output: "商家拆单"
+      - step: 4
+        action: "同条件订单合单（同一用户/同一仓库/同一收货地址）"
+        actor: "OMS"
+        type: "[系统自动]"
+        input: "拆单结果"
+        output: "合单结果"
+      - step: 5
+        action: "生成发货单"
+        actor: "OMS"
+        type: "[系统自动]"
+        input: "合单结果"
+        output: "发货单"
+    exception_paths:
+      - name: "跨仓拆单"
+        trigger: "订单商品分布在不同仓库"
+        handling: "自动拆分为多个发货单"
+        recovery: "自动恢复"
+      - name: "预售+现货混合"
+        trigger: "订单含预售和现货商品"
+        handling: "拆分为预售发货单和现货发货单"
+        recovery: "自动恢复"
+
+  fulfillment_routing:
+    description: "履约路由流程：选择最优仓库+物流"
+    trigger: "发货单生成"
+    swimlanes: ["OMS", "仓库系统", "物流系统"]
+    main_steps:
+      - step: 1
+        action: "OMS选择发货仓库（距离/库存/成本）"
+        actor: "OMS"
+        type: "[系统自动]"
+        input: "发货单+仓库列表"
+        output: "仓库选择"
+      - step: 2
+        action: "选择物流渠道（时效/成本/范围）"
+        actor: "OMS"
+        type: "[系统自动]"
+        input: "收货地址+物流渠道"
+        output: "物流选择"
+      - step: 3
+        action: "推送到仓库系统执行拣货"
+        actor: "OMS"
+        type: "[系统自动]"
+        input: "仓库+物流选择"
+        output: "拣货任务"
+      - step: 4
+        action: "仓库拣货打包，物流揽收"
+        actor: "仓库系统"
+        type: "[手动]"
+        input: "拣货任务"
+        output: "发货完成"
+    exception_paths:
+      - name: "仓库无库存"
+        trigger: "选定仓库库存不足"
+        handling: "切换到其他仓库"
+        recovery: "自动恢复"
+
+  reverse_logistics:
+    description: "逆向物流流程：退货收货→质检→入库/报废"
+    trigger: "用户退货"
+    swimlanes: ["用户", "OMS", "仓库系统", "质检"]
+    main_steps:
+      - step: 1
+        action: "用户寄回退货商品"
+        actor: "用户"
+        type: "[手动]"
+        input: "退货地址"
+        output: "退货物流单"
+      - step: 2
+        action: "仓库收货"
+        actor: "仓库系统"
+        type: "[手动]"
+        input: "退货物流签收"
+        output: "收货确认"
+      - step: 3
+        action: "质检退货商品"
+        actor: "质检"
+        type: "[手动]"
+        input: "退货商品"
+        output: "质检结果"
+      - step: 4
+        action: "质检合格→入库回补，不合格→报废"
+        actor: "仓库系统"
+        type: "[系统自动]"
+        input: "质检结果"
+        output: "入库/报废"
+
+# ============================================================
+# 模块2: 状态机
+# ============================================================
+state_machines:
+
+  oms_order:
+    description: "OMS订单状态机"
+    initial_state: "待处理"
+    states:
+      - name: "待处理"
+        description: "订单已归集，待处理"
+        is_initial: true
+        is_final: false
+      - name: "已拆单"
+        description: "订单已拆分为发货单"
+        is_initial: false
+        is_final: false
+      - name: "已分配"
+        description: "已分配仓库和物流"
+        is_initial: false
+        is_final: false
+      - name: "已发货"
+        description: "已从仓库发出"
+        is_initial: false
+        is_final: false
+      - name: "已签收"
+        description: "用户已签收"
+        is_initial: false
+        is_final: true
+      - name: "已取消"
+        description: "订单取消"
+        is_initial: false
+        is_final: true
+      - name: "异常"
+        description: "订单异常"
+        is_initial: false
+        is_final: false
+    transitions:
+      - from: "待处理"
+        to: "已拆单"
+        trigger: "拆单完成"
+        actor: "系统"
+        pre_condition: "校验通过"
+        post_action: "生成发货单"
+      - from: "已拆单"
+        to: "已分配"
+        trigger: "仓库和物流分配完成"
+        actor: "系统"
+        pre_condition: "无"
+        post_action: "推送拣货"
+      - from: "已分配"
+        to: "已发货"
+        trigger: "仓库发货"
+        actor: "仓库"
+        pre_condition: "拣货打包完成"
+        post_action: "创建运单"
+      - from: "已发货"
+        to: "已签收"
+        trigger: "物流签收"
+        actor: "物流系统"
+        pre_condition: "无"
+        post_action: "订单完成"
+      - from: "待处理"
+        to: "异常"
+        trigger: "校验失败"
+        actor: "系统"
+        pre_condition: "无"
+        post_action: "标记异常"
+      - from: "异常"
+        to: "待处理"
+        trigger: "人工修正"
+        actor: "管理员"
+        pre_condition: "异常已解决"
+        post_action: "重新处理"
+      - from: "待处理"
+        to: "已取消"
+        trigger: "用户取消/超时"
+        actor: "用户/系统"
+        pre_condition: "未发货"
+        post_action: "释放库存"
+
+  shipment:
+    description: "发货单状态机"
+    initial_state: "待拣货"
+    states:
+      - name: "待拣货"
+        description: "发货单已生成，待拣货"
+        is_initial: true
+        is_final: false
+      - name: "拣货中"
+        description: "正在拣货"
+        is_initial: false
+        is_final: false
+      - name: "已打包"
+        description: "拣货完成，已打包"
+        is_initial: false
+        is_final: false
+      - name: "已发货"
+        description: "已交物流"
+        is_initial: false
+        is_final: false
+      - name: "已签收"
+        description: "用户签收"
+        is_initial: false
+        is_final: true
+    transitions:
+      - from: "待拣货"
+        to: "拣货中"
+        trigger: "开始拣货"
+        actor: "仓库"
+        pre_condition: "无"
+        post_action: "更新状态"
+      - from: "拣货中"
+        to: "已打包"
+        trigger: "拣货完成"
+        actor: "仓库"
+        pre_condition: "无"
+        post_action: "等待揽收"
+      - from: "已打包"
+        to: "已发货"
+        trigger: "物流揽收"
+        actor: "物流"
+        pre_condition: "无"
+        post_action: "创建运单"
+      - from: "已发货"
+        to: "已签收"
+        trigger: "签收"
+        actor: "物流系统"
+        pre_condition: "无"
+        post_action: "发货完成"
+
+# ============================================================
+# 模块3: 数据实体
+# ============================================================
+data_entities:
+
+  oms_order:
+    description: "OMS订单"
+    table_name: "t_oms_order"
+    key_fields:
+      - name: "oms_order_id"
+        type: "string"
+        description: "OMS订单ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "source_channel"
+        type: "string"
+        description: "来源渠道"
+        is_required: true
+      - name: "channel_order_id"
+        type: "string"
+        description: "渠道订单ID"
+        is_required: true
+      - name: "user_id"
+        type: "string"
+        description: "用户ID"
+        is_required: true
+      - name: "total_amount"
+        type: "decimal(18,2)"
+        description: "订单总金额"
+        is_required: true
+      - name: "status"
+        type: "string"
+        description: "订单状态"
+        is_required: true
+      - name: "address_id"
+        type: "string"
+        description: "收货地址"
+        is_required: true
+      - name: "created_at"
+        type: "datetime"
+        description: "创建时间"
+        is_required: true
+    relationships:
+      - target: "shipment"
+        type: "1:N"
+        description: "订单拆分为多个发货单"
+        foreign_key: "oms_order_id"
+
+  shipment:
+    description: "发货单"
+    table_name: "t_shipment"
+    key_fields:
+      - name: "shipment_id"
+        type: "string"
+        description: "发货单ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "oms_order_id"
+        type: "string"
+        description: "OMS订单ID"
+        is_required: true
+      - name: "warehouse_id"
+        type: "string"
+        description: "发货仓库ID"
+        is_required: true
+      - name: "logistics_company"
+        type: "string"
+        description: "物流公司"
+        is_required: true
+      - name: "tracking_no"
+        type: "string"
+        description: "运单号"
+        is_required: false
+      - name: "status"
+        type: "string"
+        description: "发货单状态"
+        is_required: true
+
+  warehouse:
+    description: "仓库"
+    table_name: "t_warehouse"
+    key_fields:
+      - name: "warehouse_id"
+        type: "string"
+        description: "仓库ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "warehouse_name"
+        type: "string"
+        description: "仓库名称"
+        is_required: true
+      - name: "address"
+        type: "string"
+        description: "仓库地址"
+        is_required: true
+      - name: "warehouse_type"
+        type: "string"
+        description: "仓库类型（自营/第三方）"
+        is_required: true
+
+  channel:
+    description: "渠道"
+    table_name: "t_channel"
+    key_fields:
+      - name: "channel_id"
+        type: "string"
+        description: "渠道ID（主键）"
+        is_primary_key: true
+        is_required: true
+      - name: "channel_name"
+        type: "string"
+        description: "渠道名称"
+        is_required: true
+      - name: "channel_type"
+        type: "string"
+        description: "渠道类型（自营/第三方）"
+        is_required: true
+      - name: "api_endpoint"
+        type: "string"
+        description: "API地址"
+        is_required: true
+
+# ============================================================
+# 模块4: 业务规则
+# ============================================================
+business_rules:
+
+  BR-OMS-001:
+    name: "订单去重"
+    description: "同一渠道订单不可重复归集"
+    trigger: "订单归集"
+    action: "按渠道订单ID去重"
+    exception: "已存在则跳过"
+    type: "校验"
+    priority: "P0"
+
+  BR-OMS-002:
+    name: "拆单规则"
+    description: "按仓库/商家/商品类型拆单"
+    trigger: "订单处理"
+    action: "按规则拆分发货单"
+    exception: "无"
+    type: "流转"
+    priority: "P0"
+
+  BR-OMS-003:
+    name: "合单规则"
+    description: "同一用户/同一仓库/同一收货地址的订单可合单"
+    trigger: "合单处理"
+    action: "按规则合并发货单"
+    exception: "超时不可合单"
+    type: "流转"
+    priority: "P0"
+
+  BR-OMS-004:
+    name: "仓库选择优先级"
+    description: "仓库选择按距离>库存>成本优先级"
+    trigger: "仓库分配"
+    action: "按优先级选择最优仓库"
+    exception: "无可用仓库则异常"
+    type: "计算"
+    priority: "P0"
+
+  BR-OMS-005:
+    name: "物流选择优先级"
+    description: "物流选择按时效>成本>范围优先级"
+    trigger: "物流分配"
+    action: "按优先级选择物流"
+    exception: "无可用物流则异常"
+    type: "计算"
+    priority: "P0"
+
+  BR-OMS-006:
+    name: "未发货可取消"
+    description: "订单未发货前可取消"
+    trigger: "取消请求"
+    action: "校验发货状态，未发货可取消"
+    exception: "已发货需走退货流程"
+    type: "约束"
+    priority: "P0"
+
+# ============================================================
+# 模块5: 角色权限矩阵
+# ============================================================
+role_permission_matrix:
+
+  roles:
+    - name: "运营"
+      description: "运营人员"
+      permissions: ["订单管理", "渠道管理"]
+      operations: ["查看订单", "处理异常", "管理渠道"]
+
+    - name: "仓库管理员"
+      description: "仓库管理人员"
+      permissions: ["仓库管理", "拣货发货"]
+      operations: ["拣货", "打包", "发货", "库存管理"]
+
+    - name: "客服"
+      description: "客服人员"
+      permissions: ["订单查询", "售后处理"]
+      operations: ["查询订单", "处理售后", "联系用户"]
+
+    - name: "管理员"
+      description: "系统管理员"
+      permissions: ["全部权限"]
+      operations: ["全部操作"]
+
+  matrix:
+    - operation: "查看订单"
+      module: "订单"
+      roles:
+        运营: "allow"
+        仓库管理员: "own"
+        客服: "allow"
+        管理员: "allow"
+
+    - operation: "处理异常"
+      module: "订单"
+      roles:
+        运营: "allow"
+        仓库管理员: "deny"
+        客服: "allow"
+        管理员: "allow"
+
+    - operation: "拣货发货"
+      module: "仓库"
+      roles:
+        运营: "deny"
+        仓库管理员: "allow"
+        客服: "deny"
+        管理员: "allow"
+
+    - operation: "管理渠道"
+      module: "渠道"
+      roles:
+        运营: "allow"
+        仓库管理员: "deny"
+        客服: "deny"
+        管理员: "allow"
+
+# ============================================================
+# 模块6: 行业标准参考
+# ============================================================
+industry_references:
+
+  standards:
+    - name: "全渠道订单管理规范"
+      description: "多渠道订单统一管理标准"
+      scope: "订单归集/拆合单/路由"
+
+  best_practices:
+    - practice: "智能拆单"
+      description: "按仓库/商家/商品类型自动拆单"
+      source: "京东/天猫"
+
+    - practice: "就近发货"
+      description: "选择离收货地址最近的仓库发货"
+      source: "京东"
+
+    - practice: "预售拆单"
+      description: "预售和现货商品拆分发货"
+      source: "天猫"
+
+  common_patterns:
+    - pattern: "多渠道归集"
+      description: "多渠道订单统一归集到OMS"
+      use_case: "全渠道零售"
+      pros: "统一管理，效率高"
+      cons: "渠道差异需适配"
+
+    - pattern: "中央库存"
+      description: "多仓库库存统一管理"
+      use_case: "连锁零售"
+      pros: "库存可见，调拨灵活"
+      cons: "同步延迟"
+
+  anti_patterns:
+    - pattern: "无拆单逻辑"
+      description: "多仓库订单不拆单"
+      risk: "发货混乱，物流成本高"
+      solution: "自动拆单"
+
+    - pattern: "无异常处理"
+      description: "异常订单无人工处理流程"
+      risk: "订单积压"
+      solution: "异常队列+人工处理"
+
+  reference_platforms:
+    - name: "京东OMS"
+      url: "https://www.jd.com"
+      description: "京东订单管理系统"
+      key_features:
+        - "多仓拆单"
+        - "就近发货"
+        - "211限时达"
+
+    - name: "菜鸟"
+      url: "https://www.cainiao.com"
+      description: "菜鸟网络OMS"
+      key_features:
+        - "全渠道归集"
+        - "智能路由"
+        - "仓配一体"
+
+usage_guide:
+  ba_integration:
+    description: "BA在Round 0预加载OMS领域知识"
+    load_condition: "需求关键词命中（OMS/订单管理/拆单/合单等）"
+    usage_points:
+      - "§1 业务流程：归集/拆合单/路由/逆向4条流程"
+      - "§2 状态机：OMS订单/发货单2个状态机"
+      - "§3 数据实体：4个核心实体"
+      - "§4 业务规则：6条核心规则"
+      - "§5 角色权限矩阵：4角色×4操作"

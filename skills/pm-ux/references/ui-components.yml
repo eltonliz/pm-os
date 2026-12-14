@@ -1,0 +1,597 @@
+# ============================================
+# ui-components.yml — 10类组件变体库
+# 版本：V1.0.0 | 2026-08-08
+# 用途：UX Agent 做组件选择时的变体知识依据
+#
+# 核心机制（V10.2.0新增）：
+#   1. 按 C端/B端 × 终端 维度定义组件变体
+#   2. 每个组件类型有C端变体和B端变体
+#   3. 每个变体有适用场景和设计要点
+#
+# 引用关系：
+#   - design-flow.yml step-3.5 设计系统引用本库做组件规格
+#   - design-flow.yml step-5 页面布局引用本库做组件选择
+#   - ux-agent.md Round 2 视觉定义引用本库做组件规格
+# ============================================
+
+version: "2.0.0"
+last_updated: "2026-08-14"
+description: |
+  V10.2.0新增——10类组件变体库。
+  按 C端/B端 × 终端维度定义组件变体，解决"同组件不同终端差异"问题。
+
+# ============================================
+# 10类组件变体定义
+# ============================================
+component_categories:
+
+  # 1. 导航组件
+  navigation:
+
+    c_end_variants:
+      - id: "NAV-C-001"
+        name: "底部TabBar"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "3-5个主Tab，icon+label"
+          - "当前Tab高亮（品牌色）"
+          - "底部安全区适配"
+          - "中间可突出（如+号发布）"
+        size: "高度56px + safe-area-inset-bottom"
+
+      - id: "NAV-C-002"
+        name: "顶部导航栏"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "标题居中 + 返回左侧"
+          - "右侧操作按钮（1-2个）"
+          - "毛玻璃效果（iOS）"
+        size: "高度44px + 状态栏"
+
+      - id: "NAV-C-003"
+        name: "抽屉导航"
+        terminal: ["H5", "MP"]
+        design_points:
+          - "左侧滑出"
+          - "分类列表"
+          - "遮罩层点击关闭"
+
+    b_end_variants:
+      - id: "NAV-B-001"
+        name: "侧边栏菜单"
+        terminal: ["PC"]
+        design_points:
+          - "可折叠（折叠后仅icon）"
+          - "多级菜单（2-3级）"
+          - "当前页高亮"
+          - "支持group分组"
+        size: "展开240px / 折叠64px"
+
+      - id: "NAV-B-002"
+        name: "顶部导航+面包屑"
+        terminal: ["PC"]
+        design_points:
+          - "面包屑显示层级路径"
+          - "右侧用户信息+操作"
+          - "可含全局搜索"
+
+      - id: "NAV-B-003"
+        name: "Tab切换"
+        terminal: ["PC"]
+        design_points:
+          - "水平Tab，可滚动"
+          - "当前Tab下划线"
+          - "支持关闭（可关闭标签页）"
+
+  # 2. 表单组件
+  forms:
+
+    c_end_variants:
+      - id: "FRM-C-001"
+        name: "单页表单"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "字段≤15个"
+          - "底部固定提交按钮"
+          - "即时校验（失焦校验）"
+          - "输入框高度48px"
+
+      - id: "FRM-C-002"
+        name: "分步向导"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "步骤指示器（顶部）"
+          - "每步独立校验"
+          - "上一步/下一步按钮"
+          - "支持草稿保存"
+
+      - id: "FRM-C-003"
+        name: "弹窗表单"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "底部弹出（ActionSheet）"
+          - "遮罩层点击关闭"
+          - "字段少（≤5个）"
+
+    b_end_variants:
+      - id: "FRM-B-001"
+        name: "分组表单"
+        terminal: ["PC"]
+        design_points:
+          - "字段按业务分组"
+          - "分组标题+折叠"
+          - "即时校验+错误提示"
+          - "支持联动"
+
+      - id: "FRM-B-002"
+        name: "侧边抽屉表单"
+        terminal: ["PC"]
+        design_points:
+          - "右侧滑出"
+          - "不离开当前列表"
+          - "字段中等（10-20个）"
+          - "底部操作按钮"
+
+      - id: "FRM-B-003"
+        name: "弹窗表单"
+        terminal: ["PC"]
+        design_points:
+          - "居中弹窗"
+          - "字段少（≤10个）"
+          - "遮罩层"
+          - "底部操作按钮"
+
+  # 3. 列表组件
+  lists:
+
+    c_end_variants:
+      - id: "LST-C-001"
+        name: "无限滚动列表"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "滚动到底自动加载"
+          - "骨架屏加载"
+          - "底部loading指示"
+          - "无数据空状态"
+
+      - id: "LST-C-002"
+        name: "卡片网格"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "2列网格"
+          - "图片+标题+价格"
+          - "点击进详情"
+
+      - id: "LST-C-003"
+        name: "加载更多按钮"
+        terminal: ["H5", "MP"]
+        design_points:
+          - "底部'加载更多'按钮"
+          - "显示已加载/总数"
+
+    b_end_variants:
+      - id: "LST-B-001"
+        name: "数据表格"
+        terminal: ["PC"]
+        design_points:
+          - "表头固定+可排序"
+          - "行高40-48px"
+          - "支持列宽调整"
+          - "支持选择列"
+          - "行操作（编辑/删除）"
+          - "虚拟滚动（大数据量）"
+
+      - id: "LST-B-002"
+        name: "服务端分页表格"
+        terminal: ["PC"]
+        design_points:
+          - "底部分页器"
+          - "每页条数选择"
+          - "跳页"
+          - "总条数显示"
+
+      - id: "LST-B-003"
+        name: "卡片列表"
+        terminal: ["PC"]
+        design_points:
+          - "网格布局"
+          - "图片+信息+操作"
+          - "支持批量选择"
+
+  # 4. 搜索组件
+  search:
+
+    c_end_variants:
+      - id: "SRC-C-001"
+        name: "即时搜索"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "输入即搜"
+          - "搜索建议下拉"
+          - "历史搜索"
+
+      - id: "SRC-C-002"
+        name: "搜索栏+筛选"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "搜索框+筛选图标"
+          - "点击筛选展开面板"
+
+    b_end_variants:
+      - id: "SRC-B-001"
+        name: "按钮搜索"
+        terminal: ["PC"]
+        design_points:
+          - "搜索框+搜索按钮+重置按钮"
+          - "多条件组合"
+          - "支持高级搜索"
+
+      - id: "SRC-B-002"
+        name: "筛选面板"
+        terminal: ["PC"]
+        design_points:
+          - "侧边/顶部筛选"
+          - "条件>5个"
+          - "应用+重置按钮"
+
+  # 5. 反馈组件
+  feedback:
+
+    c_end_variants:
+      - id: "FBK-C-001"
+        name: "Toast"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "轻量提示"
+          - "1-2秒自动消失"
+          - "顶部或底部居中"
+
+      - id: "FBK-C-002"
+        name: "Snackbar"
+        terminal: ["APP", "H5"]
+        design_points:
+          - "底部弹出"
+          - "可含操作按钮"
+          - "可滑动关闭"
+
+      - id: "FBK-C-003"
+        name: "动画反馈"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "点赞动画"
+          - "加载动画"
+          - "成功打勾"
+
+    b_end_variants:
+      - id: "FBK-B-001"
+        name: "Notification"
+        terminal: ["PC"]
+        design_points:
+          - "右上角"
+          - "详细内容"
+          - "可手动关闭"
+          - "3-5秒或持久"
+
+      - id: "FBK-B-002"
+        name: "Message"
+        terminal: ["PC"]
+        design_points:
+          - "顶部居中"
+          - "轻量提示"
+          - "3秒自动消失"
+
+  # 6. 弹窗组件
+  modals:
+
+    c_end_variants:
+      - id: "MDL-C-001"
+        name: "ActionSheet"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "底部弹出"
+          - "操作列表"
+          - "遮罩点击关闭"
+
+      - id: "MDL-C-002"
+        name: "中央弹窗"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "居中"
+          - "圆角"
+          - "遮罩层"
+
+    b_end_variants:
+      - id: "MDL-B-001"
+        name: "确认弹窗"
+        terminal: ["PC"]
+        design_points:
+          - "危险操作确认"
+          - "明确文案"
+          - "主次按钮区分"
+
+      - id: "MDL-B-002"
+        name: "详情弹窗"
+        terminal: ["PC"]
+        design_points:
+          - "大尺寸（800×600）"
+          - "可含表单/详情"
+          - "底部操作按钮"
+
+  # 7. 按钮组件
+  buttons:
+
+    c_end_variants:
+      - id: "BTN-C-001"
+        name: "主按钮"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "品牌色填充"
+          - "圆角8-12px"
+          - "高度44-48px"
+          - "宽度自适应或固定"
+
+      - id: "BTN-C-002"
+        name: "图标按钮"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "44×44px最小"
+          - "图标+label可选"
+
+    b_end_variants:
+      - id: "BTN-B-001"
+        name: "主按钮"
+        terminal: ["PC"]
+        design_points:
+          - "品牌色"
+          - "高度32-40px"
+          - "内边距适中"
+
+      - id: "BTN-B-002"
+        name: "次按钮"
+        terminal: ["PC"]
+        design_points:
+          - "边框样式"
+          - "与主按钮区分"
+
+      - id: "BTN-B-003"
+        name: "文字按钮"
+        terminal: ["PC"]
+        design_points:
+          - "无边框"
+          - "链接样式"
+          - "操作按钮"
+
+  # 8. 数据展示组件
+  data_display:
+
+    c_end_variants:
+      - id: "DD-C-001"
+        name: "商品卡片"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "图片+标题+价格+操作"
+          - "2列网格"
+          - "阴影/圆角"
+
+      - id: "DD-C-002"
+        name: "标签"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "状态/分类标签"
+          - "颜色区分"
+
+    b_end_variants:
+      - id: "DD-B-001"
+        name: "统计卡片"
+        terminal: ["PC"]
+        design_points:
+          - "标题+数值+趋势"
+          - "网格布局"
+          - "可下钻"
+
+      - id: "DD-B-002"
+        name: "图表"
+        terminal: ["PC"]
+        design_points:
+          - "折线/柱状/饼图"
+          - "交互（悬浮/点击）"
+          - "图例+筛选"
+
+  # 9. 选择组件
+  selection:
+
+    c_end_variants:
+      - id: "SEL-C-001"
+        name: "Picker选择器"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "底部弹出"
+          - "滚动选择"
+          - "确认/取消"
+
+      - id: "SEL-C-002"
+        name: "单选/多选"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "Radio/Checkbox"
+          - "大点击区域"
+          - "即时反馈"
+
+    b_end_variants:
+      - id: "SEL-B-001"
+        name: "下拉选择"
+        terminal: ["PC"]
+        design_points:
+          - "Select/Select"
+          - "搜索+多选"
+          - "分组"
+
+      - id: "SEL-B-002"
+        name: "级联选择"
+        terminal: ["PC"]
+        design_points:
+          - "Cascader"
+          - "省市区/分类"
+          - "动态加载"
+
+  # 10. 加载组件
+  loading:
+
+    c_end_variants:
+      - id: "LD-C-001"
+        name: "骨架屏"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "占位骨架"
+          - "数据返回后填充"
+          - "提升感知速度"
+
+      - id: "LD-C-002"
+        name: "下拉刷新"
+        terminal: ["APP", "H5", "MP"]
+        design_points:
+          - "顶部下拉"
+          - "刷新动画"
+          - "释放刷新"
+
+    b_end_variants:
+      - id: "LD-B-001"
+        name: "Loading遮罩"
+        terminal: ["PC"]
+        design_points:
+          - "全屏或局部遮罩"
+          - "Spinner"
+          - "禁止操作"
+
+      - id: "LD-B-002"
+        name: "进度条"
+        terminal: ["PC"]
+        design_points:
+          - "顶部进度条"
+          - "百分比"
+          - "文件上传/批量操作"
+
+# ============================================
+# ★V2.0.0 深度颗粒度补充（V12.0.0设计工作内容9大盲区）
+# 根因：V1.0.0组件变体粒度粗（只有"数据表格/服务端分页表格"层），
+#   缺少列表的"批量操作/固定列/列溢出"、表单的"分步/组装/关联/动态显隐"、
+#   详情页组织、模态框3类分类、抽屉使用规则等深度字段。
+# 补充：V2.0.0在原有10类基础上补充深度字段+新增详情页/抽屉类别。
+# ============================================
+
+v2_0_0_depth_supplements:
+
+  # 列表组件深度补充
+  list_depth:
+    description: "★V2.0.0 列表组件深度颗粒度——补充搜索/排序/批量/翻页/列溢出/固定列6类深度字段"
+    b_end_depth_features:
+      search_modes: ["inline_filter(列头筛选)", "top_search_bar(顶部搜索)", "filter_panel(筛选面板)", "advanced_search(高级搜索)"]
+      sort_modes: ["single_column(单列排序)", "multi_column(多列排序)", "server_side(服务端排序)", "client_side(客户端排序)"]
+      batch_operations: ["batch_delete", "batch_export", "batch_status_change", "batch_assign", "batch_update"]
+      pagination_modes: ["server_pagination(服务端分页)", "client_pagination(客户端分页)", "infinite_scroll(无限滚动)", "no_pagination(不分页)"]
+      column_overflow: ["horizontal_scroll(横向滚动)", "collapse(折叠)", "ellipsis(省略号+tooltip)", "wrap(换行)"]
+      fixed_columns: ["first_column(首列固定)", "last_column(末列操作列固定)", "multi_column(多列固定)", "no_fixed(无固定)"]
+    design_rules:
+      - "列头筛选+顶部搜索可共存，列头筛选举列级，顶部搜全局"
+      - "批量操作需行选择器(checkbox)，操作按钮在表格上方工具栏"
+      - "固定列与横向滚动需配合，固定列不随横向滚动移动"
+      - "列溢出优先横向滚动，次选省略号+tooltip，避免换行破坏行高"
+      - "末列操作列固定优先，便于始终可见操作按钮"
+
+  # 表单组件深度补充
+  form_depth:
+    description: "★V2.0.0 表单组件深度颗粒度——补充分步/组装/关联/多选/动态显隐/校验/错误提示7类深度字段"
+    b_end_depth_features:
+      step_modes: ["single_page(单页)", "stepper(分步向导)", "wizard(向导式)"]
+      info_grouping: ["basic_info(基础信息)", "business_info(业务信息)", "related_data(关联数据)", "attachment(附件)", "log(操作日志)"]
+      related_data_object: ["dropdown(下拉选择)", "dialog_select(弹窗选择)", "cascade(级联选择)", "remote_search(远程搜索)", "transfer(穿梭框)"]
+      multi_select_modes: ["checkbox_group", "transfer(穿梭框)", "table_select(表格选择)"]
+      dynamic_show_hide: ["field_value_trigger(字段值触发)", "status_trigger(状态触发)", "role_trigger(角色触发)"]
+      validation: ["required(必填)", "format(格式)", "range(范围)", "async(异步)", "submit(提交时)"]
+      error_display: ["inline(行内)", "toast(提示)", "dialog(弹窗)", "summary(汇总)"]
+    design_rules:
+      - "分步表单每步需独立校验，不可到最后一步才校验所有字段"
+      - "关联数据对象选择：数据量>50条用弹窗选择+搜索，<20条用下拉，有层级用级联"
+      - "动态显隐需基于字段值触发，不可基于UI临时状态"
+      - "校验优先失焦校验（即时反馈），提交时整体校验兜底"
+      - "错误提示优先行内（字段旁），次选Toast，避免弹窗打断流程"
+      - "信息组装按业务分组：基础信息→业务信息→关联数据→附件→操作日志"
+
+  # 详情页组件新增（V1.0.0无详情页类别）
+  detail_page:
+    description: "★V2.0.0 新增详情页组件类别——V1.0.0无此类别"
+    b_end_variants:
+      - id: "DTL-B-001"
+        name: "业务单据详情页"
+        terminal: ["PC"]
+        info_groups: ["basic_info(基本信息)", "business_info(业务信息)", "status_info(状态信息)", "detail_items(明细项)", "operation_log(操作日志)"]
+        layout_modes: ["tabs(标签页分组)", "cards(卡片分组)", "sections(分区分组)"]
+        state_driven: ["button_visibility(按钮显隐)", "info_display(信息展示)", "action_availability(操作可用性)"]
+        design_points:
+          - "信息分组≤5组，每组字段≤10个"
+          - "状态机驱动按钮显隐必须显式声明（对齐step-6.4状态机页面）"
+          - "操作日志默认折叠，可展开"
+          - "明细项支持展开折叠"
+      - id: "DTL-B-002"
+        name: "商品/实体详情页"
+        terminal: ["PC"]
+        info_groups: ["basic_info(基本信息)", "spec_attributes(规格属性)", "images(图片)", "description(描述)", "related_recommend(关联推荐)"]
+        design_points:
+          - "图片轮播+缩略图"
+          - "规格属性表格展示"
+          - "关联推荐卡片网格"
+
+  # 模态框组件深度补充（V1.0.0只分确认弹窗/详情弹窗，V2.0.0补充3类分类）
+  modal_depth:
+    description: "★V2.0.0 模态框3类分类——V1.0.0只分确认/详情，V2.0.0按用途分3类"
+    classification:
+      form_dialog:
+        id: "DLG-FORM-001"
+        name: "表单类模态框"
+        usage: "数据录入/编辑"
+        structure: ["title(标题)", "form_content(表单内容)", "cancel_submit_buttons(取消/提交按钮)"]
+        design_points:
+          - "字段≤10个用模态框，>10个用抽屉"
+          - "表单内容区可滚动，操作按钮固定底部"
+      list_select_dialog:
+        id: "DLG-LIST-001"
+        name: "列表选择类模态框"
+        usage: "选择关联数据对象"
+        structure: ["title(标题)", "search_bar(搜索栏)", "list_table(列表/表格)", "confirm_cancel_buttons(确认/取消按钮)"]
+        sub_types: ["single_select(单选)", "multi_select(多选)", "cascade_select(级联)"]
+        design_points:
+          - "搜索栏支持关键词+条件筛选"
+          - "列表支持分页"
+          - "选中项高亮+已选数量显示"
+      confirm_dialog:
+        id: "DLG-CONFIRM-001"
+        name: "确认类模态框"
+        usage: "操作确认/危险操作二次确认"
+        structure: ["title(标题)", "confirm_message(确认信息)", "cancel_confirm_buttons(取消/确认按钮)"]
+        design_points:
+          - "危险操作用红色确认按钮"
+          - "确认信息明确说明后果"
+          - "主次按钮区分（主操作品牌色）"
+
+  # 抽屉组件新增（V1.0.0无抽屉类别）
+  drawer:
+    description: "★V2.0.0 新增抽屉组件类别——V1.0.0无此类别"
+    b_end_variants:
+      - id: "DRW-001"
+        name: "详情抽屉"
+        usage: "列表页查看详情不跳转"
+        width: "40-60%屏幕宽度"
+        design_points:
+          - "右侧滑出"
+          - "不离开当前列表上下文"
+          - "遮罩层点击关闭"
+          - "含完整详情信息+操作按钮"
+      - id: "DRW-002"
+        name: "表单抽屉"
+        usage: "复杂表单编辑（超出模态框容量）"
+        width: "50-70%屏幕宽度"
+        design_points:
+          - "字段10-20个用抽屉"
+          - "表单内容区可滚动"
+          - "底部固定操作按钮"
+          - "支持分步表单"

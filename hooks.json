@@ -1,0 +1,12 @@
+{
+  "pm-os-prd-guard": {
+    "enabled": true,
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/prd_guard.py",
+        "timeout": 10
+      }
+    ]
+  }
+}

@@ -1,0 +1,118 @@
+# ============================================
+# component-visibility-standards.yml — 公共组件可配置可见性标准
+# 版本：V1.0.0 | 2026-08-14
+# 用途：UX 在 step-5.6 公共组件可见性时，定义组件可见性配置规则
+#
+# ★V12.0.0 新增（设计工作内容9大盲区之"公共组件可见性"）
+# 根因：之前流程无组件可见性配置机制，SaaS/B端常见需求（某门店未开通售后则隐藏入口）无标准。
+# 机制：定义可见性配置规则+配置入口+权限矩阵+默认策略4项标准。
+#
+# 引用关系：
+#   - design-flow.yml step-5.6 公共组件可见性引用本库
+#   - AI 组件可见性推理器 component-visibility-inferencer 引用本库
+# ============================================
+
+version: "1.0.0"
+last_updated: "2026-08-14"
+description: |
+  V12.0.0新增——公共组件可配置可见性标准。
+  定义公共组件被后台控制可见性的配置规则+权限矩阵+默认策略。
+
+# ============================================
+# 一、可见性配置规则
+# ============================================
+visibility_control_rules:
+  description: "组件可见性配置的4种控制字段类型"
+  control_field_types:
+    tenant_config:
+      description: "按租户配置控制（SaaS多租户）"
+      example: "租户A开通售后功能→显示售后入口；租户B未开通→隐藏"
+      config_entry: "系统设置→租户管理→功能配置"
+    role_permission:
+      description: "按角色权限控制（B端多角色）"
+      example: "管理员可见所有功能；运营只见运营相关；客服只见客服相关"
+      config_entry: "系统设置→权限管理→角色权限"
+    feature_switch:
+      description: "按功能开关控制（全局或按租户）"
+      example: "秒杀功能开关关闭→全局隐藏秒杀入口"
+      config_entry: "系统设置→功能开关"
+    user_level:
+      description: "按用户等级控制（C端VIP分级）"
+      example: "VIP用户可见专属优惠；普通用户不可见"
+      config_entry: "用户中心→会员等级配置"
+
+# ============================================
+# 二、组件级权限矩阵
+# ============================================
+component_permission_matrix:
+  description: "角色×组件×可见性矩阵"
+  visibility_states:
+    visible: "显示——组件正常显示，可交互"
+    disabled: "禁用——组件显示但不可交互（置灰）"
+    hidden: "隐藏——组件完全不显示"
+  matrix_template:
+    - component: "售后入口"
+      roles:
+        admin: "visible"
+        operations: "visible"
+        customer_service: "visible"
+        finance: "hidden"
+    - component: "退款审核"
+      roles:
+        admin: "visible"
+        operations: "disabled"
+        customer_service: "visible"
+        finance: "visible"
+    - component: "数据导出"
+      roles:
+        admin: "visible"
+        operations: "visible"
+        customer_service: "hidden"
+        finance: "visible"
+
+# ============================================
+# 三、默认可见性策略
+# ============================================
+default_visibility_strategy:
+  description: "未配置可见性时的兜底处理"
+  strategies:
+    default_show:
+      description: "默认显示，需显式配置才隐藏"
+      applicable: "通用功能——大部分用户/角色都需要"
+      example: "首页/商品列表/订单管理"
+    default_hide:
+      description: "默认隐藏，需显式配置才显示"
+      applicable: "安全敏感功能——只对特定角色开放"
+      example: "系统设置/数据导出/财务报表"
+  selection_rules:
+    - "安全敏感功能（系统设置/数据导出/财务）→default_hide"
+    - "通用功能（首页/列表/基础操作）→default_show"
+    - "付费功能（高级功能/增值服务）→default_hide（按订阅显示）"
+
+# ============================================
+# 四、可见性变化时的页面反馈
+# ============================================
+layout_feedback_rules:
+  description: "组件隐藏后布局如何调整"
+  rules:
+    - "菜单项隐藏：菜单列表自动收缩，不留空白"
+    - "按钮隐藏：操作栏自动调整布局，不留空白"
+    - "区块隐藏：区块所在区域自动折叠或被下方内容上移填充"
+    - "整页隐藏：路由不可达，访问时跳转到403或首页"
+    - "组件禁用（非隐藏）：保留布局位置，置灰显示"
+
+# ============================================
+# 五、可见性配置入口
+# ============================================
+config_entry_standard:
+  description: "可见性配置在哪个后台页面配置"
+  entries:
+    tenant_config_entry: "系统设置→租户管理→功能配置（SaaS管理员配置）"
+    role_permission_entry: "系统设置→权限管理→角色权限（系统管理员配置）"
+    feature_switch_entry: "系统设置→功能开关（系统管理员配置）"
+    user_level_entry: "用户中心→会员等级配置（运营配置）"
+  rules:
+    - "可见性配置必须有明确的配置入口"
+    - "配置入口需权限控制（只有特定角色可配置）"
+    - "配置变更需记录操作日志"
+    - "配置变更实时生效或需刷新"

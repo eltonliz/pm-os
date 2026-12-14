@@ -1,0 +1,1231 @@
+# ============================================
+# 可交互用例卡片规范（Use Case Card Standards）V2.0.0 (V8 适配版)
+# ============================================
+# 定位：每张卡片=一个用例(UC)的交互式演示规范
+# 关联：V8 的 instruction-card-generator Skill 引用本文件作为标准
+# 适配说明：从 V6 迁移，去除 V6 的 uc-taxonomy.yml 引用（V8 暂无），保留卡片结构核心
+# ============================================
+
+version: "3.0.0"
+name: "use-case-card-standards"
+description: "可交互用例卡片规范——每张卡片=一个FUC(功能原子用例)的交互式演示。 ★V3.0.0(V10.7.0)全面统一ICC——Demo阶段即生成完整版ICC(非Lite)，FUC-{系统}-{终端}-{UC序号}-{子序号}编号体系，FUC前置/后置条件引用FUC编号+FUC名称+自然语言描述，FUC-POSITION-MAP位置标注，FUC-ENTRY-REGISTRY入口指引，us_uc_mapping+uc_fuc_mapping归属矩阵。V2.4.0(V10.0.0)新增全阶段贯通(dev_self_check/test_result/demo_feedback/acceptance_result/handoff_annotations全生命周期)+AI学习闭环"
+
+# ============================================
+# 一、定义
+# ============================================
+definition: |
+  每张卡片对应一个用例(UC)，以可交互的HTML卡片形式呈现。
+  研发团队可：看前置条件 → 按步骤操作 → 看后置条件 → 验证预期结果。
+  卡片直接嵌入高保真仿真原型中，操作时联动原型页面。
+
+# ============================================
+# 二、用例分层 + 页面类型体系
+# ============================================
+uc_layering:
+  description: |
+    每个页面拆分为「1个页面用例 + N个操作用例」。
+    页面用例描述页面整体（布局/区域/能力），操作用例按触发元素独立。
+    N由页面类型决定，AI按规则自动生成。
+
+  page_level:
+    description: "页面用例（ucLevel='page'）——描述页面是什么、有哪些区域、能做什么"
+    uc_id_format: "UC-{系统}-{终端}-{NNN}"
+    trigger_location: "页面标题右侧【？】"
+    page_types:
+      - management_list: "管理列表——搜索区+表格+分页"
+      - form_create: "表单/创建——空表单+提交+取消"
+      - edit: "编辑——预填表单+保存+取消"
+      - detail: "详情——只读展示+返回+操作按钮"
+      - modal_form: "弹窗表单（归属父页面FN，不作为独立页面UC）"
+      - dashboard: "仪表盘/统计——图表+指标卡片"
+      - auth: "登录/认证"
+
+  operation_level:
+    description: "操作用例（ucLevel='operation'）——每个交互元素的独立操作"
+    uc_id_format: "UC-{系统}-{终端}-{NNN}-{SS}"
+    operation_types:
+      search:
+        description: "搜索/实时筛选（文本输入→模糊匹配）"
+        trigger_location: "搜索框旁【？】"
+        color: "#1677ff"
+        icon: "SearchOutlined"
+        applicable: ["management_list"]
+      sort:
+        description: "列表排序（点击表头→升序/降序）"
+        trigger_location: "表头列旁【？】"
+        color: "#722ed1"
+        icon: "SortAscendingOutlined"
+        applicable: ["management_list"]
+      navigate:
+        description: "跳转/导航（页面跳转/弹窗打开/链接跳转）"
+        trigger_location: "操作按钮/链接旁【？】"
+        color: "#fa8c16"
+        icon: "LoginOutlined"
+        applicable: ["management_list", "form_create", "edit", "detail", "dashboard"]
+        note: "每个独立的跳转触发元素=一个独立的navigate UC"
+      save:
+        description: "保存/提交（校验表单→提交数据→持久化）"
+        trigger_location: "弹窗/表单「提交」按钮旁【？】"
+        color: "#52c41a"
+        icon: "SaveOutlined"
+        applicable: ["management_list", "form_create", "edit", "auth"]
+      filter:
+        description: "结构化筛选（下拉框/日期选择器等结构化条件）"
+        trigger_location: "筛选条件区旁【？】"
+        color: "#13c2c2"
+        icon: "FilterOutlined"
+        applicable: ["management_list", "dashboard"]
+      cancel:
+        description: "取消/返回（放弃操作→回退）"
+        trigger_location: "取消/返回按钮旁【？】"
+        color: "#8c8c8c"
+        icon: "CloseOutlined"
+        applicable: ["form_create", "edit"]
+      batch_operation:
+        description: "批量操作（勾选多项→统一操作）"
+        trigger_location: "批量操作按钮旁【？】"
+        color: "#eb2f96"
+        icon: "UngroupOutlined"
+        applicable: ["management_list"]
+      delete:
+        description: "删除（删除记录→二次确认）"
+        trigger_location: "删除按钮旁【？】"
+        color: "#ff4d4f"
+        icon: "DeleteOutlined"
+        applicable: ["edit", "detail"]
+
+  auto_detect:
+    description: |
+      AI按页面类型自动识别规则生成标准UC。
+      识别依据：组件特征（Table/Search/Form/Descriptions等）+ 关键词（创建/编辑/详情/概览等）。
+      用户可在BA确认阶段修正AI识别结果。
+      
+      标准生成规则：
+      - management_list → 4核心(search/sort/navigate/save) + 可选(filter/batch/export)
+      - form_create → 2核心(save/navigate)
+      - edit → 2核心(save/navigate) + 可选(delete)
+      - detail → 1核心(navigate) + 可选(navigate操作按钮)
+      - dashboard → 1核心(filter) + 可选(navigate)
+      - auth → 1核心(save)
+
+# ============================================
+# 三、卡片结构
+# ============================================
+card_structure:
+
+  header:
+    uc_id: "UC-{系统}-{终端}-{NNN} 或 UC-{系统}-{终端}-{父FN}-{子序号}"
+    uc_name: "用例名称"
+    related_fn: "FN-{系统}-{终端}-{NNN}"
+    page_type: "management_list|form_create|edit|detail|modal_form|dashboard|auth（仅page级）"
+    related_pg: "PG-{系统}-{终端}-{NNN}"
+    uc_level: "page|operation"
+    operation_type: "search|sort|navigate|save|filter|cancel|batch_operation|delete（仅operation级）"
+    trigger_element: "触发元素描述（如'搜索框'/'创建按钮'，仅operation级）"
+    priority: "P0|P1|P2"
+    automation_type: "手动|系统自动|事件驱动"
+
+  body:
+    preconditions:
+      description: "前置条件（可点击跳转到对应页面状态）"
+      example: ["用户已登录", "当前在商品列表页", "已存在至少1个商品"]
+
+    steps:
+      description: "操作步骤（可点击触发原型页面操作）"
+      item_fields:
+        step: "步骤序号"
+        action: "操作描述"
+        expected: "预期结果"
+        interactive: "true|false（是否可点击触发）"
+
+    postconditions:
+      description: "后置条件（操作后验证）"
+      example: ["商品列表新增一条记录", "商品状态=上架中", "操作日志新增一条记录"]
+
+    alternatives:
+      description: "备选流程（分支）"
+      item_fields:
+        branch: "分支名称"
+        trigger: "触发条件"
+        expected: "预期结果"
+        interactive: "true|false"
+
+    exceptions:
+      description: "异常流程"
+      item_fields:
+        exception: "异常名称"
+        trigger: "触发条件"
+        expected: "预期结果"
+        interactive: "true|false（异常通常不可交互模拟）"
+
+  footer:
+    data_scope: "R: 读取范围 / W: 写入范围"
+    related_br: ["BR-{系统}-001"]
+    related_sc: ["SC-{系统}-001"]
+    last_verified: "AI运行时验证时间+结果"
+
+# ============================================
+# 四、三种交互模式
+# ============================================
+interaction_modes:
+
+  guided:
+    name: "引导式"
+    description: "逐步高亮当前步骤，用户点击'下一步'推进"
+    use_when: "研发团队首次理解用例时"
+
+  free:
+    name: "自由式"
+    description: "用户自由操作原型页面，卡片显示当前状态匹配的用例步骤"
+    use_when: "研发团队已理解用例，自由验证时"
+
+  auto_play:
+    name: "自动播放"
+    description: "AI自动执行所有步骤，用户观看"
+    use_when: "快速浏览所有用例时"
+
+# ============================================
+# 五、卡片数据模型（YAML）
+# ============================================
+card_data_schema:
+  uc_id: "UC-LIVE-APP-001"
+  uc_name: "进入直播间"
+  related_fn: "FN-LIVE-APP-001"
+  priority: "P0"
+  automation_type: "手动"
+
+  preconditions:
+    - "用户已登录APP"
+    - "存在进行中的直播"
+
+  steps:
+    - step: 1
+      action: "点击直播入口"
+      expected: "进入直播间观看页"
+      interactive: true
+    - step: 2
+      action: "观看直播"
+      expected: "可看到主播视频+听到音频"
+      interactive: true
+
+  postconditions:
+    - "进入直播间观看页"
+    - "观看记录+1"
+    - "在线人数+1"
+
+  alternatives:
+    - branch: "直播已结束"
+      trigger: "点击时直播已结束"
+      expected: "提示'直播已结束'"
+      interactive: true
+
+  exceptions:
+    - exception: "网络断开"
+      trigger: "观看时网络断开"
+      expected: "提示'网络异常，请重试'"
+      interactive: false
+
+  footer:
+    data_scope: "R: 直播列表 / W: 观看记录"
+    related_br: ["BR-LIVE-001"]
+    related_sc: ["SC-LIVE-001"]
+    last_verified: "2026-08-04 AI运行时验证通过"
+
+# ============================================
+# 六、生成与验证
+# ============================================
+generation:
+  source: "BA的产物体系（FN/UC/BR/状态机/业务操作矩阵）"
+  generator: "instruction-card-generator.yml V2.0.0"
+  trigger: "/handoff（仅此入口）"
+  position_map:
+    description: "V8.3.5新增——UX 在 design-flow step-7.5 产出 UC-POSITION-MAP.yml，定义每个UC在页面的具体元素位置"
+    produced_by: "UX Agent (design-flow step-7.5)"
+    consumed_by: "FD Agent 开发注入 [?] + Demo UC Cards 定位 + Handoff instruction-card-generator"
+    ref: "references/use-case-card-standards.yml#uc_position_map"
+
+verification:
+  auto_play_check: "AI自动执行每张卡片的auto_play模式，验证步骤可触发+预期结果达成+后置条件生效"
+  output: "card-verification-report（每张卡片是否可交互+预期结果是否达成）"
+
+# ============================================
+# 七、样式规范
+# ============================================
+layout_style:
+  principle: "用例过长时内容区可上下滚动，底部操作区始终固定可见"
+  structure:
+    header:
+      desc: "标题区域：UC编号+名称+优先级标签+自动化类型标签"
+      style: "固定在顶部，不随内容滚动"
+      css: "flex-shrink: 0; padding: 12px 16px; border-bottom: 1px solid #f0f0f0"
+    content:
+      desc: "内容区域：前置条件+操作步骤+备选流程+数据范围"
+      style: "可上下滚动，只有这个区域滚动"
+      css: "flex: 1; overflow-y: auto; padding: 16px; max-height: calc(100vh - 140px)"
+      scrollbar: "thin scrollbar（滚动条不占用内容空间）"
+    footer:
+      desc: "底部操作区：关联BR/SC标签+验证状态+操作按钮"
+      style: "固定在底部，不随内容滚动"
+      css: "flex-shrink: 0; padding: 12px 16px; border-top: 1px solid #f0f0f0; background: #fff; position: sticky; bottom: 0"
+  scroll_rule:
+    content_only: "只有内容区域（content）可滚动，头部（header）和底部（footer）固定不动"
+    trigger: "内容区域内容超出可视高度时自动出现纵向滚动条"
+    no_horizontal_scroll: "禁止横向滚动，内容宽度自适应容器"
+  interaction_buttons:
+    guided_mode: "底部操作区显示 [上一步] [下一步] 按钮，始终固定可见（即使用例很长也能随时操作）"
+    free_mode: "底部操作区显示 [关闭] 按钮，固定可见"
+    auto_play_mode: "底部操作区显示 [暂停] [跳过] 按钮，固定可见"
+  responsive:
+    desktop: "最小宽度 400px，最大宽度 600px（抽屉式）"
+    mobile: "全屏宽度，底部操作区贴底"
+
+# ============================================
+# 八、统一交互用例卡 ICC（Unified Interactive Case Card）—— ★V3.0.0 全面统一
+# ============================================
+# V3.0.0 核心变更：
+#   1. Demo阶段即生成完整版 ICC（非 Lite 版），各阶段使用统一格式，只职责不同
+#   2. ICC 1:1 对应 FUC（功能原子用例），编号：ICC-{FUC编号}（如 ICC-FUC-MLL-PC-001-02）
+#   3. 各阶段职责：
+#      - 设计阶段：UX 标注 FUC 位置（FUC-POSITION-MAP）
+#      - 开发阶段：FD 注入 ICC 到页面 + dev_self_check
+#      - 测试阶段：QA 测试结果写入 ICC
+#      - ★Demo阶段：生成完整 ICC + 用户逐卡验收 + 填写 demo_feedback
+#      - 验收阶段：验收结果写入 ICC
+#      - Handoff阶段：三体校验 + 汇总各阶段反馈 + 输出最终 ICC
+#   4. 废弃 demo_uc_card Lite 版（V2.1.0），统一为 unified_icc
+
+# ---- 旧版 demo_uc_card 已废弃（V3.0.0）----
+# 原 V2.1.0 demo_uc_card 已废弃。
+# Demo 阶段不再生成 Lite 版，改为生成完整版 unified_icc。
+# 原有 demo_feedback 字段完整保留到 unified_icc.demo_feedback 中。
+
+unified_icc:
+  description: |
+    统一交互用例卡（Unified Interactive Case Card）——全阶段通用载体。
+    1:1 对应 FUC（功能原子用例），一个 FUC = 一张 ICC。
+    Demo 阶段即生成完整版，包含可交互步骤 + 三模式 + 代码注入。
+    各阶段职责不同但卡片格式统一（追加模式，不覆盖）。
+    
+  numbering: 
+    format: "ICC-{FUC编号}"
+    example: "ICC-FUC-MLL-PC-001-02"
+    rule: "ICC 编号 = 'ICC-' + FUC 编号，1:1 对应关系"
+    
+  schema:  # 完整 ICC schema（各阶段共用）
+    # ---- header（从 PRD + FUC 清单提取，各阶段只读）----
+    header:
+      icc_id: "ICC-FUC-MLL-PC-001-02"
+      fuc_id: "FUC-MLL-PC-001-02"
+      fuc_name: "功能原子用例名称（如：商品搜索）"
+      parent_uc: "UC-MLL-PC-001"
+      parent_uc_name: "父用例名称（如：商品列表页管理）"
+      related_us: ["US-01", "US-03"]  # 关联用户故事编号（脑暴产物2）
+      related_fn: "FN-MLL-PC-001"
+      related_pg: "PG-MLL-PC-001"
+      operation_type: "search|filter|sort|page_load|navigate|create|edit|delete|save|cancel|batch|system"
+      automation_type: "手动|系统自动|事件驱动"
+      priority: "P0|P1|P2"
+      page_type: "management_list|form_create|edit|detail|modal_form|dashboard|auth"
+
+    # ---- PRD 摘要（只读）----
+    prd_summary:
+      description: "从 PRD 提取的业务摘要"
+      preconditions:  # ★V3.0.0: 引用 FUC 编号 + FUC 名称 + 自然语言描述
+        refs:
+          - fuc_ref: "FUC-MLL-PC-001-01"
+            fuc_name: "页面加载"
+            condition: "completed"
+            description: "页面加载完成，商品列表已展示"
+        state_refs:
+          - entity: "ENT-MLL-001"
+            state: "上架中"
+            description: "存在上架状态的商品"
+      key_steps:
+        description: "完整步骤（分段编号+[手动]/[系统自动]/[事件驱动]标注）"
+        items:
+          - step: 1
+            action: "用户在搜索框输入关键词"
+            type: "手动"
+          - step: 2
+            action: "系统自动匹配商品名称/描述并展示结果"
+            type: "系统自动"
+      alternative_flow: ["备选流程1", "备选流程2"]
+      postconditions:  # ★V3.0.0: 引用 FUC 编号 + 数据实体引用
+        refs:
+          - fuc_ref: "FUC-MLL-PC-001-03"
+            fuc_name: "商品筛选"
+            condition: "enabled"
+            description: "筛选功能可用"
+          - self_ref: "FUC-MLL-PC-001-02"
+            state: "executed"
+            description: "搜索已执行，结果已展示"
+        data_refs:
+          - entity: "ENT-MLL-001"
+            field: "search_keyword"
+            action: "write"
+      data_scope:
+        read: ["ENT-MLL-001", "ENT-MLL-003"]
+        write: ["ENT-MLL-001.search_keyword"]
+      related_br: ["BR-MLL-003"]
+      related_sc: ["SC-MLL-001"]
+
+    # ---- 可交互步骤（完整 ICC 特有，非 Lite 精简版）----
+    interactive_steps:
+      description: "完整可交互步骤——Demo 阶段即包含"
+      mode: "guided|free|auto_play"
+      steps:
+        - step_num: 1
+          action: "在搜索框中输入关键词"
+          expected_behavior: "搜索结果实时更新展示"
+          selector: ".search-bar input"
+          ui_element: "IPT-MLL-PC-001-001"
+
+    # ---- ★V3.0.0: FUC 位置标注（从 FUC-POSITION-MAP 注入）----
+    position:
+      page: "PG-MLL-PC-001"
+      page_name: "商品列表页"
+      route: "/products"
+      selector: ".search-bar"
+      ui_element_id: "IPT-MLL-PC-001-001"
+      position: "right"
+      label: "搜索框旁"
+
+    # ---- 各阶段反馈写入区（★V3.0.0：统一格式追加模式）----
+    stage_feedback:
+      dev_self_check:     # 开发阶段：FD 五层自检结果
+        result: null
+        timestamp: null
+      test_result:        # 测试阶段：QA 测试结果
+        result: null
+        defects: []
+        timestamp: null
+      demo_feedback:      # ★Demo 阶段：用户验收反馈（保留 V2.1.0 全部字段）
+        result: null       # pass|fail|skip
+        timestamp: null
+        ui_layout:
+          observations: ""
+          severity: ""
+        flow_improvement:
+          observations: ""
+          severity: ""
+        missing_scenarios:
+          description: ""
+          items: []
+        data_observations:
+          description: ""
+          items: []
+        supplementary_notes: ""
+      acceptance_result:  # 验收阶段：验收结果
+        result: null
+        timestamp: null
+      handoff_annotations: # Handoff 阶段：汇总归档
+        summary: ""
+        timestamp: null
+
+  feedback_to_packet_mapping:
+    description: "Demo feedback → dev-change-flow 变更包映射（保留 V2.1.0 全部规则）"
+    rules:
+      - feedback_field: "ui_layout"
+        packet_type: "UX_PACKET"
+        reason: "UI/布局反馈归属UX Agent"
+      - feedback_field: "flow_improvement"
+        packet_type: "BA_PACKET"
+        reason: "流程改进归属BA Agent"
+      - feedback_field: "missing_scenarios"
+        packet_type: "BA_PACKET"
+        reason: "场景补充归属BA Agent"
+      - feedback_field: "data_observations"
+        packet_type: "ARCH_PACKET"
+        reason: "数据观察归属Arch Agent"
+      - feedback_field: "supplementary_notes"
+        packet_type: "AI_CLASSIFY"
+        reason: "自由补充由AI三步追问分类到对应PACKET"
+
+  generation:
+    trigger: "★Demo stage-1（准备阶段）自动生成完整版 ICC"
+    source: "PRD FUC 清单 + uc_fuc_mapping.yml + FUC-POSITION-MAP.yml + FUC-ENTRY-REGISTRY.yml"
+    storage: "docs/06-demo/ICC-{version}.yml"
+    handoff_input: "Handoff 阶段基于 ICC 做三体校验 + 汇总部阶段反馈输出最终 ICC"
+
+  stage_responsibilities:
+    design_stage:
+      role: "位置标注者"
+      action: "UX 标注 FUC 位置（产出 FUC-POSITION-MAP.yml + FUC-ENTRY-REGISTRY.yml）"
+      card_state: "位置已标注"
+    development_stage:
+      role: "注入者"
+      action: "FD 按 FUC-POSITION-MAP 注入 ICC 到页面"
+      card_state: "已注入可交互"
+      write_fields: ["dev_self_check"]
+    test_stage:
+      role: "测试者"
+      action: "QA 测试执行，结果写入卡片"
+      card_state: "已测试"
+      write_fields: ["test_result"]
+    demo_stage:
+      role: "★验收者"
+      action: "生成完整 ICC + 用户逐卡验收 + 填写 demo_feedback"
+      card_state: "已Demo"
+      write_fields: ["demo_feedback"]
+      generation: "full"  # ★从 'lite' 改为 'full'
+    acceptance_stage:
+      role: "验收确认者"
+      action: "验收团队验收，结果写入卡片"
+      card_state: "已验收"
+      write_fields: ["acceptance_result"]
+    handoff_stage:
+      role: "归档者"
+      action: "三体校验（PRD-FUC ↔ FUC-ICC ↔ 原型） + 汇总各阶段反馈 + 输出最终 ICC"
+      card_state: "已归档"
+      write_fields: ["handoff_annotations"]
+
+# ============================================
+# 九、FUC 位置标注（FUC-POSITION-MAP）—— ★V3.0.0 升级
+# ============================================
+# V3.0.0: 从 UC-POSITION-MAP 升级为 FUC-POSITION-MAP——标注粒度从 UC 级细化到 FUC 级。
+# 定位：UX 在 design-flow step-7.5 产出，定义每个 FUC 在页面的具体元素位置。
+# 用途：①FD 开发按标注注入 ICC ②Demo ICC 在原型上定位 ③Handoff 三体校验
+# 三方一致性校验：BA 核对 PRD-FUC 一致性 + UX 核对 FUC-页面/元素一致性 + FD 核对入口完整性
+
+fuc_position_map:
+  description: |
+    FUC 位置标注图——定义每个 FUC（功能原子用例）在哪个页面的哪个元素旁显示 ICC。
+    UX 在 design-flow step-7.5 产出，是 FD 开发注入 ICC 的直接依据。
+
+  schema:
+    file_name: "FUC-POSITION-MAP.yml"
+    storage: "02-design/FUC-POSITION-MAP.yml"
+    produced_by: "UX Agent (design-flow step-7.5)"
+    consumed_by:
+      - "FD: 开发时按 FUC-POSITION-MAP 注入 ICC"
+      - "Demo: ICC 按 FUC-POSITION-MAP 在原型上定位"
+      - "Handoff: 三体校验（PRD-FUC ↔ FUC-ICC ↔ 原型）"
+
+    fuc_entries:
+      description: "每个 FUC 的位置标注条目"
+      item_fields:
+        fuc_id: "FUC-{系统}-{终端}-{UC序号}-{子序号}"
+        fuc_name: "功能原子用例名称"
+        parent_uc: "UC-{系统}-{终端}-{NNN}"
+        operation_type: "page_load|search|filter|sort|navigate|create|edit|delete|save|cancel|batch|system"
+        page: "PG-{系统}-{终端}-{NNN}"
+        page_name: "页面名称"
+        route: "路由路径"
+        positions:
+          description: "位置标注列表"
+          item_fields:
+            selector: "CSS选择器（如 .search-bar input）"
+            ui_element_id: "UI元素编号（如 IPT-MLL-PC-001-001）"
+            position: "right|left|top|bottom（ICC 相对元素位置）"
+            label: "位置说明（如'搜索框右侧'）"
+        related_fn: ["FN-{系统}-{终端}-{NNN}"]
+        related_br: ["BR-{系统}-NNN"]
+        priority: "P0|P1|P2"
+        automation_type: "手动|系统自动|事件驱动"
+
+  example: |
+    # FUC-POSITION-MAP.yml 示例
+    FUC-MLL-PC-001-01:
+      fuc_id: "FUC-MLL-PC-001-01"
+      fuc_name: "页面加载"
+      parent_uc: "UC-MLL-PC-001"
+      operation_type: "page_load"
+      page: "PG-MLL-PC-001"
+      page_name: "商品列表页"
+      route: "/products"
+      positions:
+        - selector: ".page-title"
+          ui_element_id: "PG-MLL-PC-001-TITLE"
+          position: "right"
+          label: "页面标题右侧"
+      related_fn: ["FN-MLL-PC-001"]
+      priority: "P0"
+      automation_type: "系统自动"
+    
+    FUC-MLL-PC-001-02:
+      fuc_id: "FUC-MLL-PC-001-02"
+      fuc_name: "商品搜索"
+      parent_uc: "UC-MLL-PC-001"
+      operation_type: "search"
+      page: "PG-MLL-PC-001"
+      page_name: "商品列表页"
+      route: "/products"
+      positions:
+        - selector: ".search-bar input"
+          ui_element_id: "IPT-MLL-PC-001-001"
+          position: "right"
+          label: "搜索框右侧"
+      related_fn: ["FN-MLL-PC-001"]
+      related_br: ["BR-MLL-003"]
+      priority: "P0"
+      automation_type: "手动"
+
+  tri_consistency_check:
+    description: "三方一致性校验（CDR-REQ-DES 对话中执行）"
+    dimensions:
+      - name: "PRD-FUC 一致性"
+        checker: "BA"
+        rule: "PRD 中每个 FUC 在 FUC-POSITION-MAP 中有对应位置标注"
+      - name: "FUC-页面 一致性"
+        checker: "UX"
+        rule: "FUC-POSITION-MAP 中每个 FUC 在 page-registry.yml 中有对应页面"
+      - name: "FUC-元素 一致性"
+        checker: "UX"
+        rule: "FUC-POSITION-MAP 中每个 selector 在设计文档 UI 编号中有对应"
+      - name: "入口完整性"
+        checker: "FD"
+        rule: "page-registry.yml 中每个页面的所有可交互元素都有对应 FUC"
+        description: "研发团队通过此检查知道哪些入口需要标注交互用例卡"
+
+# ---- 旧版 uc_position_map 保留兼容（V3.0.0）----
+# 原有 UC-POSITION-MAP 被 FUC-POSITION-MAP 取代。
+# 过渡期可继续产出 UC-POSITION-MAP，但推荐使用 FUC-POSITION-MAP。
+uc_position_map:
+  deprecated: "V3.0.0 废弃，请使用 fuc_position_map"
+  migration_note: "UC 级标注可通过父 UC 归属关系从 FUC-POSITION-MAP 自动汇总"
+
+# ============================================
+# 十、FUC 前置/后置条件引用规范 —— ★V3.0.0 新增
+# ============================================
+# 定位：定义 FUC（功能原子用例）的前置/后置条件引用格式。
+# 格式：FUC 编号 + FUC 名称 + 自然语言描述（三要素）。
+# 精简时用 FUC编号+FUC名称，完整时附加自然语言描述。
+
+fuc_precondition_spec:
+  description: |
+    FUC 前置/后置条件必须引用 FUC 编号 + FUC 名称 + 自然语言描述。
+    禁止纯自然语言（不可追溯），禁止纯编号（不可理解）。
+    
+  format: "fuc_ref + fuc_name + condition + description"
+  
+  precondition_schema:
+    refs:
+      - fuc_ref: "FUC-{系统}-{终端}-{UC序号}-{子序号}"  # ★必填：引用前置 FUC 编号
+        fuc_name: "前置FUC名称"                          # ★必填：前置 FUC 名称
+        condition: "completed|enabled|executed"          # ★必填：前置 FUC 需要满足的状态
+        description: "自然语言描述"                      # ★必填：自然语言说明
+        cross_system: false                              # 跨系统引用需标注 true
+    state_refs:
+      - entity: "ENT-{系统}-{NNN}"
+        entity_name: "实体名称"
+        state: "指定状态"
+        description: "状态条件自然语言说明"
+
+  postcondition_schema:
+    refs:
+      - fuc_ref: "FUC-{系统}-{终端}-{UC序号}-{子序号}"  # 后置可能触发另一个 FUC
+        fuc_name: "后置FUC名称"
+        condition: "enabled|triggered|available"
+        description: "自然语言描述"
+      - self_ref: "自身FUC编号"  # 自身执行后的状态
+        state: "executed"
+        description: "当前 FUC 执行后的状态"
+    data_refs:
+      - entity: "ENT-{系统}-{NNN}"
+        entity_name: "实体名称"
+        field: "字段名"
+        action: "read|write|update|delete"
+        description: "数据操作说明"
+
+  alignment_rules:
+    - "每个 precondition.refs[].fuc_ref 必须存在于 FUC 清单中（用例引用完整性自检）"
+    - "每个 postcondition.refs[].fuc_ref 必须存在于 FUC 清单中"
+    - "禁止循环引用（FUC-A→FUC-B→FUC-A）"
+    - "前置 FUC 的后置条件必须满足当前 FUC 的前置条件"
+    - "跨系统引用需标注 cross_system: true"
+    - "每个引用必须含 fuc_ref + fuc_name + condition + description 四要素"
+
+  example:
+    fuc_id: "FUC-MLL-PC-001-02"
+    fuc_name: "商品搜索"
+    preconditions:
+      refs:
+        - fuc_ref: "FUC-MLL-PC-001-01"
+          fuc_name: "页面加载"
+          condition: "completed"
+          description: "页面加载完成，商品列表已展示"
+        - fuc_ref: "FUC-AUTH-PC-001-01"
+          fuc_name: "用户登录"
+          condition: "completed"
+          description: "用户已登录"
+          cross_system: true
+      state_refs:
+        - entity: "ENT-MLL-001"
+          entity_name: "商品"
+          state: "上架中"
+          description: "存在上架状态的商品"
+    postconditions:
+      refs:
+        - fuc_ref: "FUC-MLL-PC-001-03"
+          fuc_name: "商品筛选"
+          condition: "enabled"
+          description: "筛选功能可用"
+        - self_ref: "FUC-MLL-PC-001-02"
+          state: "executed"
+          description: "搜索已执行，搜索结果已展示"
+      data_refs:
+        - entity: "ENT-MLL-001"
+          entity_name: "商品"
+          field: "search_keyword"
+          action: "write"
+          description: "搜索关键词已记录"
+
+# ============================================
+# 十一、FUC-ENTRY-REGISTRY 研发入口指引 —— ★V3.0.0 新增
+# ============================================
+# 定位：明确哪些页面入口需要标注交互用例卡（ICC），研发团队根据此注册表注入 ICC。
+# 产出：BA（FUC 清单）+ UX（UI 元素清单）共同产出，在 design-flow step-7.5 合并生成。
+
+fuc_entry_registry:
+  description: |
+    研发团队入口指引——明确哪些页面入口需要标注交互用例卡（ICC）。
+    每个可交互元素对应一个 FUC，注入一个 ICC。
+    研发团队不需要自己判断哪些入口需要 ICC，直接读取此注册表。
+
+  schema:
+    file_name: "FUC-ENTRY-REGISTRY.yml"
+    storage: "02-design/FUC-ENTRY-REGISTRY.yml"
+    produced_by: "BA + UX 联合产出（design-flow step-7.5）"
+    consumed_by:
+      - "FD: 开发时读取，按 entry_type 注入 ICC"
+      - "Demo: 校验 ICC 注入完整性"
+      - "Handoff: 三体校验 ICC 覆盖度"
+    
+    page_entries:
+      - page: "PG-MLL-PC-001"
+        route: "/products"
+        page_name: "商品列表页"
+        entries:
+          - entry_type: "page_load"
+            ui_element: "页面标题"
+            ui_element_id: "PG-MLL-PC-001-TITLE"
+            fuc_id: "FUC-MLL-PC-001-01"
+            icc_required: true
+            icc_position: "标题右侧"
+          - entry_type: "search"
+            ui_element: "搜索框"
+            ui_element_id: "IPT-MLL-PC-001-001"
+            fuc_id: "FUC-MLL-PC-001-02"
+            icc_required: true
+            icc_position: "搜索框右侧"
+          - entry_type: "filter"
+            ui_element: "筛选按钮"
+            ui_element_id: "BTN-MLL-PC-001-002"
+            fuc_id: "FUC-MLL-PC-001-03"
+            icc_required: true
+            icc_position: "筛选按钮右侧"
+          - entry_type: "sort"
+            ui_element: "排序列头"
+            ui_element_id: "BTN-MLL-PC-001-003"
+            fuc_id: "FUC-MLL-PC-001-04"
+            icc_required: true
+            icc_position: "列头旁"
+          - entry_type: "pagination"
+            ui_element: "分页组件"
+            ui_element_id: "PG-MLL-PC-001-PAGER"
+            fuc_id: "FUC-MLL-PC-001-05"
+            icc_required: true
+            icc_position: "分页上方"
+
+# ============================================
+# 十二、归属矩阵 —— ★V3.0.0 新增
+# ============================================
+# 定位：管理 US↔UC↔FUC 的归属关系，确保全链路可追溯。
+
+ownership_matrices:
+  description: |
+    两个归属矩阵文件，维护用户故事→用例→功能原子用例的完整归属链。
+    版本号不编入编号，通过文档版本和变更日志管理。
+
+  us_uc_mapping:
+    description: "用户故事↔用例归属矩阵"
+    file_name: "us_uc_mapping.yml"
+    storage: "01-requirement/us_uc_mapping.yml"
+    produced_by: "BA（requirement-flow R6 完成后）"
+    produced_at: "requirement-flow R6 完成后"
+    schema:
+      entry:
+        us_id: "US-01"
+        us_name: "商品浏览与搜索"
+        related_ucs: ["UC-MLL-PC-001", "UC-MLL-PC-002"]
+        source: "脑暴阶段 产物2 用户价值弧线"
+    rules:
+      - "US 与 UC 是 N:N 关系（一个 US 对应多个 UC，一个 UC 可能来自多个 US）"
+      - "US 编号不编入 FUC/UC 编号（避免编号过长）"
+
+  uc_fuc_mapping:
+    description: "用例↔功能原子用例归属矩阵"
+    file_name: "uc_fuc_mapping.yml"
+    storage: "01-requirement/uc_fuc_mapping.yml"
+    produced_by: "BA（requirement-flow R6 同步拆解 FUC 后立即产出）"
+    produced_at: "requirement-flow R6 同步拆解"
+    schema:
+      entry:
+        uc_id: "UC-MLL-PC-001"
+        uc_name: "商品列表页管理"
+        related_us: ["US-01", "US-03"]
+        fuc_list:
+          - fuc_id: "FUC-MLL-PC-001-01"
+            fuc_name: "页面加载"
+            operation_type: "page_load"
+          - fuc_id: "FUC-MLL-PC-001-02"
+            fuc_name: "商品搜索"
+            operation_type: "search"
+          - fuc_id: "FUC-MLL-PC-001-03"
+            fuc_name: "商品筛选"
+            operation_type: "filter"
+          - fuc_id: "FUC-MLL-PC-001-04"
+            fuc_name: "商品排序"
+            operation_type: "sort"
+          - fuc_id: "FUC-MLL-PC-001-05"
+            fuc_name: "分页导航"
+            operation_type: "pagination"
+    rules:
+      - "UC 与 FUC 是 1:N 关系（一个 UC 拆解为多个 FUC）"
+      - "FUC 编号内含父 UC 序号（如 FUC-MLL-PC-001-02 → 父 UC 是 UC-MLL-PC-001）"
+      - "FUC 与 ICC 是 1:1 关系（ICC-FUC-MLL-PC-001-02）"
+
+  version_strategy:
+    description: "版本号策略——编号不含版本号，版本通过文档管理"
+    rules:
+      - "编号永远不变（FUC-MLL-PC-001-02 在 v1.0 和 v2.0 都是同一个编号）"
+      - "版本通过 PRD 版本号 + UC 变更日志（§21）+ 旧版本折叠保留（UC 版本化）管理"
+      - "ICC 文件存储为 docs/06-demo/ICC-{version}.yml（外部版本后缀）"
+
+# ============================================
+# 十三、卡片底部补充输入 + 反馈回传 —— V2.2.0 新增（保留）
+# ============================================
+# 定位：UC 卡片底部增加补充输入框，用户在 Demo/Handoff 时可提交反馈。
+# 回传：反馈写入 PRD §20 UC卡片回传区，按类型路由到 BA/UX/Arch。
+# 闭环：Demo 结束后统一检查回传，触发 mini 需求分析迭代。
+
+feedback_input:
+  description: |
+    UC 卡片底部增加补充输入区域，用户在 Demo/Handoff 阶段可提交反馈。
+    反馈按类型路由：需求类→BA、设计类→UX、数据类→Arch、体验类→UX。
+    提交后写入 PRD §20 UC卡片回传区，Demo 结束后统一检查处理。
+
+  schema:
+    ui_layout:
+      description: "卡片底部补充输入区域UI布局"
+      structure:
+        header:
+          text: "💬 补充反馈"
+          style: "固定在卡片底部，与footer操作区同级"
+        input_area:
+          type: "textarea"
+          placeholder: "在此补充你的反馈（如'这里流程应该加一步...'）"
+          rows: 3
+        feedback_type:
+          description: "反馈类型选择（决定路由到哪个Agent）"
+          options:
+            - value: "requirement"
+              label: "补充需求"
+              route_to: "BA"
+              reason: "需求类反馈归属BA Agent"
+            - value: "design"
+              label: "设计建议"
+              route_to: "UX"
+              reason: "设计类反馈归属UX Agent"
+            - value: "data"
+              label: "数据问题"
+              route_to: "Arch"
+              reason: "数据类反馈归属Arch Agent"
+            - value: "experience"
+              label: "体验优化"
+              route_to: "UX"
+              reason: "体验类反馈归属UX Agent"
+        submit_button:
+          text: "提交反馈"
+          action: "触发 uc-card-feedback-flow"
+
+    data_schema:
+      description: "反馈数据写入PRD §20的数据结构"
+      fields:
+        feedback_id: "FB-{系统}-{终端}-{UC编号}-{NNN}（如FB-MLL-PC-001-001）"
+        uc_id: "UC-{系统}-{终端}-{NNN}"
+        feedback_type: "requirement|design|data|experience"
+        route_to: "BA|UX|Arch"
+        content: "反馈内容（用户输入）"
+        submitter: "提交人"
+        submit_time: "ISO 8601 提交时间"
+        stage: "demo|handoff（提交阶段）"
+        status: "pending|processing|processed"
+        processing_result: "处理结果（Agent处理完成后填写）"
+
+  example: |
+    FB-MLL-PC-001-001:
+      feedback_id: "FB-MLL-PC-001-001"
+      uc_id: "UC-MLL-PC-001"
+      feedback_type: "requirement"
+      route_to: "BA"
+      content: "商品列表页应该显示库存预警标识，库存<10时红色提示"
+      submitter: "product_owner"
+      submit_time: "2026-08-05T10:30:00Z"
+      stage: "demo"
+      status: "pending"
+      processing_result: null
+
+feedback_routing:
+  description: "卡片补充反馈 → PRD §20 回传区 → 分类路由 → Agent 处理"
+  flow:
+    - step: 1
+      name: "用户在卡片底部提交反馈"
+      action: "填写反馈内容 + 选择反馈类型 + 提交"
+    - step: 2
+      name: "写入 PRD §20 UC卡片回传区"
+      action: "生成 FB-{系统}-{终端}-{UC}-{NNN} 编号 + 写入 PRD §20 回传区"
+    - step: 3
+      name: "按类型路由到对应 Agent"
+      action: |
+        requirement → BA_PACKET（需求补充，触发 BA 增量分析）
+        design → UX_PACKET（设计建议，触发 UX 修改设计）
+        data → ARCH_PACKET（数据问题，触发 Arch 修改契约/数据模型）
+        experience → UX_PACKET（体验优化，触发 UX 修改交互）
+    - step: 4
+      name: "Agent 处理反馈"
+      action: "对应 Agent 读取反馈 + 处理 + 填写 processing_result + status=processed"
+    - step: 5
+      name: "累积到 Demo 结束后统一检查"
+      action: "demo-flow stage-5 收集所有 pending 反馈 + 触发 mini 需求分析迭代"
+
+  route_rules:
+    requirement:
+      route_to: "BA"
+      packet_type: "BA_PACKET"
+      trigger_flow: "mini 需求分析（requirement-flow lite 模式）"
+      reason: "需求类反馈需要 BA 评估是否纳入 PRD"
+    design:
+      route_to: "UX"
+      packet_type: "UX_PACKET"
+      trigger_flow: "UX 增量设计（design-flow 局部重跑）"
+      reason: "设计类反馈需要 UX 修改设计文档"
+    data:
+      route_to: "Arch"
+      packet_type: "ARCH_PACKET"
+      trigger_flow: "Arch 增量修改契约/数据模型"
+      reason: "数据类反馈需要 Arch 修改契约层"
+    experience:
+      route_to: "UX"
+      packet_type: "UX_PACKET"
+      trigger_flow: "UX 修改交互规格"
+      reason: "体验类反馈归属 UX Agent"
+
+# ============================================
+# 十一、PRD §20 UC卡片回传区 —— V2.2.0 新增
+# ============================================
+# 定位：PRD 新增 §20 章节，存放 UC 卡片补充反馈。
+# 用途：所有反馈集中管理，Demo 结束后统一检查处理。
+
+prd_handback:
+  description: |
+    PRD 新增 §20 UC卡片回传区，存放用户在 Demo/Handoff 阶段提交的卡片补充反馈。
+    每条反馈有唯一编号 FB-{系统}-{终端}-{UC}-{NNN}，按类型路由到对应 Agent。
+    Demo 结束后 demo-flow stage-5 收集所有 pending 反馈，触发 mini 需求分析迭代。
+
+  prd_section:
+    number: "§20"
+    name: "UC卡片回传区"
+    description: "存放用户在 Demo/Handoff 阶段提交的 UC 卡片补充反馈"
+    trigger: "用户在 UC 卡片底部补充输入区提交反馈"
+    storage: "PRD §20 章节（追加到 PRD 末尾）"
+
+  feedback_status:
+    pending: "待处理——用户已提交，Agent 未处理"
+    processing: "处理中——Agent 正在处理"
+    processed: "已处理——Agent 已处理并填写 processing_result"
+
+  demo_stage5_check:
+    description: "Demo 结束后统一检查回传——demo-flow stage-5 改为不直接冻结，而是："
+    actions:
+      - "5.1 收集所有 UC 卡片底部补充反馈（PRD §20 中 status=pending 的条目）"
+      - "5.2 按类型分组（requirement/design/data/experience）"
+      - "5.3 触发 uc-card-feedback-flow → mini 需求分析"
+      - "5.4 BA/UX/FD 根据补充内容迭代修改"
+      - "5.5 重新 Demo（如有变更）+ 重新 G7 三体校验"
+      - "5.6 零补充反馈（所有 status=processed） → 冻结"
+
+  closure_condition:
+    rule: "所有 PRD §20 反馈 status=processed + 重新 Demo 零新反馈 → 产物冻结"
+    check: "Demo 验收自检：UC 卡片补充反馈闭环（PRD §20 所有反馈已处理）"
+
+# ============================================
+# 十二、UC 版本化机制 —— V2.3.0 新增
+# ============================================
+# 定位：反馈处理后 UC 修改采用"增量追加而非覆盖"，保留完整历史。
+# 解决：覆盖编辑丢失历史，无法回溯"这个前置条件怎么变成这样的"。
+# 规范来源：feedback-processing-decision.yml#uc_versioning
+
+uc_versioning:
+  description: |
+    每个 UC 内维护一个版本块，旧版本不删除，新版本追加。
+    当前版本始终是顶部未折叠内容，旧版本用 <details> 折叠。
+    
+    策略：append_with_mark（追加+标记）
+    与原"原地覆盖编辑"对比：
+      - 覆盖：旧版丢失，无法回溯
+      - 追加：完整历史可追溯，折叠后同样简洁
+
+  strategy: "append_with_mark"
+
+  md_format: |
+    #### UC-{系统}-{终端}-{NNN}: {UC名称}
+    
+    <!-- UC_CHANGE:v{版本}:YYYY-MM-DD:{修改维度}:{Agent}:{深度级别} -->
+    
+    **前置条件**（当前版本 v{当前版本}）：
+    {当前版本内容}
+    
+    <details>
+    <summary>📜 历史版本（v{旧版本} 被 v{新版本} 取代）</summary>
+    
+    **前置条件**（v{旧版本}）：
+    {旧版本内容}
+    
+    </details>
+    
+    <details>
+    <summary>📜 历史版本（v{初始版本} 初始版本）</summary>
+    
+    **前置条件**（v{初始版本}）：
+    {初始版本内容}
+    
+    </details>
+
+  html_format: |
+    旧版本用折叠组件，当前版本高亮显示。
+    可加只读版本切换器，方便回溯对比。
+
+  versioning_rules:
+    - "每次修改追加新版本块，不删除旧版本"
+    - "当前版本始终是顶部未折叠内容"
+    - "旧版本用 <details> 折叠，不影响阅读"
+    - "UC_CHANGE HTML注释记录每次变更元数据（版本/日期/维度/Agent/深度级别）"
+    - "§21 UC变更日志同步追加一条记录"
+
+  uc_change_comment_format: |
+    <!-- UC_CHANGE:v{版本}:YYYY-MM-DD:{修改维度}:{Agent}:{深度级别} -->
+    例: <!-- UC_CHANGE:v1.0.2:2026-08-05:preconditions:BA:LIGHT -->
+
+  advantages:
+    traceability: "✅ 完整历史可追溯——谁改的/什么时候/什么原因"
+    readability: "✅ 折叠后同样简洁"
+    html_render: "✅ 折叠组件支持"
+    diff: "✅ 版本间可对比"
+    ai_learning: "✅ 可学习变更模式（从UC_CHANGE注释提取）"
+
+  gate_ref: "G-FB-02: UC增量追加非覆盖（旧版本有折叠保留）"
+  iron_rule_ref: "FB-03 / UCVER-01"
+
+# ============================================
+# 十三、§21 UC变更日志 —— V2.3.0 新增
+# ============================================
+# 定位：PRD 新增 §21 章节，记录每个UC的每次修改（before/after）。
+# 用途：与UC版本化机制配合，提供表格化的变更追溯视图。
+# 规范来源：feedback-processing-decision.yml#prd_change_recording.layer-2
+
+uc_change_log:
+  description: |
+    PRD 新增 §21 UC变更日志章节，记录每个UC的每次修改，含 before/after。
+    每次修改追加一条记录，不删除旧记录。
+    与UC版本化机制（§9内折叠）互补：
+      - §9 UC版本化：内容视角，保留每个版本的完整文本
+      - §21 变更日志：表格视角，快速查看变更历史
+
+  prd_section:
+    number: "§21"
+    name: "UC变更日志"
+    description: "记录每个UC的每次修改（Demo反馈驱动/Handoff回传/需求变更）"
+    trigger: "任何UC的任何维度被修改后，Agent处理完成时追加一条记录"
+
+  schema: |
+    | 变更ID | 日期 | UC | 修改维度 | 旧内容 | 新内容 | 来源 | 处理Agent | 深度级别 |
+    |--------|------|-----|---------|--------|--------|------|----------|---------|
+    | CHG-{NNN} | YYYY-MM-DD | UC-{系统}-{终端}-{NNN} | {维度} | {旧内容摘要} | {新内容摘要} | {Demo反馈/Handoff/需求变更} | {BA/UX/Arch} | {LIGHT/STANDARD/HEAVY} |
+
+  fields:
+    - name: "变更ID"
+      format: "CHG-{NNN}"
+      rule: "全局递增，不重复"
+    - name: "日期"
+      format: "YYYY-MM-DD"
+    - name: "UC"
+      format: "UC-{系统}-{终端}-{NNN}"
+    - name: "修改维度"
+      enum: ["preconditions", "postconditions", "logic", "design", "interaction"]
+    - name: "旧内容"
+      description: "修改前的内容摘要（不是全文，关键差异点）"
+    - name: "新内容"
+      description: "修改后的内容摘要"
+    - name: "来源"
+      enum: ["Demo反馈", "Handoff回传", "需求变更", "Bug修复"]
+    - name: "处理Agent"
+      enum: ["BA", "UX", "Arch", "FD"]
+    - name: "深度级别"
+      enum: ["LIGHT", "STANDARD", "HEAVY"]
+      ref: "feedback-processing-decision.yml#depth_classification"
+
+  example: |
+    | 变更ID | 日期 | UC | 修改维度 | 旧内容 | 新内容 | 来源 | 处理Agent | 深度级别 |
+    |--------|------|-----|---------|--------|--------|------|----------|---------|
+    | CHG-001 | 2026-08-05 | UC-MLL-PC-007 | preconditions | 购物车有商品+库存充足 | 购物车有商品+库存充足+商品全选+用户已登录 | Demo反馈 | BA | LIGHT |
+    | CHG-002 | 2026-08-05 | UC-MLL-PC-002 | logic | 原基本流程3步 | 新增备选流程3a（库存不足提示） | Demo反馈 | BA | STANDARD |
+    | CHG-003 | 2026-08-05 | UC-MLL-PC-007/008/009 | logic | 3UC独立流程 | 跨UC连环修改（共享库存校验） | Demo反馈 | BA | HEAVY |
+
+  gate_ref: "G-FB-01: PRD变更三层记录完整（§1+§21+HTML）"
+  iron_rule_ref: "FB-02"
+
+# ============================================
+# 十四、反馈分级决策引用 —— V2.3.0 新增
+# ============================================
+# 定位：卡片规范引用反馈分级决策规范，卡片处理反馈时按分级执行。
+
+feedback_depth_ref:
+  spec: "configs/standards/requirement/feedback-processing-decision.yml"
+  levels: ["LIGHT", "STANDARD", "HEAVY"]
+  integration_point: "demo-flow stage-3/stage-5 + uc-card-feedback-flow step-4"
+  card_field: "demo_feedback.depth_level"
+  description: |
+    每条反馈处理时必须标注 depth_level：
+      LIGHT: 纯文档编辑，不走门控重跑
+      STANDARD: mini重分析 + G2门控重跑
+      HEAVY: 全流水线重跑 + G2+G3门控 + 重新冻结
+    
+    分级标准见 feedback-processing-decision.yml#depth_classification。
+
+# ============================================
+# 十五、用例卡全阶段贯通 —— V2.4.0 (V10.0.0) 新增
+# ============================================
+# 定位：用例卡从Demo/Handoff专属→全阶段贯通，每个阶段都能往卡片追加反馈。
+# 根因：当前卡片反馈只在Demo和Handoff，Test和Acceptance阶段没有卡片反馈写入。
+# 目标：用例卡成为贯穿开发→测试→Demo→验收→Handoff的全生命周期载体。
+
+version_v10: "3.0.0"
+
+full_lifecycle_card:
+
+  description: |
+    ★V3.0.0 更新：用例卡从 UC 级升级为 FUC 级全阶段贯通。
+    每个阶段都能往卡片追加反馈（追加模式，不覆盖），每个反馈都有路由机制。
+    ICC 成为"全生命周期载体"——记录一个 FUC 从设计到验收的完整历程。
+
+  stage_integration:
+
+    design_stage:
+      action: "UX标注FUC位置（FUC-POSITION-MAP）+ 产出FUC-ENTRY-REGISTRY"
+      card_state: "未注入（只有位置标注+入口注册）"
+      feedback_write: "无（设计阶段是producer不是reviewer）"
+
+    development_stage:
+      action: "FD按FUC-POSITION-MAP注入ICC到页面"
+      card_state: "已注入（可交互ICC）"
+      feedback_write:
+        field: "dev_self_check"
+        description: "FD五层自检结果写入ICC"
+        schema:
+          l1_route: "pass|fail"
+          l2_method: "pass|fail"
+          l3_api: "pass|fail"
+          l4_field: "pass|fail"
+          l5_render: "pass|fail"
+          issues: ["自检发现的问题列表"]
+        trigger: "dev-flow step-4五层自检完成后"
+        route_to: "FD（自修复）"
+        escalation: "自修复失败→defect-reflow"
+
+    test_stage:
+      action: "QA测试执行，结果写入ICC"
+      card_state: "已测试"
+      feedback_write:
+        field: "test_result"
+        description: "测试结果写入ICC"
+        schema:
+          tc_id: "TC-{系统}-{终端}-{NNN}"
+          tc_name: "测试用例名称"
+          result: "pass|fail|blocked"
+          coverage_dimensions:
+            contract: "pass|fail"
+            state_machine: "pass|fail"
+            six_chain: "pass|fail"
+            edge_case: "pass|fail"
+          defects: ["缺陷列表（关联defect-reflow）"]
+          related_fuc: "FUC-{系统}-{终端}-{UC序号}-{子序号}"
+        trigger: "test-flow每个FUC测试完成后"
+        route_to: "FD（缺陷修复）"
+        escalation: "缺陷→defect-reflow回流到归属阶段"
+
+    demo_stage:
+      action: "★生成完整ICC + 用户逐卡验收 + 填写demo_feedback"
+      card_state: "已Demo"
+      feedback_write:
+        field: "demo_feedback"
+        description: "用户Demo反馈（V3.0.0：完整ICC统一格式）"
+        schema_ref: "unified_icc.stage_feedback.demo_feedback"
+        trigger: "demo-flow stage-1生成完整ICC + stage-2逐卡验收"
+        route_to: "按feedback_to_packet_mapping路由"
+
+
+    acceptance_stage:
+      action: "验收团队验收，结果写入卡片"
+      card_state: "已验收"
+      feedback_write:
+        field: "acceptance_result"
+        description: "验收结果写入卡片"
+        schema:
+          closure_id: "closure_1|closure_2|...|closure_6"
+          closure_name: "业务闭环名称"
+          result: "pass|fail"
+          api_verified: "true|false（是否检测到API请求）"
+          db_verified: "true|false（是否检测到数据库变化）"
+          state_machine_compliance: "pass|fail（是否符合PRD状态机）"
+          checklist_items:
+            - item: "验收清单项"
+              result: "pass|fail"
+              evidence: "证据（截图/API响应/数据库记录）"
+          defects: ["验收缺陷列表"]
+        trigger: "acceptance-flow每个闭环验收完成后"
+        route_to: "FD（验收缺陷修复）"
+        escalation: "验收缺陷→defect-reflow回流到归属阶段"
+
+    handoff_stage:
+      action: "三体校验（PRD-FUC ↔ FUC-ICC ↔ 原型）+ 汇总各阶段反馈 + 输出最终 ICC"
+      card_state: "已归档"
+      feedback_write:
+        field: "handoff_annotations"
+        description: "汇总各阶段反馈+三体校验结果"
+        schema_ref: "unified_icc.stage_feedback.handoff_annotations"
+        additional:
+          full_lifecycle_summary: "全生命周期总结（设计→开发→测试→Demo→验收）"
+          all_feedback_resolved: "所有阶段反馈是否已处理"
+          tri_consistency_result: "三体一致性校验结果（PRD-FUC↔FUC-ICC↔原型）"
+        trigger: "handoff step-1 三体校验"
+
+    close_stage:
+      action: "归档+学习沉淀"
+      card_state: "已归档"
+      feedback_write:
+        field: "learning_artifacts"
+        description: "卡片反馈作为学习沉淀的输入"
+        schema:
+          scp_logs: "各阶段SCP自检日志"
+          cdr_logs: "各CDR对话日志"
+          defect_patterns: "缺陷模式提取"
+        trigger: "close-flow知识沉淀步骤"
+
+  feedback_accumulation_model:
+    description: "卡片反馈采用追加模式（不覆盖），每阶段反馈独立保存"
+    rule: "每个阶段反馈写入独立字段（dev_self_check/test_result/demo_feedback/acceptance_result/handoff_annotations）"
+    benefit: "卡片记录UC完整历程，版本沉淀时AI可学习每个阶段的反馈模式"
+
+  full_lifecycle_traceability:
+    description: "用例卡全生命周期可追溯"
+    chain: "UC-POSITION-MAP(设计) → [?注入](开发) → test_result(测试) → demo_feedback(Demo) → acceptance_result(验收) → handoff_annotations(归档)"
+    query: "任一阶段可查询卡片当前状态+历史反馈"
+
+  integration_with_scp:
+    description: "每个阶段卡片反馈写入后，触发该阶段SCP自检"
+    flow: "反馈写入卡片 → 触发SCP质量自检 → 自检不达标触发auto_craft/ask_user → 收敛后推进"
+
+  integration_with_cdr:
+    description: "卡片反馈作为CDR对话的输入"
+    flow: "卡片反馈 → CDR reviewer读取 → 提反馈给producer → 对话对齐 → 共识冻结"
