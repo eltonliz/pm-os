@@ -9,7 +9,7 @@ description: 基于 PRD 与 UX 规范生成可运行的高保真交互仿真原�
 
 ## 1. 双栈技术选型
 
-1. **默认推荐栈（AI 生成视觉与交互上限最高）**：`React 18 + TypeScript + Vite + Tailwind CSS + Lucide Icons`（可直接复用本 Skill `assets/react-kit/` 中的 `UseCaseBadge.tsx` 用例验收卡与 `ErrorBoundary.tsx` 防白屏组件）。
+1. **默认推荐栈（AI 生成视觉与交互上限最高）**：`React + TypeScript（版本以项目 lockfile 为准） + Vite + Tailwind CSS + Lucide Icons`（可直接复用本 Skill `assets/react-kit/` 中的 `UseCaseBadge.tsx` 用例验收卡与 `ErrorBoundary.tsx` 防白屏组件）。
 2. **可选 B 端 / Vue 栈**：若用户要求 Vue 生态 → `Vue 3 + TypeScript + Vite + Element Plus`（可参考本 Skill `assets/vue-resilience/` 中的 `ErrorBoundary.vue`、`useSafeAsync.ts`、`error-translator.ts`、`graceful-fallback.ts`）。
 3. **数据仿真层**：
    - 常规场景：前端单向持久化仿真层（`Seed → localStorage/IndexedDB → Read-only Store 快照 → UI` + 一键重置演示数据）。

@@ -1,5 +1,5 @@
 """
-PM-OS 2.0 — 仿真原型后端模板 (FastAPI)
+PM-OS 2.1 — 仿真原型后端模板 (FastAPI)
 ---------------------------------------------
 特性:
   1. 端口默认 3000 (可通过 PORT 环境变量覆盖)
@@ -22,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 # 配置
 # ============================================
 PORT = int(os.environ.get("PORT", "3000"))
-BACKEND_KEY = os.environ.get("BACKEND_KEY", "local-dev")
+BACKEND_KEY = os.environ.get("BACKEND_KEY", "pm-os-prototype")
 
 app = FastAPI(
     title="{PROJECT_NAME} Backend",
@@ -35,7 +35,7 @@ app = FastAPI(
 # ============================================
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],   # 生产环境改为具体域名
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],  # 仅本地原型；部署时改为具体域名
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -71,4 +71,4 @@ if __name__ == "__main__":
     print(f"=== {BACKEND_KEY} Backend (POM Template) ===")
     print(f"Port: {PORT}")
     print(f"Docs: http://localhost:{PORT}/docs")
-    uvicorn.run(app, host="0.0.0.0", port=PORT)
+    uvicorn.run(app, host=os.environ.get("HOST", "127.0.0.1"), port=PORT)

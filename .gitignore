@@ -1,0 +1,10 @@
+__MACOSX/
+.DS_Store
+*.bak-*/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+.env
+.env.*
+!.env.example

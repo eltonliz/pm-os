@@ -1,7 +1,7 @@
-# PM-OS 2.0 — 五层一体开源跨平台 AI 产品经理工作流插件
+# PM-OS 2.1 — 五层一体开源跨平台 AI 产品经理工作流插件
 
 > **免配置直接安装、没有繁琐门禁卡死、不绑定特定工作区。**  
-> 不是零散的 Prompt 合集，而是一套完整的 **五层架构 AI 产品经理工作流插件（Commands + 独立 Subagent 评审团 + 11 个自包含 Skills & 16+ 行业知识库 + 无感质量护栏 Hooks + Playwright/Context7 MCP）**。  
+> 不是零散的 Prompt 合集，而是一套完整的 **五层架构 AI 产品经理工作流插件（Commands + 独立 Subagent 评审团 + 12 个自包含 Skills & 16 份行业知识库 + 无感质量护栏 Hooks + Playwright/Context7 MCP）**。  
 > 原生支持 **Claude Code · Google Antigravity · OpenAI Codex · Cursor · Windsurf · 字节 Trae · 腾讯 CodeBuddy · 阿里 Qoder**。
 
 ---
@@ -10,17 +10,17 @@
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ Layer 1: Commands（7 个一键快捷入口）                                     │
+│ Layer 1: Commands（8 个一键快捷入口）                                     │
 │   /pm-run（一句话端到端全自动流水线，仅在 3 个拍板点停下）                 │
 │   /pm-brainstorm · /pm-prd · /pm-redteam · /pm-prototype · /pm-change   │
-│   /pm-handoff                                                           │
+│   /pm-handoff · /pm-measure（上线复盘）                                  │
 ├─────────────────────────────────────────────────────────────────────────┤
 │ Layer 2: Subagents（4 个真正隔离上下文的独立评审官）                      │
 │   redteam-breaker(破坏者) · redteam-bypasser(绕过者)                     │
 │   arch-reviewer(首席架构官) · ux-reviewer(体验总监)                       │
 ├─────────────────────────────────────────────────────────────────────────┤
-│ Layer 3: Skills（11 个 AAIF 标准自包含 Skill，按需渐进加载省 75% Token） │
-│   内置 16+ 行业领域知识库 · 3 档实体 PRD 模板 · React/Vue 原型套件       │
+│ Layer 3: Skills（12 个 AAIF 标准自包含 Skill，按需渐进加载按需加载） │
+│   内置 16 份行业领域知识库 · 3 档实体 PRD 模板 · React/Vue 原型套件       │
 │   内置零依赖 domain_match.py（领域检索）与 render_prd.py（HTML PRD 渲染）│
 ├─────────────────────────────────────────────────────────────────────────┤
 │ Layer 4: Hooks（无感非阻塞质量护栏）                                     │
@@ -33,7 +33,7 @@
 
 ---
 
-## ⚡ 10 秒直接安装（任选一种）
+## ⚡ 安装（任选一种）
 
 ### 方式 1：Claude Code 完整五层原生插件（最推荐）
 ```bash
@@ -80,17 +80,18 @@ AI 会自动展示进度条并串行推进，只在 **3 个核心决策点** 停
 | 命令 / 自然语言 | 作用 | 核心产物 |
 | :--- | :--- | :--- |
 | `/pm-brainstorm` / “帮我脑暴” | 多视角脑暴 + 机会树 OST + 竞品拆解 | `docs/00-discover/` |
-| `/pm-prd` / “写份 PRD” | 自动检索 16+ 行业库 + Quick/Standard/Deep 三档建模 | `docs/02-prd/` |
+| `/pm-prd` / “写份 PRD” | 自动检索 16 份行业库 + Quick/Standard/Deep 三档建模 | `docs/02-prd/` |
 | `/pm-redteam` / “拉红队挑刺” | 并行拉起 4 个独立 Subagent 深度找死锁/越权/套利漏洞 | `docs/03-redteam/` |
 | `/pm-prototype` / “做成能点的原型” | React+Tailwind（可选 Vue3 / FastAPI），带角色切换与 `[?]` 用例卡 | `prototype/` |
 | `/pm-change` / “需求改了 / 报 Bug” | OpenSpec 风格轻量 Delta 变更包 + 影响面扫描三方同步 | `docs/99-changes/` |
 | `/pm-handoff` / “导出 HTML PRD” | 一键渲染单文件交互式 HTML PRD（目录/搜索/Mermaid/PDF）+ 研发交接 | `docs/06-handoff/` |
+| `/pm-measure` / “上线后复盘” | 指标口径对齐、埋点验收、A/B 实验与 AI 评测、放量/回滚决策 | `docs/07-measure/` |
 
 ---
 
 ## 💎 内置核心硬实力
 
-1. **16+ 实战行业领域知识库（非通用水词）**：内嵌在 `skills/pm-prd/references/domains/`，涵盖 **电商、直播电商、OMS、ERP 进销存、支付清结算/备付金/资金三权分离/9 象限逆分账、会员生命周期六环、SCRM、SaaS 多租户、营销秒杀、物流快递 100**，`domain_match.py` 秒级精准命中。
+1. **16 份实战行业领域知识库（非通用水词）**：内嵌在 `skills/pm-prd/references/domains/`，涵盖 **电商、直播电商、OMS、ERP 进销存、支付清结算/备付金/资金三权分离/9 象限逆分账、会员生命周期六环、SCRM、SaaS 多租户、营销秒杀、物流快递 100**，`domain_match.py` 秒级精准命中。
 2. **三档复杂度自适应 + 实体模板**：自带 `prd-quick / prd-standard / prd-deep` 三档模板，从 10 分钟一页纸到 7 环生命周期/正逆联动矩阵全覆盖，国产轻量模型也能稳定不跑偏。
 3. **真·独立多角色并行评审**：4 个只读 Subagent 隔离上下文攻击 PRD，根治“自己写自己夸”。
 4. **双栈高保真原型套件**：默认 React + Tailwind + Vite（内置 `UseCaseBadge.tsx` `[?]` 验收卡与 `ErrorBoundary.tsx`），B 端存量团队可一键切 Vue 3 + Element Plus，复杂全栈带 FastAPI + SQLite 后端模板。
@@ -100,8 +101,9 @@ AI 会自动展示进度条并串行推进，只在 **3 个核心决策点** 停
 
 ## 📚 完整说明文档
 
-- **[产品经理保姆级使用手册 (`docs/USER-GUIDE.md`)](./docs/USER-GUIDE.md)**：各 AI IDE 分步上手、Quick/Standard/Deep 实战对话模板、16+ 行业知识库速查与 FAQ。
+- **[产品经理保姆级使用手册 (`docs/USER-GUIDE.md`)](./docs/USER-GUIDE.md)**：各 AI IDE 分步上手、Quick/Standard/Deep 实战对话模板、16 份行业知识库速查与 FAQ。
 - **[五层架构与团队扩展指南 (`docs/ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)**：五层插件兼容矩阵、非阻塞 Hook 与双端协议原理、新增公司专属领域库/Skill 扩展手册。
+- **[示例与在线原型 (`examples/README.md`)](./examples/README.md)**：作者自有 AI 客服与 ERP 高保真原型演示（演示数据）。
 - **[GitHub 互补开源插件与 MCP 清单 (`ecosystem/github-plugins.md`)](./ecosystem/github-plugins.md)**：如何叠加 `pm-skills`、`superpowers`、`OpenSpec` 等社区工具。
 
 ## 📁 仓库结构
@@ -110,9 +112,9 @@ AI 会自动展示进度条并串行推进，只在 **3 个核心决策点** 停
 pm-os/
 ├── plugin.json / hooks.json / mcp_config.json   # Antigravity 原生五层插件配置
 ├── .claude-plugin/ + .mcp.json + hooks/         # Claude Code 原生五层插件配置
-├── commands/                                    # Layer 1: 7 个快捷命令（含 /pm-run 总控）
-├── agents/                                      # Layer 2: 4 个独立专业评审 Subagent
-├── skills/                                      # Layer 3: 11 个自包含 AAIF 标准 Skill
+├── commands/                                    # Layer 1: 8 个快捷命令（含 /pm-run 总控）
+├── agents/ + agents-claude/                     # Layer 2: 4 个评审 Subagent（Antigravity / Claude Code 双格式）
+├── skills/                                      # Layer 3: 12 个自包含 AAIF 标准 Skill
 ├── docs/                                        # 产品经理使用手册 & 五层架构扩展指南
 ├── rules/AGENTS.md                              # 跨平台核心协作规则
 ├── install.sh / install.ps1                     # macOS/Linux/Windows 零依赖一键安装脚本

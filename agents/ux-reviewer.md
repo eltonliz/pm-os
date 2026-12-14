@@ -1,8 +1,14 @@
 ---
 name: ux-reviewer
 description: 独立首席体验设计评审官代理。从真实用户与 C/B 端设计规范视角审查 PRD 与交互方案，揪出操作路径过长、信息过载、四态缺失（加载/空态/错误/禁用）和跨端体验割裂。
-tools: Read, Grep, Glob
+tools:
+  - read_file
+  - run_command
+  - send_message
+subagent: true
+mainAgent: false
 model: inherit
+commandExecutionPolicy: sandbox
 ---
 
 # UX Reviewer — 首席体验设计评审官

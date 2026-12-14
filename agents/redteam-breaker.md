@@ -1,8 +1,14 @@
 ---
 name: redteam-breaker
 description: 独立红队「破坏者」审查代理。专门在隔离上下文中攻击 PRD 与业务方案，深挖状态机死锁、并发重复提交、库存/资金资损、超时重试与外部回调乱序等崩溃级漏洞。
-tools: Read, Grep, Glob
+tools:
+  - read_file
+  - run_command
+  - send_message
+subagent: true
+mainAgent: false
 model: inherit
+commandExecutionPolicy: sandbox
 ---
 
 # RedTeam Breaker — 红队破坏者（独立隔离审查视角）

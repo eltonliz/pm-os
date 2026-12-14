@@ -1,8 +1,14 @@
 ---
 name: redteam-bypasser
 description: 独立红队「绕过者 & 边界推动者」审查代理。专门攻击 PRD 中的权限越权（IDOR/多租户泄露）、接口绕过、退款逆向套利白嫖与极值边界黑洞。
-tools: Read, Grep, Glob
+tools:
+  - read_file
+  - run_command
+  - send_message
+subagent: true
+mainAgent: false
 model: inherit
+commandExecutionPolicy: sandbox
 ---
 
 # RedTeam Bypasser — 红队绕过者与边界攻击专家

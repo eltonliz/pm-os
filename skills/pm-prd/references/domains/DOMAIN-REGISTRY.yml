@@ -376,6 +376,18 @@ registry:
           standard_flows: ["快递下单流程", "揽收流程", "派送流程"]
           standard_state_machines: ["运单状态机(待揽收/运输中/派送中/已签收/拒收)"]
 
+    - id: "ai_customer_service"
+      name: "AI智能客服"
+      path: "./ai_customer_service/"
+      keywords: ["AI客服", "智能客服", "客服系统", "工单系统", "知识库", "RAG", "转人工", "意图识别", "自动解决率", "满意度"]
+      sub_domains:
+        - id: "ai_service"
+          name: "AI客服与工单"
+          keywords: ["AI客服", "智能客服", "转人工", "知识库", "RAG", "工单", "SLA", "满意度", "解决率", "幻觉"]
+          standard_flows: ["AI接待与意图识别流程", "低置信度澄清与转人工流程", "工单指派与SLA升级流程", "知识库发布与过期下线流程"]
+          standard_rules: ["转人工必须携带上下文摘要", "无知识命中时拒答或转人工禁止编造", "高风险意图直接走人工或强校验"]
+          knowledge_file: "ai-customer-service-knowledge.yml"
+
   # 领域匹配规则
   matching:
     strategy: "keyword_match + semantic_match"

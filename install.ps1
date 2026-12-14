@@ -1,10 +1,11 @@
-﻿# PM-OS 2.0 Windows 一键安装脚本（PowerShell）
+﻿# PM-OS 2.1 Windows 一键安装脚本（PowerShell）
 # 用法：irm https://raw.githubusercontent.com/eltonliz/pm-os/main/install.ps1 | iex
 
 param(
     [string]$Repo = $(if ($env:PM_OS_REPO) { $env:PM_OS_REPO } else { "eltonliz/pm-os" }),
     [string]$Branch = $(if ($env:PM_OS_BRANCH) { $env:PM_OS_BRANCH } else { "main" }),
-    [switch]$All
+    [switch]$All,
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = "Stop"
@@ -43,26 +44,30 @@ try {
         @{ Label = "Qoder (阿里)";                    Path = (Join-Path $HOME ".qoder\skills"); Always = $false }
     )
 
-    Write-Host "`n🚀 正在安装 PM-OS 2.0 五层工作流 ($($SkillDirs.Count) Skills + Commands + Subagents)..."
+    Write-Host "`n🚀 正在安装 PM-OS 2.1 五层工作流 ($($SkillDirs.Count) Skills + Commands + Subagents)..."
     foreach ($t in $Targets) {
         $Parent = Split-Path -Parent $t.Path
         if (-not $All -and -not $t.Always -and -not (Test-Path $Parent)) {
             Write-Host "   ⏭  跳过 $($t.Label)（未检测到 $Parent）"
             continue
         }
+        if ($DryRun) {
+            Write-Host "   [dry-run] $($t.Label) -> $($t.Path) ($($SkillDirs.Count) skills，未写入)"
+            continue
+        }
         New-Item -ItemType Directory -Path $t.Path -Force | Out-Null
         foreach ($sd in $SkillDirs) {
             $Dst = Join-Path $t.Path $sd.Name
-            if (Test-Path $Dst) { Remove-Item -Recurse -Force $Dst }
+            if (Test-Path $Dst) { Rename-Item -Force $Dst ("$Dst.bak-" + (Get-Date -Format "yyyyMMddHHmmss")) }
             Copy-Item -Recurse -Force $sd.FullName $Dst
         }
         Write-Host "   ✅ $($t.Label) -> $($t.Path)"
     }
 
     $ClaudeHome = Join-Path $HOME ".claude"
-    if ($All -or (Test-Path $ClaudeHome)) {
+    if (-not $DryRun -and ($All -or (Test-Path $ClaudeHome))) {
         $SrcCmds = Join-Path $SrcRoot "commands"
-        $SrcAgents = Join-Path $SrcRoot "agents"
+        $SrcAgents = Join-Path $SrcRoot "agents-claude"
         if (Test-Path $SrcCmds) {
             $DstCmds = Join-Path $ClaudeHome "commands"
             New-Item -ItemType Directory -Path $DstCmds -Force | Out-Null

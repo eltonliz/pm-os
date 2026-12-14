@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# PM-OS 2.0 一键安装脚本（macOS / Linux）
+# PM-OS 2.1 一键安装脚本（macOS / Linux）
 # 支持所有主流 AI IDE 直接从 GitHub 安装调用（Skills + Commands + Subagents）。
 #
 # 用法：
@@ -13,13 +13,15 @@ set -euo pipefail
 REPO="${PM_OS_REPO:-eltonliz/pm-os}"
 BRANCH="${PM_OS_BRANCH:-main}"
 INSTALL_ALL=false
+DRY_RUN=false
 
 for arg in "$@"; do
   case "$arg" in
     --all) INSTALL_ALL=true ;;
+    --dry-run) DRY_RUN=true ;;
     -h|--help)
-      echo "用法: install.sh [--all]"
-      echo "  默认自动检测本机已安装的 AI IDE 目录并安装全部 11 个 PM Skills（Claude Code 同步安装 Commands + Subagents）。"
+      echo "用法: install.sh [--all] [--dry-run]"
+      echo "  默认自动检测本机已安装的 AI IDE 目录并安装全部 12 个 PM Skills（Claude Code 同步安装 Commands + Subagents）。"
       echo "  --all: 强制安装到所有支持的全局 IDE 技能目录。"
       exit 0
       ;;
@@ -75,9 +77,15 @@ install_to_dir() {
     return 0
   fi
 
+  if [ "$DRY_RUN" = true ]; then
+    echo "   [dry-run] ${label} → ${target_dir} (${#SKILL_LIST[@]} skills，未写入)"
+    return 0
+  fi
   mkdir -p "$target_dir"
   for s in "${SKILL_LIST[@]}"; do
-    rm -rf "$target_dir/$s"
+    if [ -d "$target_dir/$s" ]; then
+      mv "$target_dir/$s" "$target_dir/$s.bak-$(date +%Y%m%d%H%M%S)"
+    fi
     cp -R "$SRC_SKILLS/$s" "$target_dir/$s"
   done
   chmod +x "$target_dir/pm-prd/scripts/domain_match.py" "$target_dir/pm-handoff/scripts/render_prd.py" 2>/dev/null || true
@@ -85,7 +93,7 @@ install_to_dir() {
 }
 
 echo ""
-echo "🚀 正在安装 PM-OS 2.0 五层工作流（${#SKILL_LIST[@]} Skills + Commands + Subagents）..."
+echo "🚀 正在安装 PM-OS 2.1 五层工作流（${#SKILL_LIST[@]} Skills + Commands + Subagents）..."
 install_to_dir "Universal / Antigravity / Codex" "$HOME/.agents/skills"
 install_to_dir "Claude Code"                    "$HOME/.claude/skills"
 install_to_dir "OpenAI Codex"                   "$HOME/.codex/skills"
@@ -95,15 +103,15 @@ install_to_dir "CodeBuddy (腾讯)"               "$HOME/.codebuddy/skills"
 install_to_dir "Qoder (阿里)"                   "$HOME/.qoder/skills"
 
 # 同步 Claude Code 快捷命令与 4 个独立专业 Subagent
-if [ -d "$HOME/.claude" ] || [ "$INSTALL_ALL" = true ]; then
+if [ "$DRY_RUN" = false ] && { [ -d "$HOME/.claude" ] || [ "$INSTALL_ALL" = true ]; }; then
   if [ -d "$SRC_ROOT/commands" ]; then
     mkdir -p "$HOME/.claude/commands"
     cp "$SRC_ROOT"/commands/pm-*.md "$HOME/.claude/commands/"
-    echo "   ✅ Claude Code Commands → $HOME/.claude/commands (7 commands)"
+    echo "   ✅ Claude Code Commands → $HOME/.claude/commands (8 commands)"
   fi
-  if [ -d "$SRC_ROOT/agents" ]; then
+  if [ -d "$SRC_ROOT/agents-claude" ]; then
     mkdir -p "$HOME/.claude/agents"
-    cp "$SRC_ROOT"/agents/*.md "$HOME/.claude/agents/"
+    cp "$SRC_ROOT"/agents-claude/*.md "$HOME/.claude/agents/"
     echo "   ✅ Claude Code Subagents → $HOME/.claude/agents (4 reviewers)"
   fi
 fi

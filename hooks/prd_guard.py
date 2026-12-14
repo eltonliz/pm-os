@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PM-OS 2.0 无感 PRD 质量护栏（非阻塞提醒，绝不卡死工作流）
+PM-OS 2.1 无感 PRD 质量护栏（非阻塞提醒，绝不卡死工作流）
 自动兼容：
   - Claude Code PostToolUse（检测刚写入/编辑的 PRD 文件）
   - Antigravity PreInvocation（带防抖状态，仅在 PRD 刚变更且存在隐患时温和提醒一次）
@@ -32,7 +32,9 @@ def inspect_prd(path: Path) -> List[str]:
         return []
     text = path.read_text(encoding="utf-8", errors="ignore")
     warnings: List[str] = []
-    found_ph = [ph for ph in PLACEHOLDERS if ph in text]
+    # Ignore placeholders quoted inside fenced code blocks (examples/templates)
+    prose = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+    found_ph = [ph for ph in PLACEHOLDERS if ph in prose]
     if found_ph:
         warnings.append(f"发现未清理占位符：{', '.join(found_ph)}")
     fences = len(re.findall(r"^```", text, flags=re.MULTILINE))

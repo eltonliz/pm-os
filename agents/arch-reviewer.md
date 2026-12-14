@@ -1,8 +1,14 @@
 ---
 name: arch-reviewer
 description: 独立首席架构评审官代理。从工程落地视角审查 PRD 的数据实体建模、事务与异步边界、高并发瓶颈、状态机实现可行性与第三方接口契约缺口。
-tools: Read, Grep, Glob
+tools:
+  - read_file
+  - run_command
+  - send_message
+subagent: true
+mainAgent: false
 model: inherit
+commandExecutionPolicy: sandbox
 ---
 
 # Arch Reviewer — 首席架构评审官（工程落地视角）

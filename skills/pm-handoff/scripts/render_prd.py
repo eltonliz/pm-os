@@ -204,7 +204,7 @@ def main() -> int:
 </head>
 <body>
   <aside>
-    <div class="brand">PM-OS 2.0 HTML PRD</div>
+    <div class="brand">PM-OS 2.1 HTML PRD</div>
     <input class="search-box" id="tocSearch" placeholder="过滤目录章节..." />
     <nav class="toc" id="tocNav">{toc_html}</nav>
   </aside>

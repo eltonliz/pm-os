@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会员积分与等级保级 · PM-OS 示例原型</title>
+<style>
+  body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f6f7f9;margin:0;color:#1f2430}
+  .wrap{max-width:880px;margin:0 auto;padding:24px 16px 48px}
+  .card{background:#fff;border:1px solid #e5e7ee;border-radius:16px;padding:20px;margin:14px 0}
+  .row{display:flex;gap:14px;flex-wrap:wrap}.row>.card{flex:1;min-width:240px;margin:0}
+  h1{font-size:22px} h2{font-size:16px;margin:0 0 10px}
+  .big{font-size:34px;font-weight:700}.muted{color:#6b7280;font-size:13px}
+  .bar{height:10px;background:#eceef4;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:#f59e0b}
+  button{background:#2563eb;color:#fff;border:0;border-radius:10px;padding:9px 14px;cursor:pointer;font-size:14px}
+  button.ghost{background:#eef2ff;color:#2563eb}button:disabled{background:#c7cede;cursor:not-allowed}
+  .warn{background:#fff7e6;border:1px solid #f5d9a8;color:#8a5a00;border-radius:12px;padding:12px 14px}
+  .danger{background:#fef2f2;border-color:#fecaca;color:#991b1b}
+  li{margin:6px 0;font-size:14px}.neg{color:#dc2626}.pos{color:#059669}
+  select{padding:8px;border-radius:8px;border:1px solid #d1d5db}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>会员积分与等级保级 · 示例原型</h1>
+  <p class="muted">PM-OS 2.1 示例产物，演示数据。对应 PRD：UC-002 得积分 / UC-003 抵现 / UC-005 保级 / UC-006 过期预警 / UC-007 退款扣回。</p>
+
+  <div class="row">
+    <div class="card">
+      <h2>等级卡（UC-005）</h2>
+      <div class="big" id="level">金卡会员</div>
+      <p class="muted">成长值 <span id="growth">820</span> / 保级需 1000 · 保级截止还有 26 天</p>
+      <div class="bar"><i id="growthBar" style="width:82%"></i></div>
+      <p class="warn" id="keepWarn">预降级预警：还差 180 成长值进入保级缓冲，禁止静默降级。</p>
+    </div>
+    <div class="card">
+      <h2>积分卡（UC-006）</h2>
+      <div class="big"><span id="points">1260</span> 积分</div>
+      <p class="muted">其中 300 积分将在 6 天后到期（30/7/1 天分批预警）</p>
+      <button class="ghost" id="extendBtn">延期这批积分 90 天</button>
+      <p class="muted" id="extendMsg"></p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>模拟交易闭环</h2>
+    <p>
+      角色切换：
+      <select id="role"><option value="member">会员</option><option value="ops">运营（只读规则）</option></select>
+      <button class="ghost" id="resetBtn">重置演示数据</button>
+    </p>
+    <p>
+      <button id="buyBtn">下单支付 ¥200（得 200 积分）</button>
+      <button id="redeemBtn">结算抵现 100 积分</button>
+      <button id="refundBtn">退款 ¥200（扣回积分）</button>
+    </p>
+    <p class="muted" id="msg">试试顺序：先抵现花掉积分，再退款，看负分冻结如何触发。</p>
+  </div>
+
+  <div class="card">
+    <h2>积分明细</h2>
+    <ul id="ledger"></ul>
+  </div>
+</div>
+<script>
+const init = {points:1260, growth:820, extended:false, ledger:[["+1260","历史累计积分（演示种子）","pos"]]};
+let s = JSON.parse(JSON.stringify(init));
+const $ = id => document.getElementById(id);
+function render(){
+  $("points").textContent = s.points;
+  $("growth").textContent = s.growth;
+  $("growthBar").style.width = Math.min(100, s.growth/10) + "%";
+  $("level").textContent = s.growth >= 1000 ? "金卡会员（已保级）" : "金卡会员";
+  $("keepWarn").textContent = s.growth >= 1000
+    ? "已达保级门槛，本周期等级锁定。"
+    : `预降级预警：还差 ${1000 - s.growth} 成长值，缓冲期 30 天，禁止静默降级。`;
+  $("redeemBtn").disabled = s.points <= 0;
+  $("ledger").innerHTML = s.ledger.map(([d,r,c]) =>
+    `<li><span class="${c}">${d}</span> ${r}</li>`).join("");
+}
+function log(delta, reason){ s.ledger.unshift([delta, reason, delta.startsWith("-") ? "neg" : "pos"]); }
+$("buyBtn").onclick = () => {
+  const repay = Math.min(200, Math.max(0, -s.points));
+  s.points += 200; s.growth += 200;
+  log("+200", repay ? `订单支付得积分，其中 ${repay} 先抵补负分` : "订单支付得积分（UC-002）");
+  $("msg").textContent = "支付成功，积分与成长值已入账，明细可查。"; render();
+};
+$("redeemBtn").onclick = () => {
+  if (s.points <= 0) { $("msg").textContent = "负分冻结中，禁止抵现，先消费抵补负分。"; return; }
+  const use = Math.min(100, s.points); s.points -= use;
+  log("-" + use, "结算抵现，按先到期先扣减（UC-003）");
+  $("msg").textContent = `已抵现 ${use} 积分，实付金额同步减少。`; render();
+};
+$("refundBtn").onclick = () => {
+  s.points -= 200; s.growth = Math.max(0, s.growth - 200);
+  log("-200", "退款按实付比例扣回积分（UC-007）");
+  $("msg").textContent = s.points < 0
+    ? "积分不足，已记负分并冻结抵现，后续消费优先抵补。"
+    : "退款扣回完成，明细已通知。"; render();
+};
+$("extendBtn").onclick = () => {
+  if (s.extended) { $("extendMsg").textContent = "这批积分已延期过一次，不可重复延期。"; return; }
+  s.extended = true; $("extendMsg").textContent = "已延期 90 天，新的到期提醒将按 30/7/1 天发送。";
+};
+$("resetBtn").onclick = () => { s = JSON.parse(JSON.stringify(init)); $("extendMsg").textContent=""; render(); };
+$("role").onchange = e => {
+  const ops = e.target.value === "ops";
+  ["buyBtn","redeemBtn","refundBtn","extendBtn"].forEach(id => $(id).disabled = ops);
+  $("msg").textContent = ops ? "运营视角：只读规则与报表，不能操作会员积分。" : "会员视角。";
+  if (!ops) render();
+};
+render();
+</script>
+</body>
+</html>

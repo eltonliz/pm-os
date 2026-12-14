@@ -1,0 +1,34 @@
+# AI 智能客服领域知识（PM-OS 2.1 新增）
+# 通用业务建模抽象，不代表任何厂商官方文档。
+domain:
+  id: "ai_customer_service"
+  name: "AI 智能客服 / 工单 / 知识库"
+  version: "2.1.0"
+core_entities:
+  - name: "会话 Conversation"
+    states: ["bot_serving", "waiting_human", "human_serving", "resolved", "closed", "reopened"]
+    rules:
+      - "转人工必须携带上下文摘要、已识别意图、已查询结果，禁止让用户重复描述"
+      - "关闭后观察窗内同一问题重复咨询，应计入未解决并可重开原会话"
+  - name: "工单 Ticket"
+    states: ["pending", "processing", "waiting_user", "waiting_third_party", "resolved", "closed", "reopened"]
+    rules:
+      - "工单必须有 SLA：首次响应、处理时长、超时升级与提醒，禁止静默积压"
+      - "状态变更、指派、优先级调整全部留痕，支持审计与客诉复盘"
+  - name: "知识条目 Knowledge"
+    states: ["draft", "reviewing", "published", "expired", "archived"]
+    rules:
+      - "政策、价格、时效类知识必须有生效/失效时间，过期自动下线或预警"
+      - "RAG 回答应能追溯引用片段；无命中时拒答或转人工，禁止编造"
+intent_and_routing:
+  - "意图识别同时输出置信度；低置信度先澄清，连续澄清失败转人工"
+  - "高风险意图（赔付承诺、账号安全、投诉升级、敏感信息）直接走人工或强校验流程"
+  - "工具调用（查订单/物流/退款进度）必须做身份与数据范围校验，防越权查询他人信息"
+quality_metrics:
+  - "自动解决率、转人工率（按原因分类）、首次响应时长、满意度、重复咨询率"
+  - "答案正确率、引用命中率、幻觉率、高风险拦截率、单会话 Token 成本"
+common_pitfalls:
+  - "只看解决率不看满意度与重复咨询，把用户劝退误判为 AI 解决"
+  - "知识库更新无版本与生效时间，活动规则过期仍被 AI 引用"
+  - "转人工不带摘要，用户被迫重复描述，满意度断崖下跌"
+  - "把工单当制造工单处理：客服工单的核心是 SLA、指派、升级与满意度，不是生产排产"

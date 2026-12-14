@@ -157,7 +157,7 @@ html_document_naming:
   rule: "/close 阶段生成的 HTML 需求文档按 {项目}-{版本}.html 命名"
   format: "{项目}-{版本}.html"
   examples:
-    - "SAAS-v2.0.0.html"
+    - "SAAS-v2.1.0.html"
     - "CRM-v1.0.0.html"
   path: "docs/09-versions/v{version}/prd-html/{项目}-{版本}.html"
   note: "同时生成 index.html 入口页（自动重定向到最新版本 PRD）"

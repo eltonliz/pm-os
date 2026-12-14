@@ -17,7 +17,7 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 | **Standard（常规迭代，默认）** | 存量产品常规迭代与改版 | `探索规划` → `PRD` → `4角色独立红队` → `UX+高保真原型` → `验收` → `HTML PRD` |
 | **Deep（复杂系统 0-1）** | 电商/支付清结算/ERP/OMS/会员 | 全链路 + 生命周期 7 环 / 时间驱动状态 / 事件正逆联动矩阵 / 全栈仿真 |
 
-若同级存在 `../pm-prd/scripts/domain_match.py`，第一时间运行它检索 16+ 行业知识库作为全链路底座。
+若同级存在 `../pm-prd/scripts/domain_match.py`，第一时间运行它检索 16 份行业知识库作为全链路底座。
 
 ## 2. 端到端串联与 3 个核心人工拍板点
 
@@ -36,3 +36,5 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
    - **★ 拍板点 ③**：收集反馈按 `LIGHT / STANDARD / HEAVY` 批量收敛。
 6. **Stage 6 一键导出 HTML PRD 与交接沉淀**（`pm-handoff` → `docs/06-handoff/`）
    - 生成交互式单文件 HTML PRD + 研发交接说明 + 项目复盘经验。
+7. **Stage 7 上线后复盘（可选，`pm-measure` → `docs/07-measure/`）**
+   - 按 PRD 预设口径验收北极星与护栏指标，给出放量 / 观察 / 回滚 / 下一迭代决策；AI 功能同步跑固定评测集。

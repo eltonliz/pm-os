@@ -1,8 +1,8 @@
 {
   "name": "pm-os",
-  "displayName": "PM-OS 2.0",
-  "version": "2.0.0",
-  "description": "PM-OS 2.0 — 五层一体跨平台 AI 产品经理工作流插件（Commands 一键全链路 + 4 独立评审 Subagent + 11 自包含 Skills 与 16+ 行业知识库 + 无感提醒 Hooks + Playwright/Context7 MCP）。",
+  "displayName": "PM-OS 2.1",
+  "version": "2.1.0",
+  "description": "PM-OS 2.1 — 五层一体跨平台 AI 产品经理工作流插件（Commands 一键全链路 + 4 独立评审 Subagent + 12 自包含 Skills 与 16 份行业知识库 + 无感提醒 Hooks + Playwright/Context7 MCP）。",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "帮我跑一套电商会员积分体系的完整产品流程（Deep 档）",
