@@ -367,7 +367,7 @@
       const toolbar = `
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div class="flex flex-wrap items-center gap-2">
-            <input type="text" value="${esc(ts.q)}" oninput="onTblSearch('${id}', this.value)" placeholder="按单号 / 关键词搜索..." class="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white w-52" />
+            <input type="text" data-tbl-search="${id}" value="${esc(ts.q)}" oninput="onTblSearch('${id}', this)" placeholder="按单号 / 关键词搜索..." class="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white w-52" />
             ${statusOptions.length ? `
               <select onchange="onTblStatus('${id}', this.value)" class="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white">
                 <option value="ALL">全部状态</option>
@@ -404,7 +404,14 @@
       window.__TBL_CACHE[id] = { filtered, columns };
       return `${toolbar}<div class="tbl-wrap"><table class="erp-tbl"><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody></table></div>${pager}`;
     }
-    window.onTblSearch = (id, v) => { getTblState(id).q = v; getTblState(id).page = 1; render(); };
+    window.onTblSearch = (id, inputEl) => {
+      const pos = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : inputEl.value.length;
+      getTblState(id).q = inputEl.value;
+      getTblState(id).page = 1;
+      render();
+      const restored = document.querySelector(`[data-tbl-search="${id}"]`);
+      if (restored) { restored.focus(); restored.setSelectionRange(pos, pos); }
+    };
     window.onTblStatus = (id, v) => { getTblState(id).status = v; getTblState(id).page = 1; render(); };
     window.onTblReset = (id) => { state.tableState[id] = { q: '', status: 'ALL', sortKey: '', sortDir: 'desc', page: 1, pageSize: 10, selected: [] }; render(); };
     window.onTblSort = (id, key) => { const t = getTblState(id); t.sortDir = (t.sortKey === key && t.sortDir === 'desc') ? 'asc' : 'desc'; t.sortKey = key; render(); };
@@ -791,7 +798,8 @@
       if (!hits.length) return;
       if (e.key === 'ArrowDown') { e.preventDefault(); omniIdx = (omniIdx + 1) % hits.length; }
       else if (e.key === 'ArrowUp') { e.preventDefault(); omniIdx = (omniIdx - 1 + hits.length) % hits.length; }
-      else if (e.key === 'Enter') { e.preventDefault(); selectOmni(hits[omniIdx].kind, hits[omniIdx].id); }
+      else if (e.key === 'Enter') { e.preventDefault(); selectOmni(hits[omniIdx].kind, hits[omniIdx].id); return; }
+      omniDrop.querySelectorAll('[data-omni-idx]').forEach((el, idx) => el.classList.toggle('bg-blue-50', idx === omniIdx));
     });
     window.selectOmni = (kind, id) => {
       omniDrop.classList.add('hidden'); omniInput.value = '';
