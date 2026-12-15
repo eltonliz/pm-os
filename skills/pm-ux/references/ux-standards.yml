@@ -2,7 +2,13 @@
 # PM-OS 3.0 UX 交互与视觉统一规范（单一事实源）
 # 替代原 V10~V12 时期 7 份冗余/冲突参考文件
 # ============================================
-version: "3.0.0"
+version: "4.0.0"
+
+enterprise_workspace_shell:
+  topbar: "64px 固定白底顶栏：品牌徽标 + 万能 Omnibox 搜索（菜单与单号直达） + 组织/Scope 切换 + 待办角标 + 右侧联动 PRD 抽屉开关 + RBAC 角色切换 + 重置数据"
+  sidebar: "248px 左侧 3 级可折叠菜单树（L1 -> L2 -> L3）+ 角色可见页数徽章；<1024px 自动切换抽屉"
+  workspace: "多页签 Tab Bar + L1 > L2 > L3 面包屑 + 全宽工作区（禁止用居中窄容器挤压桌面表格）"
+  prd_integration: "采用右侧停靠式实时联动 PRD 抽屉替代页面内显眼 [?] 测试浮标与左栏 UC 题单；业务文案严禁出现测试/研发术语"
 
 design_language_decision:
   c_end:

@@ -1,43 +1,41 @@
 ---
 name: pm-prototype
-description: 基于 PRD 与 UX 规范生成可运行的高保真交互仿真原型，双栈兼容（默认 React + Tailwind + Vite，B 端/存量团队可选 Vue 3 + Element Plus），内置 Spec 编译状态机 Guard、单向持久化数据流、多角色切换器与页面 [?] 用例验收卡，Deep 档可选配 FastAPI + SQLite 仿真后端。当用户说“做成能点的原型”“做高保真原型”“生成交互演示”“把 PRD 变成网页”时使用。
+description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产品原型：默认产出零构建单文件企业级 HTML（双击直接打开，内置桌面骨架/Omnibox/高密度表格/表单防呆/单据溯源/右侧联动 PRD 抽屉），可选 React/Vue 工程栈或真实全栈后端。当用户说“做成能点的原型”“做高保真原型”“生成交互演示”“把 PRD 变成网页”时使用。
 ---
 
-# PM Prototype — Spec 驱动的双栈高保真仿真原型
+# PM Prototype — 企业级迷你内核与开箱即用仿真原型
 
-> 核心铁律：**原型不是只会弹窗的静态贴图，而是直接导入 `spec_to_prd.py` 编译出的 TypeScript 状态机 Guard、具备持久化存储、角色越权拦截和 `[?]` 用例验收卡的可运行仿真系统。**
+> 核心铁律：**原型不是“贴满测试浮标的框架展板”，而是双击即可打开、数据真实联动、业务人员一眼能用的高保真迷你产品内核。**
 
-## 1. 双栈技术选型与 Spec 直连
+## 1. 技术栈选型（默认单文件零构建，可选 React / Vue / 全栈）
 
-1. **优先直连 Spec-IR 产物**：若存在 `*.spec.yaml`，先执行 `../pm-prd/scripts/spec_to_prd.py <spec> -o ... --ts-out prototype/src/spec-generated.ts`，原型中的所有实体类型与 `canTransition*()` 状态机校验**必须直接 `import` 自 `spec-generated.ts`**，严禁前端手写一套与 PRD 脱节的假状态逻辑。
-2. **默认推荐栈（视觉与交互上限最高）**：`React 18 + TypeScript + Vite + Tailwind CSS + Lucide Icons`，直接复制本 Skill `assets/react-starter/` 最小可运行底座（已内置 `index.html`、`tailwind.config.js`、`UseCaseBadge.tsx`、`ErrorBoundary.tsx`、`DemoControlBar.tsx`、`createPersistedStore.ts` 与 `playwright.config.ts`；若向已有 React 项目单独引入验收卡/错误边界，可复用 `assets/react-kit/`）。
-3. **可选 B 端 / Vue 栈**：若团队使用 Vue 生态 → `Vue 3 + TypeScript + Vite + Element Plus`，直接复用 `assets/vue-resilience/` 中的 `components/UseCaseBadge.vue`、`components/ErrorBoundary.vue`、`composables/useSafeAsync.ts`、`utils/error-translator.ts`、`utils/graceful-fallback.ts`。
-4. **数据仿真层**：
-   - **前端持久化仿真（默认）**：`Seed 种子数据 → localStorage/IndexedDB → 单向 Store → UI`，顶部演示栏强制提供**一键重置演示数据**。
-   - **全栈仿真（Deep 档/涉及并发与接口攻防）**：复制本 Skill `assets/backend/`（`main.py`、`requirements.txt`、`README.md`）启动 **FastAPI + SQLite 仿真后端**（按需参考 `references/backend-sim-standards.yml`）。
+1. **优先直连 Spec-IR 状态机**：若存在 `*.spec.yaml`，先执行 `../pm-prd/scripts/spec_to_prd.py <spec> -o docs/02-prd/<需求名>-PRD.md --ts-out prototype/src/spec-generated.ts`，将提取的 `STATE_MACHINES` 与规则条款同步注入原型（严禁手写与 PRD 脱节的假状态）。
+2. **默认推荐栈：`html-singlefile`（零构建单文件企业级 HTML，首选）**：
+   - 直接基于 `assets/html-starter/prototype-shell.html`（及规范 `assets/html-starter/ENGINE-GUIDE.md`）生成 `prototype/index.html`：
+   - **双击 `file://` 直接可用**（Tailwind 3.4 + Lucide + Chart.js UMD，零 ES Module / CORS 白屏，自带 `localStorage` 持久化与顶栏一键重置）。
+   - **内置 6 大企业级引擎**：`64px` 桌面顶栏（含 Omnibox 万能搜索、Scope 隔离、待办角标、RBAC 角色切换）+ `248px` 3级菜单树 + 多页签面包屑 + 统一高密度表格（搜索/筛选/排序/分页/批量/脱敏 CSV 导出）+ 表单防连点与脏拦截 + 单据双向溯源（`openDocTrace`）+ **右侧停靠式实时联动 PRD 抽屉**。
+   - **复杂多域系统（>5 个模块）强制 3 步增量施工**：先写应用壳与种子数据内核（Step A）→ 按业务域分批补全每页完整 CRUD 与联动（Step B）→ 全局汇总 KPI/图表/溯源并浏览器实测（Step C），禁止一次糊完导致空壳。
+3. **可选工程栈**：
+   - `--stack react`：复用 `assets/react-starter/`（已配 `base: './'`、Tailwind、Vite、`UseCaseBadge`、`ErrorBoundary`）与 `assets/react-kit/`。
+   - `--stack vue`：复用 `assets/vue-resilience/`（Vue 3 + Element Plus）。
+4. **诚实的全栈分流（禁止伪全栈两张皮）**：
+   - **默认纯前端迷你内核**：在浏览器里跑真算法、真状态机与 `localStorage` 持久化，**不创建**空壳 `backend/`。
+   - **仅当显式指定 `--with-backend`**：才从 `assets/backend/`（参考 `references/backend-sim-standards.yml`）初始化 FastAPI + SQLite 后端，且**前端所有读写操作必须真实 `fetch` 后端 API**（严禁后端写个玩具表应付 `pytest` 而前端自顾自读 `localStorage`）。
 
-## 2. 必须落地的 6 项仿真硬标准
+## 2. 必须落地的 6 项企业级硬标准
 
-1. **真实状态机 Guard 与幂等防重**：按钮点击前校验 `canTransition*()` 与前置业务规则；提交过程按钮强制 Loading 锁定防连点；不满足条件时展示与 PRD 异常四元组一致的错误码和业务人话。
-2. **逼真多状态种子数据**：内置 `5~8` 条贴近行业的真实业务记录，**必须覆盖状态机的主要状态**（待处理/处理中/预警态/终态/异常态），严禁出现 `Lorem ipsum`、`测试123`、`张三李四`。
-3. **顶部演示控制栏（角色切换 + 异常模拟器 + 数据重置）**：
-   - **多角色切换器**：切换角色后按 `pm-ux` 权限矩阵实时隐藏无权入口或置灰受限按钮。
-   - **四态/异常演示开关**：支持一键触发 `Loading 骨架屏`、`空态`、`接口错误态` 供评审演示。
-4. **页面 `[?]` 用例验收卡与 `data-uc` 锚点**：顶部提供“PRD 验收模式”开关；所有 `P0` 用例对应的核心按钮/区块必须挂载 `data-uc="UC-xxx"` 与 `[?]` 验收卡（参考 `references/use-case-card-standards.yml`）。
-5. **优雅降级零白屏**：全局包裹 `ErrorBoundary`，严禁未捕获 Promise 异常或控制台红字报错。
-6. **多终端壳层**：涉及 H5/小程序时内置移动端视口壳层与 PC/移动端一键切换。
+1. **纯净企业级视觉（无测试壳喧宾夺主）**：主界面严禁出现黑底 `PM-OS 原型` 演示条、左侧 `UC-001` 题单或研发/测试黑话（如“单事务截单 / Append-Only / IN_TRANSIT”）；角色切换、Scope 隔离、重置数据与联动 PRD 开关全部自然融入 `64px` 顶栏。
+2. **完整 CRUD 与真实作业闭环**：核心列表页必须同时具备 **搜索 + 状态/条件筛选 + 排序分页 + 新建/编辑表单 + 详情与上下游单据溯源**；若包含文件导入（如 CSV/Excel），必须使用真实 `<input type="file">` + `FileReader` 解析（可用示例文件下载辅助，禁止用 `<select>` 伪装上传）。
+3. **动态聚合与真实算法**：Dashboard KPI、待办角标、库存/余额/对账差异必须由 Store 实时聚合计算，**严禁写死静态数字或差异文案**；提交按钮带 Loading 防连点锁，状态转换走 `canTransition()` 并写审计日志。
+4. **四维 RBAC 真实生效**：`ROLE_ADMIN` 拥有全局管理与可见权限（绝不可因硬编码被挡在门外）；切换不同角色时实时裁剪菜单、过滤 Scope、脱敏成本/隐私字段（含 CSV 导出）并拦截制审冲突。
+5. **逼真业务种子数据**：每张核心表预置 `5~10` 条覆盖多状态的逼真记录（含关联上下游单据链），严禁 `Lorem ipsum`、`测试123`、`张三李四`。
+6. **绑定 `data-uc` 到业务按钮（零干扰联动）**：为所有 `P0` 用例的业务操作按钮挂载 `data-uc="UC-xxx"`，用于自动高亮右侧 PRD 抽屉并满足 `spec_lint.py --prototype-dir prototype/` 检查（参考 `references/use-case-card-standards.yml`）。
 
-## 3. 反模式黑名单（发现即返工）
+## 3. 反假原型红线（触发即返工）
 
-| ❌ 假原型反模式 | ✅ 合格仿真原型 |
+| ❌ 假原型反模式 | ✅ 合格产品内核 |
 | :--- | :--- |
-| 点击按钮直接 `alert("操作成功")` 且页面数据不变 | 走 `canTransition*()` 校验 → 更新 Store 并写入 `localStorage`/SQLite → 刷新页面状态不丢失 |
-| 只有正常列表态，点筛选/异常全靠嘴说 | 支持真实筛选、空结果带“重置筛选”CTA、可一键切换模拟接口报错与恢复 |
-| 按钮随便摆，PRD 里的 `UC-001` 找不到对应入口 | 所有 `P0` 用例均绑定 `data-uc="UC-xxx"`，并通过 `spec_lint.py --prototype-dir` 覆盖率校验 |
-
-## 4. 构建与覆盖率出口门禁（Exit Criteria）
-
-代码输出至 `prototype/` 后，进入 `pm-demo-qa` 前必须全部通过：
-- [ ] `npm install && npm run build` 退出码 `0`（零 TypeScript/Vite 构建报错）；若尚未配置 `@playwright/test`，同步初始化 `playwright.config.ts` 并保留 Stage 3 已生成的 `prototype/tests/` 与 `prototype/backend/test_spec_attacks.py`。
-- [ ] 若存在 `*.spec.yaml`，运行 `python3 ../pm-prd/scripts/spec_lint.py <spec> --prototype-dir prototype/`，确认 `P0` 用例 `data-uc` 覆盖率 `100%`。
-- [ ] 向 PM 说明本地启动命令、默认演示账号/角色及关键可演示路径。
+| 用 `<select>` 下拉选写死样本冒充 CSV/文件上传，点完硬编码插入同一条假订单 | 提供真实 `<input type="file">` 解析上传内容（可附下载模板），真实写入 Store 并校验每行错误 |
+| 作业按钮永远硬编码抓取 `list[0]`（如波次永远抓第 1 单、收货数量写死） | 支持表格复选框多选或弹窗选择目标单据，由用户真实输入数量与参数 |
+| 对账/汇总看板直接写死静态文案 `差异 = ¥0.00` | 由当前明细表实时聚合计算总账与差异，改一笔数据看板实时变化 |
+| `dist/index.html` 绝对路径引用导致双击白屏，或 `<title>` 残留模板名 | 单文件 `prototype/index.html` 双击直接运行，标题与品牌完全业务化 |

@@ -170,6 +170,8 @@ jobs:
           missing_in_reg = actual - referenced
           assert not missing_in_reg, f"Unregistered domain files: {missing_in_reg}"
 
+          assert (root / "skills/pm-prototype/assets/html-starter/prototype-shell.html").exists(), "Missing html-starter shell"
+          assert (root / "skills/pm-prototype/assets/html-starter/ENGINE-GUIDE.md").exists(), "Missing html-starter guide"
           print(f"All 5 layers validated: {len(cmds)} commands, {len(agents)} agents, {len(skills)} skills, {len(actual)} domain files!")
           PY
 

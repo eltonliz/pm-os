@@ -24,6 +24,7 @@
 │     一键确定性编译 Markdown PRD / HTML PRD / OpenAPI 3.0.3 / TS Guard / QA │
 │   • Brownfield 存量引擎：baseline_extract.py + spec_diff.py（Delta 定级）  │
 │   • 可执行红队测试：gen_attack_tests.py（Playwright E2E + Pytest 攻防）     │
+│   • 企业级单文件原型底座（双击即开：Omnibox/高密度表格/单据溯源/联动PRD）   │
 │   • 27 份行业库（23 类活跃领域含B端与AI）+ 19 条红线断言 + AI PRD 专版模板 │
 ├───────────────────────────────────────────────────────────────────────────┤
 │ Layer 4: Hooks（无感质量护栏 + 自动长久记忆快照）                          │

@@ -643,6 +643,7 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
     uc_pattern = re.compile(
         r"""(?:data-uc|ucId|uc-id)\s*(?:=|:)\s*(?:\{\s*)?["']+(UC-[A-Za-z0-9_-]+)["']+"""
     )
+    proto_texts: List[str] = []
     for ext in ("*.tsx", "*.jsx", "*.vue", "*.ts", "*.js", "*.html"):
         for fp in proto_dir.rglob(ext):
             try:
@@ -652,8 +653,28 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
             if any(part in IGNORE_PROTO_DIRS for part in rel_parts):
                 continue
             txt = fp.read_text(encoding="utf-8", errors="ignore")
+            proto_texts.append(txt)
             for m in uc_pattern.findall(txt):
                 found_ucs.add(m)
+
+    # 反假原型与模板残留检查（针对非空原型代码）
+    joined_proto = "\n".join(proto_texts)
+    if "__PROJECT_TITLE__" in joined_proto or "<title>PM-OS 3.0 交互原型</title>" in joined_proto:
+        report.add(
+            "PROTO-TPL-01",
+            "P1",
+            str(proto_dir),
+            "原型中仍残留未替换的模板占位符（__PROJECT_TITLE__ 或默认模板标题）",
+            "替换为真实业务项目名称。",
+        )
+    if "P0 用例验收快捷导航" in joined_proto:
+        report.add(
+            "PROTO-SHELL-01",
+            "P1",
+            str(proto_dir),
+            "原型左侧栏检测到“P0 用例验收快捷导航”测试展板壳子，违背纯净企业级 UI 规范",
+            "改用右侧停靠式联动 PRD 抽屉，业务主区只保留真实业务菜单。",
+        )
 
     missing = [u for u in p0_ucs if u not in found_ucs]
     for m_uc in missing:
@@ -661,8 +682,8 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
             "PROTO-COV-01",
             "P1",
             f"prototype/{m_uc}",
-            f"原型代码中未检测到 P0 用例 '{m_uc}' 的 data-uc / ucId 验收卡锚点",
-            f"在对应页面组件中添加 UseCaseBadge（ucId=\"{m_uc}\"）。",
+            f"原型代码中未检测到 P0 用例 '{m_uc}' 的 data-uc / ucId 锚点",
+            f"在对应页面操作按钮上绑定 data-uc=\"{m_uc}\"（单文件 HTML 抽屉会自动高亮联动）。",
         )
     cov = (len(p0_ucs) - len(missing)) / len(p0_ucs) * 100.0 if p0_ucs else 100.0
     return {"p0_total": len(p0_ucs), "covered": len(p0_ucs) - len(missing), "missing": missing, "coverage_pct": round(cov, 1), "dir_exists": True}

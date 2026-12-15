@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__PROJECT_TITLE__ — 企业工作台</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f5f7fb; --card: #ffffff; --primary: #1e40af; --border: #dce3ed;
+      --text: #0f172a; --muted: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 14px; line-height: 1.5;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+    .tag-done { background: #dcfce7; color: #166534; }
+    .tag-warn { background: #fef3c7; color: #92400e; }
+    .tag-info { background: #dbeafe; color: #1e40af; }
+    .tag-danger { background: #fee2e2; color: #991b1b; }
+    .tag-draft { background: #f1f5f9; color: #475569; }
+    .tag-purple { background: #f3e8ff; color: #6b21a8; }
+    .nav-item.active { background: #eff6ff; color: #1e40af; font-weight: 600; box-shadow: inset 2px 0 0 #1e40af; }
+    .tbl-wrap { overflow: auto; max-height: 540px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+    table.erp-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.erp-tbl thead th {
+      position: sticky; top: 0; z-index: 5; background: #f8fafc; color: #475569;
+      font-size: 11px; font-weight: 600; text-align: left; padding: 9px 10px;
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    table.erp-tbl tbody td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    table.erp-tbl tbody tr:hover { background: #f8fafc; }
+    .field-err { border-color: #dc2626 !important; background: #fef2f2 !important; }
+    .field-err-msg { color: #dc2626; font-size: 11px; margin-top: 3px; }
+    @media print {
+      body > *:not(#print-sheet) { display: none !important; }
+      #print-sheet { display: block !important; padding: 16px; background: #fff; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+  <!-- 顶部企业工作台导航 (64px) -->
+  <header class="h-16 bg-white border-b border-slate-200 px-4 flex items-center justify-between gap-3 shrink-0 z-30">
+    <div class="flex items-center gap-3 min-w-0">
+      <button id="btn-mobile-menu" class="lg:hidden p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50" title="菜单">
+        <i data-lucide="menu" class="w-4 h-4"></i>
+      </button>
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="w-8 h-8 rounded-lg bg-blue-800 text-white flex items-center justify-center font-bold text-sm">__BRAND_SHORT__</div>
+        <div class="leading-tight">
+          <div class="font-semibold text-slate-900 text-sm truncate">__PROJECT_TITLE__</div>
+          <div class="text-[11px] text-slate-500 flex items-center gap-1.5">
+            <span id="hdr-period-badge">工作区就绪</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 万能 Omnibox 搜索 (菜单 + 单号直达) -->
+      <div class="relative hidden md:block w-72 lg:w-80 ml-2">
+        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+        <input id="omnibox-input" type="text" autocomplete="off"
+               placeholder="搜索菜单或单号（支持 ↑/↓/Enter 直达）..."
+               class="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-blue-600 focus:outline-none" />
+        <div id="omnibox-dropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-80 overflow-auto z-50"></div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- 组织/仓店数据隔离切换 -->
+      <select id="hdr-scope-select" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-slate-50 text-slate-700" title="数据隔离范围"></select>
+
+      <!-- 待办角标 -->
+      <button id="btn-todo-nav" class="relative px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center gap-1.5">
+        <i data-lucide="bell" class="w-3.5 h-3.5 text-slate-600"></i>
+        <span class="hidden sm:inline">待办</span>
+        <span id="hdr-todo-badge" class="px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded-full text-[11px] font-semibold tabular-nums">0</span>
+      </button>
+
+      <!-- 右侧实时联动 PRD 抽屉开关 -->
+      <button id="btn-toggle-prd" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center gap-1.5" title="查看与当前操作实时联动的 PRD 规格">
+        <i data-lucide="book-open" class="w-3.5 h-3.5 text-blue-700"></i>
+        <span class="hidden sm:inline">规格说明</span>
+      </button>
+
+      <!-- 双级 RBAC 角色切换 -->
+      <select id="hdr-role-select" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-800 font-medium" title="切换业务角色"></select>
+
+      <!-- 重置演示数据 -->
+      <button id="btn-reset-data" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200" title="清空本地缓存并恢复初始数据">
+        重置数据
+      </button>
+    </div>
+  </header>
+
+  <!-- 主工作区：左侧 3 级菜单树 + 中央多页签工作区 + 右侧停靠 PRD 抽屉 -->
+  <div class="flex-1 flex min-h-0 relative">
+    <!-- 左侧菜单树 (248px) -->
+    <aside id="sidebar" class="w-62 bg-white border-r border-slate-200 flex flex-col shrink-0 hidden lg:flex z-20" style="width:248px;">
+      <div class="px-3 py-2 border-b border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+        <span id="sidebar-role-hint">权限加载中</span>
+        <span id="sidebar-page-count" class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium tabular-nums">0页</span>
+      </div>
+      <nav id="sidebar-nav" class="flex-1 overflow-y-auto p-2 space-y-1"></nav>
+      <div id="sidebar-footer" class="px-3 py-2 border-t border-slate-100 text-[11px] text-slate-400">
+        数据已本地持久化 · 刷新不丢失
+      </div>
+    </aside>
+
+    <!-- 中央多页签 + 面包屑 + 内容区 -->
+    <main class="flex-1 flex flex-col min-w-0 min-h-0">
+      <div class="bg-white border-b border-slate-200 px-3 pt-1.5 flex items-center justify-between gap-2 shrink-0">
+        <div id="tab-bar" class="flex items-center gap-1 overflow-x-auto pb-1.5"></div>
+        <button id="btn-close-other-tabs" class="text-[11px] text-slate-400 hover:text-slate-700 shrink-0 pb-1.5 px-1">关闭其他</button>
+      </div>
+      <div id="breadcrumb-bar" class="px-4 py-1.5 text-xs text-slate-500 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between shrink-0"></div>
+      <div id="main-content" class="flex-1 overflow-y-auto p-4 lg:p-5"></div>
+    </main>
+
+    <!-- 右侧停靠式实时联动 PRD 面板 -->
+    <aside id="prd-drawer" class="hidden w-96 border-l border-slate-200 bg-white flex flex-col shrink-0 z-20">
+      <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <div class="font-semibold text-sm text-slate-900">联动 PRD 规格条款</div>
+          <div class="text-[11px] text-slate-500">点击主区任意业务按钮自动定位对应规则</div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-export-prd-md" class="px-2 py-1 text-[11px] rounded border border-slate-200 hover:bg-slate-50">导出 MD</button>
+          <button id="btn-close-prd" class="p-1 rounded hover:bg-slate-100 text-slate-500">✕</button>
+        </div>
+      </div>
+      <div id="prd-drawer-body" class="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs"></div>
+    </aside>
+  </div>
+
+  <!-- 通用 Modal / Drawer 容器 -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+    <div id="modal-box" class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="modal-title" class="font-semibold text-slate-900">详情</h3>
+        <button id="modal-close-btn" class="p-1 rounded hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <div id="dirty-confirm-bar" class="hidden bg-amber-50 border-b border-amber-200 px-5 py-2 flex items-center justify-between text-xs text-amber-900">
+        <span>检测到未保存修改，确认放弃吗？</span>
+        <div class="flex gap-2">
+          <button id="btn-dirty-keep" class="px-2 py-1 rounded border border-amber-300 bg-white">继续编辑</button>
+          <button id="btn-dirty-discard" class="px-2 py-1 rounded bg-rose-600 text-white">放弃关闭</button>
+        </div>
+      </div>
+      <div id="modal-body" class="flex-1 overflow-y-auto p-5"></div>
+      <div id="modal-footer" class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <!-- 堆叠 Toast + 打印区 -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
+  <div id="print-sheet" class="hidden"></div>
+
+  <script>
+    // =========================================================================
+    // PM-OS 4.0 企业级单文件迷你内核（6 大内置引擎，按实际业务域扩展 DATA 与 PAGES）
+    // =========================================================================
+    const STORAGE_KEY = '__STORAGE_KEY__';
+    const PROJECT_TITLE = '__PROJECT_TITLE__';
+
+    // 1. 角色与四维 RBAC 配置（替换为你方 Spec-IR 的 roles）
+    const ROLES = [
+      { id: 'ROLE_ADMIN', label: '系统管理员', scopeAccess: 'ALL', maskCost: false, allowedPages: ['ALL'] },
+      { id: 'ROLE_OPS', label: '业务运营', scopeAccess: 'ALL', maskCost: true, allowedPages: ['ALL'] },
+    ];
+    const SCOPES = [
+      { id: 'ALL', label: '全部组织 / 仓库' },
+      { id: 'WH_01', label: '华东总仓' },
+    ];
+
+    // 2. 三级菜单树（替换为完整 L1 -> L2 -> L3 Sitemap）
+    const MENU_TREE = [
+      {
+        id: 'L1_HOME', label: '工作台', icon: 'layout-dashboard',
+        groups: [
+          {
+            label: '经营概览',
+            items: [
+              { id: 'dashboard', label: '经营驾驶舱', icon: 'bar-chart-3' },
+              { id: 'todos', label: '待办任务中心', icon: 'check-square' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'L1_BIZ', label: '核心业务', icon: 'layers',
+        groups: [
+          {
+            label: '单据管理',
+            items: [
+              { id: 'orders', label: '业务单据台账', icon: 'file-text' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'L1_SYS', label: '系统管理', icon: 'settings',
+        groups: [
+          {
+            label: '内控与审计',
+            items: [
+              { id: 'audit_logs', label: '操作审计日志', icon: 'shield-check' },
+            ],
+          },
+        ],
+      },
+    ];
+
+    // 3. 状态机迁移表（编译自 Spec-IR state_machines）
+    const STATE_MACHINES = {
+      SM_ORDER: {
+        draft: ['pending'],
+        pending: ['approved', 'cancelled'],
+        approved: ['completed', 'cancelled'],
+        completed: [],
+        cancelled: [],
+      },
+    };
+    function canTransition(smId, from, to) {
+      const m = STATE_MACHINES[smId] || {};
+      return Array.isArray(m[from]) && m[from].includes(to);
+    }
+
+    // 4. 联动 PRD 条款库（点击主区 [data-uc] / [data-prd-rule] 自动高亮）
+    const PRD_RULES = [
+      { id: 'UC-001', title: '新建业务单据与状态流转', module: '业务单据台账', spec: '提交时强制校验必填字段与防连点锁，状态仅允许按 STATE_MACHINES 合法迁移。' },
+    ];
+
+    // 5. 初始业务种子数据与持久化
+    function buildInitialState() {
+      return {
+        currentRole: ROLES[0].id,
+        currentScope: SCOPES[0].id,
+        activeTab: 'dashboard',
+        openTabs: ['dashboard'],
+        prdOpen: false,
+        activePrdId: null,
+        tableState: {},
+        orders: [
+          { id: 'SO202612001', title: '华东大客户首单补货', scope: 'WH_01', status: 'pending', amountCent: 1285000, costCent: 890000, owner: '陈明', createdAt: '2026-12-15', upstreamId: '', downstreamIds: [] },
+          { id: 'SO202612002', title: '直营门店周度调拨单', scope: 'WH_01', status: 'approved', amountCent: 452000, costCent: 310000, owner: '林静', createdAt: '2026-12-15', upstreamId: '', downstreamIds: [] },
+          { id: 'SO202612003', title: '冷链专仓紧急采购单', scope: 'WH_01', status: 'completed', amountCent: 960000, costCent: 680000, owner: '周涛', createdAt: '2026-12-14', upstreamId: '', downstreamIds: [] },
+        ],
+        auditLogs: [
+          { id: 'AUD-001', time: '2026-12-15 09:30:00', role: '系统管理员', action: '系统初始化', target: 'SO202612001', detail: '载入初始台账与状态机守卫' },
+        ],
+      };
+    }
+
+    let state = loadState();
+    let chartInstances = [];
+    let modalDirty = false;
+    let submitLocked = false;
+    let pageDirtyGuard = false;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return { ...buildInitialState(), ...JSON.parse(raw) };
+      } catch (_) {}
+      return buildInitialState();
+    }
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    }
+    function addAudit(action, target, detail) {
+      const roleObj = getRoleObj();
+      state.auditLogs.unshift({
+        id: 'AUD-' + String(Date.now()).slice(-6),
+        time: new Date().toISOString().slice(0, 19).replace('T', ' '),
+        role: roleObj.label,
+        action, target, detail,
+      });
+    }
+
+    // 6. 工具引擎：金额格式化 / 脱敏 / Toast / 防连点 / 表单校验 / CSV 导出
+    function getRoleObj() { return ROLES.find(r => r.id === state.currentRole) || ROLES[0]; }
+    function fmtMoney(cent, maskIfSensitive = false) {
+      if (maskIfSensitive && getRoleObj().maskCost) return '<span class="text-slate-400">***</span>';
+      return '¥' + (Number(cent || 0) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function showToast(msg, type = 'info') {
+      const colors = { info: 'bg-slate-900 text-white', success: 'bg-emerald-700 text-white', error: 'bg-rose-700 text-white', warn: 'bg-amber-600 text-white' };
+      const el = document.createElement('div');
+      el.className = `px-3.5 py-2 rounded-lg shadow-lg text-xs font-medium cursor-pointer ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      el.onclick = () => el.remove();
+      document.getElementById('toast-container').appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+    async function withSubmitLock(btn, fn) {
+      if (submitLocked) return;
+      submitLocked = true;
+      const orig = btn ? btn.innerHTML : '';
+      if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); btn.textContent = '处理中...'; }
+      const timer = setTimeout(() => { submitLocked = false; if (btn) { btn.disabled = false; btn.classList.remove('opacity-60'); btn.innerHTML = orig; } }, 10000);
+      try { await fn(); } finally {
+        clearTimeout(timer); submitLocked = false;
+        if (btn) { btn.disabled = false; btn.classList.remove('opacity-60'); btn.innerHTML = orig; }
+      }
+    }
+    function showFieldErr(inputEl, msg) {
+      if (!inputEl) return;
+      inputEl.classList.add('field-err');
+      let errEl = inputEl.parentElement.querySelector('.field-err-msg');
+      if (!errEl) {
+        errEl = document.createElement('div');
+        errEl.className = 'field-err-msg';
+        inputEl.parentElement.appendChild(errEl);
+      }
+      errEl.textContent = msg;
+      inputEl.oninput = () => { inputEl.classList.remove('field-err'); errEl.remove(); };
+      inputEl.focus();
+    }
+    function exportCSV(filename, headers, rows) {
+      const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast(`已导出 ${rows.length} 条记录（已按当前角色权限脱敏）`, 'success');
+    }
+
+    // 7. 统一高密度表格引擎（搜索 + 状态筛选 + 排序 + 分页 + 批量选择 + 导出）
+    function getTblState(key) {
+      if (!state.tableState[key]) state.tableState[key] = { q: '', status: 'ALL', sortKey: '', sortDir: 'desc', page: 1, pageSize: 10, selected: [] };
+      return state.tableState[key];
+    }
+    function renderDataTable({ id, rows, columns, statusOptions = [], batchActions = [], exportName = 'export.csv', emptyHint = '暂无匹配数据' }) {
+      const ts = getTblState(id);
+      const q = ts.q.trim().toLowerCase();
+      let filtered = rows.filter(r => {
+        if (state.currentScope !== 'ALL' && r.scope && r.scope !== state.currentScope) return false;
+        if (ts.status !== 'ALL' && r.status !== ts.status) return false;
+        if (q && !JSON.stringify(r).toLowerCase().includes(q)) return false;
+        return true;
+      });
+      if (ts.sortKey) {
+        filtered = [...filtered].sort((a, b) => {
+          const av = a[ts.sortKey] ?? '', bv = b[ts.sortKey] ?? '';
+          return ts.sortDir === 'asc' ? (av > bv ? 1 : -1) : (av < bv ? 1 : -1);
+        });
+      }
+      const total = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(total / ts.pageSize));
+      ts.page = Math.min(ts.page, totalPages);
+      const pageRows = filtered.slice((ts.page - 1) * ts.pageSize, ts.page * ts.pageSize);
+      const selectedSet = new Set(ts.selected);
+
+      const toolbar = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="text" value="${esc(ts.q)}" oninput="onTblSearch('${id}', this.value)" placeholder="按单号 / 关键词搜索..." class="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white w-52" />
+            ${statusOptions.length ? `
+              <select onchange="onTblStatus('${id}', this.value)" class="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white">
+                <option value="ALL">全部状态</option>
+                ${statusOptions.map(o => `<option value="${o.value}" ${ts.status === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}
+              </select>` : ''}
+            ${(ts.q || ts.status !== 'ALL') ? `<button onclick="onTblReset('${id}')" class="px-2 py-1.5 text-xs text-blue-700 hover:underline">重置筛选</button>` : ''}
+          </div>
+          <div class="flex items-center gap-2">
+            ${batchActions.map(ba => `<button onclick="${ba.handler}('${id}')" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white hover:bg-slate-50">${ba.label}</button>`).join('')}
+            <button onclick="onTblExport('${id}', '${exportName}')" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-1">导出 CSV</button>
+          </div>
+        </div>`;
+
+      const headHtml = `<tr>
+        ${batchActions.length ? `<th class="w-8"><input type="checkbox" onchange="onTblSelectAll('${id}', this.checked, ${JSON.stringify(pageRows.map(r => r.id)).replace(/"/g, '&quot;')})" /></th>` : ''}
+        ${columns.map(c => `<th class="${c.sort ? 'cursor-pointer select-none' : ''}" ${c.sort ? `onclick="onTblSort('${id}', '${c.key}')"` : ''}>${c.label}${ts.sortKey === c.key ? (ts.sortDir === 'asc' ? ' ↑' : ' ↓') : ''}</th>`).join('')}
+      </tr>`;
+
+      const bodyHtml = pageRows.length ? pageRows.map(r => `<tr>
+        ${batchActions.length ? `<td><input type="checkbox" ${selectedSet.has(r.id) ? 'checked' : ''} onchange="onTblToggle('${id}', '${esc(r.id)}', this.checked)" /></td>` : ''}
+        ${columns.map(c => `<td class="${c.num ? 'tabular-nums' : ''}">${c.render ? c.render(r) : esc(r[c.key])}</td>`).join('')}
+      </tr>`).join('') : `<tr><td colspan="${columns.length + (batchActions.length ? 1 : 0)}" class="text-center py-10 text-slate-400">${emptyHint}</td></tr>`;
+
+      const pager = `
+        <div class="mt-2.5 flex items-center justify-between text-xs text-slate-500">
+          <span>共 <strong class="text-slate-800 tabular-nums">${total}</strong> 条（第 ${ts.page}/${totalPages} 页）</span>
+          <div class="flex items-center gap-1.5">
+            <button ${ts.page <= 1 ? 'disabled' : ''} onclick="onTblPage('${id}', ${ts.page - 1})" class="px-2 py-1 border border-slate-200 rounded bg-white disabled:opacity-40">上一页</button>
+            <button ${ts.page >= totalPages ? 'disabled' : ''} onclick="onTblPage('${id}', ${ts.page + 1})" class="px-2 py-1 border border-slate-200 rounded bg-white disabled:opacity-40">下一页</button>
+          </div>
+        </div>`;
+
+      window.__TBL_CACHE = window.__TBL_CACHE || {};
+      window.__TBL_CACHE[id] = { filtered, columns };
+      return `${toolbar}<div class="tbl-wrap"><table class="erp-tbl"><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody></table></div>${pager}`;
+    }
+    window.onTblSearch = (id, v) => { getTblState(id).q = v; getTblState(id).page = 1; render(); };
+    window.onTblStatus = (id, v) => { getTblState(id).status = v; getTblState(id).page = 1; render(); };
+    window.onTblReset = (id) => { state.tableState[id] = { q: '', status: 'ALL', sortKey: '', sortDir: 'desc', page: 1, pageSize: 10, selected: [] }; render(); };
+    window.onTblSort = (id, key) => { const t = getTblState(id); t.sortDir = (t.sortKey === key && t.sortDir === 'desc') ? 'asc' : 'desc'; t.sortKey = key; render(); };
+    window.onTblPage = (id, p) => { getTblState(id).page = p; render(); };
+    window.onTblToggle = (id, rowId, checked) => { const s = new Set(getTblState(id).selected); checked ? s.add(rowId) : s.delete(rowId); getTblState(id).selected = [...s]; };
+    window.onTblSelectAll = (id, checked, ids) => { getTblState(id).selected = checked ? ids : []; render(); };
+    window.onTblExport = (id, filename) => {
+      const c = (window.__TBL_CACHE || {})[id];
+      if (!c) return;
+      const hdrs = c.columns.filter(col => col.export !== false).map(col => col.label);
+      const rows = c.filtered.map(r => c.columns.filter(col => col.export !== false).map(col => col.csv ? col.csv(r) : (r[col.key] ?? '')));
+      exportCSV(filename, hdrs, rows);
+    };
+
+    // 8. 通用弹窗与单据双向溯源引擎 (openDocTrace)
+    function openModal(title, bodyHtml, footerHtml = '', onBind = null) {
+      modalDirty = false;
+      document.getElementById('dirty-confirm-bar').classList.add('hidden');
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = bodyHtml;
+      document.getElementById('modal-footer').innerHTML = footerHtml || `<button onclick="closeModal(true)" class="px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white">关闭</button>`;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-body').oninput = () => { modalDirty = true; };
+      if (onBind) onBind();
+    }
+    window.closeModal = (force = false) => {
+      if (!force && modalDirty) {
+        document.getElementById('dirty-confirm-bar').classList.remove('hidden');
+        return;
+      }
+      modalDirty = false;
+      document.getElementById('modal-backdrop').classList.add('hidden');
+    };
+    window.openDocTrace = (docId) => {
+      const doc = state.orders.find(o => o.id === docId);
+      if (!doc) { showToast(`未找到单据 ${docId}`, 'warn'); return; }
+      const body = `
+        <div class="space-y-3 text-xs">
+          <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-lg border border-slate-200">
+            <div><span class="text-slate-500">单据编号：</span><strong class="font-mono">${esc(doc.id)}</strong></div>
+            <div><span class="text-slate-500">当前状态：</span><span class="tag tag-info">${esc(doc.status)}</span></div>
+            <div><span class="text-slate-500">业务摘要：</span>${esc(doc.title)}</div>
+            <div><span class="text-slate-500">负责人：</span>${esc(doc.owner)}</div>
+            <div><span class="text-slate-500">业务金额：</span><span class="tabular-nums font-semibold">${fmtMoney(doc.amountCent)}</span></div>
+            <div><span class="text-slate-500">参考成本：</span><span class="tabular-nums">${fmtMoney(doc.costCent, true)}</span></div>
+          </div>
+          <div>
+            <div class="font-semibold text-slate-800 mb-1">上下游关联单据</div>
+            <div class="text-slate-500">上游单据：${doc.upstreamId ? `<button class="text-blue-700 underline" onclick="openDocTrace('${esc(doc.upstreamId)}')">${esc(doc.upstreamId)}</button>` : '无（源头单据）'}</div>
+            <div class="text-slate-500 mt-1">下游单据：${(doc.downstreamIds || []).length ? doc.downstreamIds.map(d => `<button class="text-blue-700 underline mr-2" onclick="openDocTrace('${esc(d)}')">${esc(d)}</button>`).join('') : '暂无衍生单据'}</div>
+          </div>
+        </div>`;
+      openModal(`单据全链路溯源 — ${doc.id}`, body);
+    };
+
+    // 9. 页面渲染路由（按实际业务域扩展，杜绝测试黑话与静态假按钮）
+    const STATUS_MAP = {
+      draft: '<span class="tag tag-draft">草稿</span>',
+      pending: '<span class="tag tag-warn">待审核</span>',
+      approved: '<span class="tag tag-info">已审核</span>',
+      completed: '<span class="tag tag-done">已完成</span>',
+      cancelled: '<span class="tag tag-danger">已作废</span>',
+    };
+
+    function getPages() {
+      return {
+        dashboard: () => {
+          const totalAmt = state.orders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.amountCent, 0);
+          const pendingCnt = state.orders.filter(o => o.status === 'pending').length;
+          return `
+            <div class="space-y-4">
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="bg-white p-4 rounded-xl border border-slate-200"><div class="text-xs text-slate-500">有效业务总额</div><div class="text-xl font-bold text-slate-900 mt-1 tabular-nums">${fmtMoney(totalAmt)}</div></div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 cursor-pointer hover:border-blue-400" onclick="navigateTo('orders')"><div class="text-xs text-slate-500">累计单据数</div><div class="text-xl font-bold text-slate-900 mt-1 tabular-nums">${state.orders.length}</div></div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 cursor-pointer hover:border-amber-400" onclick="navigateTo('todos')"><div class="text-xs text-slate-500">待审核单据</div><div class="text-xl font-bold text-amber-700 mt-1 tabular-nums">${pendingCnt}</div></div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200"><div class="text-xs text-slate-500">审计追踪条数</div><div class="text-xl font-bold text-blue-800 mt-1 tabular-nums">${state.auditLogs.length}</div></div>
+              </div>
+              <div class="bg-white p-4 rounded-xl border border-slate-200">
+                <div class="font-semibold text-sm text-slate-900 mb-3">业务分布趋势</div>
+                <div class="h-60"><canvas id="dash-chart"></canvas></div>
+              </div>
+            </div>`;
+        },
+        todos: () => {
+          const list = state.orders.filter(o => o.status === 'pending');
+          return `
+            <div class="bg-white p-4 rounded-xl border border-slate-200 space-y-3">
+              <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">待办审批中心（${list.length}）</h2></div>
+              ${list.length ? list.map(o => `
+                <div class="p-3 rounded-lg border border-slate-200 flex items-center justify-between">
+                  <div>
+                    <button onclick="openDocTrace('${esc(o.id)}')" class="font-mono text-xs text-blue-700 hover:underline font-semibold">${esc(o.id)}</button>
+                    <span class="ml-2 text-xs text-slate-800">${esc(o.title)}</span>
+                    <span class="ml-2 text-xs text-slate-500 tabular-nums">${fmtMoney(o.amountCent)}</span>
+                  </div>
+                  <button data-uc="UC-001" onclick="approveOrder('${esc(o.id)}', this)" class="px-3 py-1.5 text-xs rounded-lg bg-blue-700 text-white hover:bg-blue-800">审核通过</button>
+                </div>`).join('') : '<div class="text-center py-8 text-xs text-slate-400">当前无待办事项</div>'}
+            </div>`;
+        },
+        orders: () => `
+          <div class="bg-white p-4 rounded-xl border border-slate-200">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="font-semibold text-slate-900">业务单据台账</h2>
+              <button data-uc="UC-001" onclick="openCreateOrderModal()" class="px-3 py-1.5 text-xs rounded-lg bg-blue-700 text-white hover:bg-blue-800 font-medium">+ 新建单据</button>
+            </div>
+            ${renderDataTable({
+              id: 'orders_tbl',
+              rows: state.orders,
+              exportName: '业务单据台账.csv',
+              statusOptions: [
+                { value: 'pending', label: '待审核' },
+                { value: 'approved', label: '已审核' },
+                { value: 'completed', label: '已完成' },
+                { value: 'cancelled', label: '已作废' },
+              ],
+              batchActions: [{ label: '批量审核', handler: 'batchApproveOrders' }],
+              columns: [
+                { key: 'id', label: '单据编号', sort: true, render: r => `<button onclick="openDocTrace('${esc(r.id)}')" class="font-mono text-blue-700 hover:underline font-semibold">${esc(r.id)}</button>` },
+                { key: 'title', label: '业务摘要' },
+                { key: 'status', label: '状态', sort: true, render: r => STATUS_MAP[r.status] || esc(r.status) },
+                { key: 'amountCent', label: '业务金额', num: true, sort: true, render: r => fmtMoney(r.amountCent), csv: r => (r.amountCent / 100).toFixed(2) },
+                { key: 'costCent', label: '成本（按权限脱敏）', num: true, render: r => fmtMoney(r.costCent, true), csv: r => getRoleObj().maskCost ? '***' : (r.costCent / 100).toFixed(2) },
+                { key: 'owner', label: '负责人' },
+                { key: 'createdAt', label: '创建日期', sort: true },
+                { key: 'actions', label: '操作', export: false, render: r => `
+                  <div class="flex items-center gap-1.5">
+                    ${canTransition('SM_ORDER', r.status, 'approved') ? `<button data-uc="UC-001" onclick="approveOrder('${esc(r.id)}', this)" class="px-2 py-1 text-[11px] rounded bg-blue-50 text-blue-700 hover:bg-blue-100">审核</button>` : ''}
+                    ${canTransition('SM_ORDER', r.status, 'completed') ? `<button onclick="completeOrder('${esc(r.id)}', this)" class="px-2 py-1 text-[11px] rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100">完成</button>` : ''}
+                    ${canTransition('SM_ORDER', r.status, 'cancelled') ? `<button onclick="cancelOrder('${esc(r.id)}', this)" class="px-2 py-1 text-[11px] rounded bg-rose-50 text-rose-700 hover:bg-rose-100">作废</button>` : ''}
+                  </div>` },
+              ],
+            })}
+          </div>`,
+        audit_logs: () => `
+          <div class="bg-white p-4 rounded-xl border border-slate-200">
+            <h2 class="font-semibold text-slate-900 mb-3">系统操作审计日志</h2>
+            ${renderDataTable({
+              id: 'audit_tbl',
+              rows: state.auditLogs,
+              exportName: '审计日志.csv',
+              columns: [
+                { key: 'time', label: '时间', sort: true },
+                { key: 'role', label: '操作角色' },
+                { key: 'action', label: '动作' },
+                { key: 'target', label: '关联对象' },
+                { key: 'detail', label: '详情' },
+              ],
+            })}
+          </div>`,
+      };
+    }
+
+    // 10. 真实业务动作
+    window.openCreateOrderModal = () => {
+      const body = `
+        <form id="create-order-form" class="space-y-3 text-xs">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">业务摘要 *</label>
+            <input id="f-title" type="text" placeholder="请输入单据摘要" class="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-medium text-slate-700 mb-1">业务金额（元）*</label>
+              <input id="f-amount" type="number" step="0.01" min="0.01" placeholder="1000.00" class="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+            </div>
+            <div>
+              <label class="block font-medium text-slate-700 mb-1">负责人 *</label>
+              <input id="f-owner" type="text" value="陈明" class="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+            </div>
+          </div>
+        </form>`;
+      const footer = `
+        <button onclick="closeModal()" class="px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white">取消</button>
+        <button id="btn-submit-order" onclick="submitCreateOrder(this)" class="px-4 py-1.5 text-xs rounded-lg bg-blue-700 text-white font-medium">提交保存</button>`;
+      openModal('新建业务单据', body, footer);
+    };
+    window.submitCreateOrder = (btn) => withSubmitLock(btn, () => {
+      const titleEl = document.getElementById('f-title');
+      const amtEl = document.getElementById('f-amount');
+      const ownerEl = document.getElementById('f-owner');
+      if (!titleEl.value.trim()) return showFieldErr(titleEl, '业务摘要不能为空');
+      const amt = Number(amtEl.value);
+      if (!amt || amt <= 0) return showFieldErr(amtEl, '金额必须大于 0');
+      if (!ownerEl.value.trim()) return showFieldErr(ownerEl, '请填写负责人');
+      const newId = 'SO' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + String(state.orders.length + 1).padStart(3, '0');
+      state.orders.unshift({
+        id: newId, title: titleEl.value.trim(), scope: state.currentScope === 'ALL' ? 'WH_01' : state.currentScope,
+        status: 'pending', amountCent: Math.round(amt * 100), costCent: Math.round(amt * 70),
+        owner: ownerEl.value.trim(), createdAt: new Date().toISOString().slice(0, 10), upstreamId: '', downstreamIds: [],
+      });
+      addAudit('新建单据', newId, titleEl.value.trim());
+      closeModal(true);
+      showToast(`已创建单据 ${newId}`, 'success');
+      render();
+    });
+    window.approveOrder = (id, btn) => withSubmitLock(btn, () => {
+      const o = state.orders.find(x => x.id === id);
+      if (!o || !canTransition('SM_ORDER', o.status, 'approved')) return showToast(`状态机拦截：${o?.status} 不允许审核`, 'error');
+      o.status = 'approved';
+      addAudit('审核通过', id, `${o.title}`);
+      showToast(`单据 ${id} 已审核通过`, 'success');
+      render();
+    });
+    window.completeOrder = (id, btn) => withSubmitLock(btn, () => {
+      const o = state.orders.find(x => x.id === id);
+      if (!o || !canTransition('SM_ORDER', o.status, 'completed')) return showToast(`状态机拦截：${o?.status} 不允许完成`, 'error');
+      o.status = 'completed';
+      addAudit('单据完成', id, `${o.title}`);
+      showToast(`单据 ${id} 已完成`, 'success');
+      render();
+    });
+    window.cancelOrder = (id, btn) => withSubmitLock(btn, () => {
+      const o = state.orders.find(x => x.id === id);
+      if (!o || !canTransition('SM_ORDER', o.status, 'cancelled')) return showToast(`状态机拦截：${o?.status} 不允许作废`, 'error');
+      o.status = 'cancelled';
+      addAudit('单据作废', id, `${o.title}`);
+      showToast(`单据 ${id} 已作废`, 'warn');
+      render();
+    });
+    window.batchApproveOrders = (tblId) => {
+      const ids = getTblState(tblId).selected || [];
+      if (!ids.length) return showToast('请先勾选至少一条单据', 'warn');
+      let ok = 0, fail = 0;
+      ids.forEach(id => {
+        const o = state.orders.find(x => x.id === id);
+        if (o && canTransition('SM_ORDER', o.status, 'approved')) { o.status = 'approved'; ok++; } else fail++;
+      });
+      getTblState(tblId).selected = [];
+      addAudit('批量审核', `${ids.length}条`, `成功 ${ok} 条，拦截 ${fail} 条`);
+      showToast(`批量审核完成：成功 ${ok} 条，状态拦截 ${fail} 条`, ok ? 'success' : 'warn');
+      render();
+    };
+
+    // 11. 导航、Omnibox、PRD 联动抽屉与主渲染调度
+    function getAllNavItems() {
+      const role = getRoleObj();
+      const allowAll = role.allowedPages.includes('ALL');
+      const items = [];
+      MENU_TREE.forEach(l1 => l1.groups.forEach(l2 => l2.items.forEach(l3 => {
+        if (allowAll || role.allowedPages.includes(l3.id)) items.push({ ...l3, l1: l1.label, l2: l2.label });
+      })));
+      return items;
+    }
+    window.navigateTo = (pageId) => {
+      if (pageDirtyGuard && !confirm('当前页面有未保存内容，确认切换页面吗？')) return;
+      pageDirtyGuard = false;
+      if (!state.openTabs.includes(pageId)) state.openTabs.push(pageId);
+      state.activeTab = pageId;
+      render();
+    };
+    window.closeTab = (pageId, e) => {
+      if (e) e.stopPropagation();
+      state.openTabs = state.openTabs.filter(t => t !== pageId);
+      if (!state.openTabs.length) state.openTabs = ['dashboard'];
+      if (state.activeTab === pageId) state.activeTab = state.openTabs[state.openTabs.length - 1];
+      render();
+    };
+
+    function destroyCharts() { chartInstances.forEach(c => { try { c.destroy(); } catch (_) {} }); chartInstances = []; }
+    function mountCharts() {
+      const canvas = document.getElementById('dash-chart');
+      if (!canvas || typeof Chart === 'undefined') return;
+      const counts = ['pending', 'approved', 'completed', 'cancelled'].map(st => state.orders.filter(o => o.status === st).length);
+      chartInstances.push(new Chart(canvas, {
+        type: 'bar',
+        data: { labels: ['待审核', '已审核', '已完成', '已作废'], datasets: [{ label: '单据数量', data: counts, backgroundColor: ['#f59e0b', '#3b82f6', '#10b981', '#ef4444'], borderRadius: 6 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+      }));
+    }
+
+    function renderPrdDrawer() {
+      const drawer = document.getElementById('prd-drawer');
+      drawer.classList.toggle('hidden', !state.prdOpen);
+      if (!state.prdOpen) return;
+      document.getElementById('prd-drawer-body').innerHTML = PRD_RULES.map(r => `
+        <div class="p-3 rounded-lg border ${state.activePrdId === r.id ? 'border-blue-600 bg-blue-50/70' : 'border-slate-200 bg-slate-50'}">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-mono font-semibold text-blue-800">${esc(r.id)}</span>
+            <span class="text-[11px] text-slate-500">${esc(r.module)}</span>
+          </div>
+          <div class="font-medium text-slate-900 mb-1">${esc(r.title)}</div>
+          <div class="text-slate-600 leading-relaxed">${esc(r.spec)}</div>
+        </div>`).join('');
+    }
+
+    function render() {
+      destroyCharts();
+      saveState();
+
+      // Header controls
+      const roleSel = document.getElementById('hdr-role-select');
+      roleSel.innerHTML = ROLES.map(r => `<option value="${r.id}" ${r.id === state.currentRole ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
+      const scopeSel = document.getElementById('hdr-scope-select');
+      scopeSel.innerHTML = SCOPES.map(s => `<option value="${s.id}" ${s.id === state.currentScope ? 'selected' : ''}>${esc(s.label)}</option>`).join('');
+      document.getElementById('hdr-todo-badge').textContent = state.orders.filter(o => o.status === 'pending').length;
+
+      // Sidebar
+      const visibleItems = getAllNavItems();
+      const visibleSet = new Set(visibleItems.map(i => i.id));
+      document.getElementById('sidebar-role-hint').textContent = getRoleObj().label;
+      document.getElementById('sidebar-page-count').textContent = `${visibleItems.length}页`;
+      document.getElementById('sidebar-nav').innerHTML = MENU_TREE.map(l1 => {
+        const gHtml = l1.groups.map(l2 => {
+          const items = l2.items.filter(i => visibleSet.has(i.id));
+          if (!items.length) return '';
+          return `<div class="mt-2"><div class="px-2.5 py-1 text-[11px] font-semibold text-slate-400 uppercase">${esc(l2.label)}</div>` +
+            items.map(i => `<button onclick="navigateTo('${i.id}')" class="nav-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-slate-700 hover:bg-slate-50 ${state.activeTab === i.id ? 'active' : ''}"><i data-lucide="${i.icon || 'file'}" class="w-3.5 h-3.5"></i><span class="truncate">${esc(i.label)}</span></button>`).join('') +
+            `</div>`;
+        }).join('');
+        return gHtml ? `<div class="mb-2"><div class="px-2 py-1 text-xs font-semibold text-slate-800 flex items-center gap-1.5"><i data-lucide="${l1.icon || 'folder'}" class="w-3.5 h-3.5 text-blue-700"></i>${esc(l1.label)}</div>${gHtml}</div>` : '';
+      }).join('');
+
+      // Tabs & Breadcrumb
+      const itemMap = Object.fromEntries(visibleItems.map(i => [i.id, i]));
+      document.getElementById('tab-bar').innerHTML = state.openTabs.map(tid => {
+        const meta = itemMap[tid] || { label: tid };
+        const act = state.activeTab === tid;
+        return `<div onclick="navigateTo('${tid}')" class="px-3 py-1 rounded-t-lg text-xs cursor-pointer flex items-center gap-1.5 shrink-0 ${act ? 'bg-slate-100 text-blue-800 font-semibold border border-b-0 border-slate-200' : 'text-slate-500 hover:bg-slate-50'}"><span>${esc(meta.label)}</span>${state.openTabs.length > 1 ? `<span onclick="closeTab('${tid}', event)" class="hover:text-rose-600 ml-1">×</span>` : ''}</div>`;
+      }).join('');
+      const curMeta = itemMap[state.activeTab] || { l1: '工作台', l2: '总览', label: state.activeTab };
+      document.getElementById('breadcrumb-bar').innerHTML = `<span>${esc(curMeta.l1)} &gt; ${esc(curMeta.l2)} &gt; <strong class="text-slate-800">${esc(curMeta.label)}</strong></span><span class="text-[11px] text-slate-400">当前范围：${esc(SCOPES.find(s => s.id === state.currentScope)?.label || '全部')}</span>`;
+
+      // Main page
+      const pages = getPages();
+      document.getElementById('main-content').innerHTML = (pages[state.activeTab] || pages.dashboard)();
+      renderPrdDrawer();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+      mountCharts();
+    }
+
+    // 12. 全局事件绑定（Omnibox + 实时联动 PRD 捕获 + 角色/重置）
+    document.getElementById('hdr-role-select').onchange = (e) => { state.currentRole = e.target.value; render(); };
+    document.getElementById('hdr-scope-select').onchange = (e) => { state.currentScope = e.target.value; render(); };
+    document.getElementById('btn-todo-nav').onclick = () => navigateTo('todos');
+    document.getElementById('btn-toggle-prd').onclick = () => { state.prdOpen = !state.prdOpen; render(); };
+    document.getElementById('btn-close-prd').onclick = () => { state.prdOpen = false; render(); };
+    document.getElementById('btn-close-other-tabs').onclick = () => { state.openTabs = [state.activeTab]; render(); };
+    document.getElementById('btn-mobile-menu').onclick = () => document.getElementById('sidebar').classList.toggle('hidden');
+    document.getElementById('btn-reset-data').onclick = () => {
+      if (!confirm('确认清空本地演示缓存并恢复初始业务数据吗？')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      state = buildInitialState();
+      showToast('演示数据已重置', 'info');
+      render();
+    };
+    document.getElementById('modal-close-btn').onclick = () => closeModal(false);
+    document.getElementById('btn-dirty-keep').onclick = () => document.getElementById('dirty-confirm-bar').classList.add('hidden');
+    document.getElementById('btn-dirty-discard').onclick = () => closeModal(true);
+
+    document.getElementById('btn-export-prd-md').onclick = () => {
+      const md = `# ${PROJECT_TITLE} — 规格说明书\n\n` + PRD_RULES.map(r => `## ${r.id} ${r.title}\n- 模块：${r.module}\n- 规则：${r.spec}\n`).join('\n');
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${PROJECT_TITLE}-PRD.md`; a.click();
+    };
+
+    // 捕获阶段监听主区带 data-uc 的按钮，实时高亮联动 PRD 抽屉
+    document.getElementById('main-content').addEventListener('click', (e) => {
+      const el = e.target.closest('[data-uc]');
+      if (el) { state.activePrdId = el.getAttribute('data-uc'); if (state.prdOpen) renderPrdDrawer(); }
+    }, true);
+
+    // Omnibox 搜索（支持菜单与单号直达）
+    const omniInput = document.getElementById('omnibox-input');
+    const omniDrop = document.getElementById('omnibox-dropdown');
+    let omniIdx = 0;
+    omniInput.addEventListener('input', () => {
+      const q = omniInput.value.trim().toLowerCase();
+      if (!q) { omniDrop.classList.add('hidden'); return; }
+      const menuHits = getAllNavItems().filter(i => i.label.toLowerCase().includes(q)).slice(0, 5).map(i => ({ kind: 'menu', id: i.id, title: i.label, sub: `${i.l1} / ${i.l2}` }));
+      const docHits = state.orders.filter(o => o.id.toLowerCase().includes(q) || o.title.toLowerCase().includes(q)).slice(0, 5).map(o => ({ kind: 'doc', id: o.id, title: `${o.id} — ${o.title}`, sub: `单据直达溯源 (${o.status})` }));
+      const hits = [...docHits, ...menuHits];
+      omniIdx = 0;
+      omniDrop.innerHTML = hits.length ? hits.map((h, i) => `
+        <div data-omni-idx="${i}" onclick="selectOmni('${h.kind}', '${esc(h.id)}')" class="px-3 py-2 text-xs cursor-pointer hover:bg-blue-50 ${i === 0 ? 'bg-blue-50' : ''}">
+          <div class="font-medium text-slate-900">${esc(h.title)}</div>
+          <div class="text-[11px] text-slate-500">${esc(h.sub)}</div>
+        </div>`).join('') : '<div class="px-3 py-3 text-xs text-slate-400">未找到匹配菜单或单据</div>';
+      omniDrop.classList.remove('hidden');
+      window.__OMNI_HITS = hits;
+    });
+    omniInput.addEventListener('keydown', (e) => {
+      const hits = window.__OMNI_HITS || [];
+      if (e.key === 'Escape') { omniDrop.classList.add('hidden'); return; }
+      if (!hits.length) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); omniIdx = (omniIdx + 1) % hits.length; }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); omniIdx = (omniIdx - 1 + hits.length) % hits.length; }
+      else if (e.key === 'Enter') { e.preventDefault(); selectOmni(hits[omniIdx].kind, hits[omniIdx].id); }
+    });
+    window.selectOmni = (kind, id) => {
+      omniDrop.classList.add('hidden'); omniInput.value = '';
+      if (kind === 'menu') navigateTo(id); else openDocTrace(id);
+    };
+
+    render();
+  </script>
+</body>
+</html>

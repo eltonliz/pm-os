@@ -10,22 +10,24 @@ description: 模拟人工 QA 测试官与逐 UC 交互式 Demo 验收：Playwrig
 ## 1. Stage 1：AI 自动化预检与红队套件实测（PM 介入前必跑）
 
 1. **安全启动与健康检查（严禁同步前台卡死 Shell）**：
-   - 前端：`cd prototype && npm run dev -- --port 5173` 在后台启动，轮询 `http://localhost:5173` 返回 HTTP 200 后再进入浏览器测试；
-   - 后端（Deep 档）：`cd prototype/backend && python3 main.py` 后台启动，轮询 `http://localhost:3000/api/health` 就绪；
+   - **单文件 HTML 原型（默认，`prototype/index.html`）**：优先用 `python3 -m http.server 5173 --directory prototype` 后台启静态服务并轮询 `http://localhost:5173/index.html` 返回 HTTP 200（或直接 `file://` 打开），避免额外依赖 Vite；
+   - **React/Vue 工程栈**：`cd prototype && npm run dev -- --port 5173` 后台启动并轮询 HTTP 200；
+   - **全栈模式（仅显式 `--with-backend` 时）**：`cd prototype/backend && python3 main.py` 后台启动，轮询 `http://localhost:3000/api/health` 就绪；
    - 验收结束后务必清理后台测试进程，避免端口占用。
-2. **执行 6 项硬冒烟检查**（使用 Playwright MCP：`browser_navigate` / `browser_snapshot` / `browser_console_messages` / `browser_click` / `browser_take_screenshot`）：
-   - **零控制台报错**：遍历所有核心路由与弹窗，`console.error` 与 `pageerror` 必须为 `0`。
-   - **主闭环 + 刷新持久化**：走通至少 1 条端到端 `P0` 闭环（创建 → 状态流转 → `F5` 刷新确认数据不丢 → 逆向操作）。
-   - **状态机拦截实测**：验证非法前置条件下按钮置灰或点击后给出 PRD 规定的业务人话提示。
-   - **多角色切换验证**：切换无权角色，确认受限入口隐藏且无法越权触发动作。
-   - **四态演示核验**：逐一验证骨架屏 Loading、双空态 CTA、业务错误恢复态是否正常渲染。
+2. **执行 6 项硬冒烟 + 反假原型实测**（使用 Playwright MCP：`browser_navigate` / `browser_snapshot` / `browser_console_messages` / `browser_click` / `browser_take_screenshot`）：
+   - **零控制台报错**：遍历所有一级/二级菜单与核心弹窗，`console.error` 与 `pageerror` 必须为 `0`。
+   - **真 CRUD + 刷新持久化**：在核心列表页执行**真实新建（填表单提交）+ Omnibox/表格搜索 + 状态流转 + `F5` 刷新确认数据不丢**。
+   - **反假原型核查**：确认无 `<select>` 冒充文件上传、无 `[0]` 硬抓单、对账/KPI 数字随增删改实时变化、切换 `ROLE_ADMIN` 正常可用、界面无测试展板壳与研发黑话。
+   - **多角色与四维 RBAC 验证**：切换无权角色，确认菜单裁剪、Scope 数据隔离、敏感字段脱敏与制审拦截生效。
+   - **状态机拦截与表单防呆**：验证非法前置条件下触发人话提示，空提交触发字段级红框报错，右侧 PRD 抽屉联动高亮正常。
    - **`data-uc` 锚点核验**：若存在 `*.spec.yaml`，确认 `spec_lint.py --prototype-dir prototype/` 报告 `P0` 覆盖率 `100%`。
 3. **执行探索性模拟人工 QA 剧本（`references/exploratory-qa-playbook.yml`）**：
    - 按真人测试工程师视角依次实测 6 大攻击维度：急性子连点防重（`QA-EXP-01`）、脏字符/XSS/极端边界输入（`QA-EXP-02`）、中途后退与 `F5` 刷新持久化（`QA-EXP-03`）、弱网超时与错误恢复（`QA-EXP-04`）、多角色切换越权（`QA-EXP-05`），AI 产品追加拒答/Prompt 注入/高危工具取消恢复（`QA-EXP-06`）。
    - 关键步骤与异常现场自动截图保存至 `docs/05-demo/screenshots/`，按缺陷模板归档。
-4. **运行可执行红队攻击套件（如已由 `pm-redteam` 生成）**：
-   - 前端 E2E：`npx playwright test prototype/tests/redteam.spec.ts`
-   - 后端攻防：`pytest prototype/backend/test_spec_attacks.py`
+4. **运行可执行红队攻击套件（按实际技术栈匹配）**：
+   - React/Vue 工程栈：`npx playwright test prototype/tests/redteam.spec.ts`；单文件 HTML 原型由 Playwright MCP 直接执行多页签切换与并发连点压测；
+   - 后端攻防（仅当存在 `prototype/backend/main.py` 且已启动时）：`pytest prototype/backend/test_spec_attacks.py`；
+   - **严禁删除失败目录跳过验收**：遇到失败必须原地定位修复并复测通过后，才能进入 Stage 2 逐 UC 确认。
 5. **自修复上限**：发现崩溃或明显偏离 PRD 的 Bug 自主修复并重验（最多 3 轮）；超过 3 轮仍阻塞则截图留证并如实汇报根因由 PM 决策。
 
 ## 2. Stage 2：引导 PM 逐 UC 结构化验收
