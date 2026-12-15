@@ -43,12 +43,17 @@ domain:
           - "4. 退费时严格按原医保流水冲正，再退还患者自付部分"
     state_machines:
       - entity: "电子处方单（ENT_PRESCRIPTION）"
+        initial: "draft"
+        terminals: ["rejected_rx", "dispensed", "cancelled"]
         states: ["draft", "signed_by_doctor", "pharmacist_reviewing", "approved_rx", "rejected_rx", "paid", "dispensed", "cancelled"]
         transitions:
           - from: "draft"
             to: "signed_by_doctor"
             trigger: "医生 CA 签名提交"
             precondition: "患者主诉、诊断编码(ICD-10)及过敏史必填"
+          - from: "draft"
+            to: "cancelled"
+            trigger: "医生作废未签处方草稿"
           - from: "signed_by_doctor"
             to: "pharmacist_reviewing"
             trigger: "进入审方队列"
@@ -62,9 +67,15 @@ domain:
           - from: "approved_rx"
             to: "paid"
             trigger: "医保+自费混合结算成功"
+          - from: "approved_rx"
+            to: "cancelled"
+            trigger: "处方超有效期未缴费或患者退方作废"
           - from: "paid"
             to: "dispensed"
             trigger: "药房核对发药出库"
+          - from: "paid"
+            to: "cancelled"
+            trigger: "发药前申请退费并先撤销医保结算"
 
   part5_solution:
     description: "医疗系统核心红线与最佳实践"

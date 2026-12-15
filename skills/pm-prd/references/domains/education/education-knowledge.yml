@@ -43,11 +43,16 @@ domain:
           - "4. 退费时严格区分赠送课时（不折算现金或按比例扣回）与实付正价课时，扣除已消课原价/协议折扣价后原路退回"
     state_machines:
       - entity: "学员课时包（ENT_COURSE_PACK）"
+        initial: "pending_active"
+        terminals: ["refunded", "expired", "completed"]
         states: ["pending_active", "active", "paused", "refunding", "refunded", "expired", "completed"]
         transitions:
           - from: "pending_active"
             to: "active"
             trigger: "首次排课或超过激活期限自动激活"
+          - from: "pending_active"
+            to: "expired"
+            trigger: "超过最晚开课激活期限未激活"
           - from: "active"
             to: "paused"
             trigger: "学员申请休学冻结（顺延有效期）"
@@ -59,8 +64,18 @@ domain:
             trigger: "发起剩余课时退费"
             postaction: "立即冻结课包排课与点名权限，防退费中继续消课"
           - from: "refunding"
+            to: "active"
+            trigger: "退费撤回或审批驳回"
+            postaction: "恢复课包排课与点名权限"
+          - from: "refunding"
             to: "refunded"
             trigger: "财务审批打款成功"
+          - from: "active"
+            to: "completed"
+            trigger: "全部正价与赠送课时消课完毕"
+          - from: "active"
+            to: "expired"
+            trigger: "到达课包有效期截止日仍有未消完课时"
 
   part5_solution:
     description: "教育教务核心最佳实践与合规红线"

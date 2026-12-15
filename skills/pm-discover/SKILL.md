@@ -22,7 +22,7 @@ description: 产品探索、多视角 AI 脑暴、机会解决方案树（OST）
   - `references/brainstorm-standards.yml`（多视角脑暴方法与发散/收敛规则）
   - `references/value-assessment-standards.yml`（商业价值、ROI 与可行性评估标尺）
   - `references/human-confirm-protocol.yml`（分歧项与待拍板决策卡片格式）
-- 如涉及垂直行业（电商/支付/ERP/OMS/会员/直播/SCRM/SaaS/营销/物流），优先执行 `../pm-prd/scripts/domain_match.py "<核心关键词>"` 检索行业基准流程与已知深坑，再基于行业现实展开探索。
+- 如涉及垂直行业（电商/支付/ERP/OMS/会员/直播/SCRM/SaaS/营销/AI/金融信贷/跨境/供应链/B2B/财税/OA/BI/医疗/MES/教育/政务等 23 类活跃领域），优先执行 `../pm-prd/scripts/domain_match.py "<核心关键词>"` 检索行业基准流程与已知深坑，再基于行业现实展开探索。
 
 ## 3. 四步实战探索协议（议题驱动，禁止空话填表）
 
@@ -46,7 +46,7 @@ description: 产品探索、多视角 AI 脑暴、机会解决方案树（OST）
 - 对每个 `[待拍板分歧]` 给出 `2~3 个互斥选项 + 各自收益/代价/适用前提`，请 PM 拍板，禁止私自裁切需求。
 
 ### Step 4：输出《探索确认稿》
-保存至 `docs/00-discover/<议题>-探索确认稿.md`（或用户指定路径）。
+参照 `assets/discover-confirm-template.md` 模板结构，保存至 `docs/00-discover/<议题>-探索确认稿.md`（或用户指定路径）。
 
 ## 4. 反水词黑名单（Bad vs Good）
 

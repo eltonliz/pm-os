@@ -47,6 +47,8 @@ domain:
           - "4. 放款成功后生成借据（Loan）与分期还款计划表（Schedule），触发首期计息"
     state_machines:
       - entity: "借据/贷款单（ENT_LOAN）"
+        initial: "applying"
+        terminals: ["settled", "written_off", "rejected"]
         states: ["applying", "risk_checking", "manual_review", "approved", "disbursing", "repaying", "overdue", "settled", "written_off", "rejected"]
         transitions:
           - from: "applying"
@@ -59,6 +61,15 @@ domain:
           - from: "risk_checking"
             to: "approved"
             trigger: "风控自动通过"
+          - from: "risk_checking"
+            to: "rejected"
+            trigger: "命中黑名单或反欺诈规则自动拒件"
+          - from: "manual_review"
+            to: "approved"
+            trigger: "信审专员复核通过"
+          - from: "manual_review"
+            to: "rejected"
+            trigger: "信审专员复核驳回"
           - from: "approved"
             to: "disbursing"
             trigger: "发起渠道放款"
@@ -67,6 +78,10 @@ domain:
             to: "repaying"
             trigger: "放款渠道成功回调"
             postaction: "生成还款计划表并记账放款流水"
+          - from: "disbursing"
+            to: "rejected"
+            trigger: "放款渠道明确失败且T+15m查单确认未入账"
+            postaction: "解冻在途授信额度并关闭借据"
           - from: "repaying"
             to: "overdue"
             trigger: "还款日 T+1 日终跑批仍未足额入账"
@@ -77,6 +92,9 @@ domain:
           - from: "overdue"
             to: "settled"
             trigger: "逾期本息罚息全部清偿"
+          - from: "overdue"
+            to: "written_off"
+            trigger: "长期催收无果经合规审批按坏账核销"
 
   part5_solution:
     description: "金融科技核心最佳实践与防踩坑红线"

@@ -1,3 +1,11 @@
 .DS_Store
 __pycache__/
 *.py[cod]
+.venv/
+venv/
+node_modules/
+.pytest_cache/
+.env
+Thumbs.db
+docs/99-memory/
+.sync_state.json

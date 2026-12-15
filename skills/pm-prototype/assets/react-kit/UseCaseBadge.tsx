@@ -10,14 +10,24 @@ const InspectionContext = createContext<InspectionContextValue>({
   toggle: () => {},
 });
 
+function detectInitialInspectionState(defaultEnabled: boolean): boolean {
+  if (defaultEnabled) return true;
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('pm_qa') === '1';
+  }
+  return false;
+}
+
 /**
  * 顶部演示工具栏包裹组件：一键开启/关闭 PRD 用例验收模式（[?] 徽章）
+ * 支持通过 URL 参数 ?pm_qa=1 自动开启，同时在关闭状态下保留轻量的 data-uc 隐藏锚点供 E2E 定位。
  */
 export const UseCaseInspectionProvider: React.FC<{
   defaultEnabled?: boolean;
   children: React.ReactNode;
 }> = ({ defaultEnabled = false, children }) => {
-  const [enabled, setEnabled] = useState(defaultEnabled);
+  const [enabled, setEnabled] = useState(() => detectInitialInspectionState(defaultEnabled));
   return (
     <InspectionContext.Provider value={{ enabled, toggle: () => setEnabled((v) => !v) }}>
       {children}
@@ -48,10 +58,12 @@ export const UseCaseBadge: React.FC<UseCaseBadgeProps> = ({
   const { enabled } = useCaseInspection();
   const [open, setOpen] = useState(false);
 
-  if (!enabled) return null;
+  if (!enabled) {
+    return <span data-uc={ucId} data-uc-badge="hidden" hidden />;
+  }
 
   return (
-    <span className="relative inline-flex items-center ml-1.5" data-uc={ucId}>
+    <span className="relative inline-flex items-center ml-1.5" data-uc={ucId} data-uc-badge="visible">
       <button
         type="button"
         onClick={(e) => {

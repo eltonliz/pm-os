@@ -47,12 +47,18 @@ domain:
           - "4. 海关三单对碰放行后通知保税仓出库；若查验/实名不一致则进入清关异常人工/退款流程"
     state_machines:
       - entity: "跨境清关单（ENT_CUSTOMS_DECLARATION）"
+        initial: "pending_push"
+        terminals: ["cleared", "rejected_by_customs", "cancelled"]
         states: ["pending_push", "pushed", "customs_inspecting", "cleared", "rejected_by_customs", "cancelled"]
         transitions:
           - from: "pending_push"
             to: "pushed"
             trigger: "三单推送成功"
             precondition: "订购人姓名/身份证/手机号与支付人实名一致"
+          - from: "pending_push"
+            to: "cancelled"
+            trigger: "推送海关前用户取消订单或超时未支付关闭"
+            postaction: "释放保税库存预占"
           - from: "pushed"
             to: "cleared"
             trigger: "海关放行回执"
@@ -62,6 +68,10 @@ domain:
           - from: "customs_inspecting"
             to: "cleared"
             trigger: "查验通过放行"
+          - from: "customs_inspecting"
+            to: "rejected_by_customs"
+            trigger: "海关查验不通过退单"
+            postaction: "触发原路原币种退款并释放保税库存"
           - from: "pushed"
             to: "rejected_by_customs"
             trigger: "实名不符/超额/违禁退单"

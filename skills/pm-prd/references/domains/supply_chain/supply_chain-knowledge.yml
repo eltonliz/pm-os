@@ -47,6 +47,8 @@ domain:
           - "4. 入库单 + 质检单 + 发票三单匹配（3-Way Match）通过后进入财务应付"
     state_machines:
       - entity: "运单/配送任务（ENT_WAYBILL_TMS）"
+        initial: "pending_dispatch"
+        terminals: ["settled"]
         states: ["pending_dispatch", "dispatched", "in_transit", "arrived", "pod_signed", "exception_claim", "settled"]
         transitions:
           - from: "pending_dispatch"
@@ -61,10 +63,16 @@ domain:
           - from: "arrived"
             to: "pod_signed"
             trigger: "收货方签署回单（POD）"
+          - from: "pod_signed"
+            to: "settled"
+            trigger: "回单审核无异常且对账完成运费结算"
           - from: "in_transit"
             to: "exception_claim"
             trigger: "温控超标/货损/少货上报"
             postaction: "冻结该运单运费结算，进入理赔定责流程"
+          - from: "exception_claim"
+            to: "settled"
+            trigger: "货损定责赔付抵扣完成后完成尾款结算"
 
   part5_solution:
     description: "供应链最佳实践与防踩坑清单"

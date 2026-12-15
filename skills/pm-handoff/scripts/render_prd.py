@@ -17,34 +17,38 @@ import sys
 from pathlib import Path
 from typing import List, Tuple
 
-SAFE_URL_RE = re.compile(r"^(?:https?://|mailto:|#|/|\./|\.\./|[A-Za-z0-9_.-]+(?:/|$))", re.IGNORECASE)
+SAFE_REL_URL_RE = re.compile(r"^[A-Za-z0-9_.-]+(?:[/?#][^\s]*)?$")
 UNSAFE_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+BADGE_ID_CODE_RE = re.compile(r"^(?:UC|BR|FR|EVT|US|SM|ENT|DM|ROLE)[-_][A-Za-z0-9_-]+$")
 
 
 def _is_safe_url(url: str) -> bool:
     u = url.strip()
-    if not u:
+    if not u or u.startswith("//"):
         return False
-    if u.lower().startswith(("http://", "https://", "mailto:", "#", "/", "./", "../")):
+    if u.lower().startswith(("http://", "https://", "mailto:", "#", "./", "../")):
+        return True
+    if u.startswith("/"):
         return True
     if UNSAFE_SCHEME_RE.match(u):
         return False
-    return bool(SAFE_URL_RE.match(u))
+    return bool(SAFE_REL_URL_RE.match(u))
 
 
 def _apply_badges_and_emphasis(escaped: str) -> str:
-    s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
-    s = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", s)
+    s = re.sub(r"&lt;br\s*/?&gt;", "<br/>", escaped, flags=re.IGNORECASE)
+    s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
+    s = re.sub(r"(?<!\*)\*(?!\s)([^*]+?)(?<!\s)\*(?!\*)", r"<em>\1</em>", s)
     s = re.sub(r"~~([^~]+)~~", r"<del>\1</del>", s)
-    s = re.sub(r"\b(P0)\b", r'<span class="badge badge-p0">\1</span>', s)
-    s = re.sub(r"\b(P1)\b", r'<span class="badge badge-p1">\1</span>', s)
-    s = re.sub(r"\b(P2)\b", r'<span class="badge badge-p2">\1</span>', s)
-    s = re.sub(r"\b((?:UC|BR|FR|EVT|US)-[A-Za-z0-9_-]+)\b", r'<span class="badge badge-id">\1</span>', s)
+    s = re.sub(r"\b((?:UC|BR|FR|EVT|US|SM|ENT|DM|ROLE)[-_][A-Za-z0-9_-]+)\b", r'<span class="badge badge-id">\1</span>', s)
+    s = re.sub(r"(?<![A-Za-z0-9_-])(P0)(?![A-Za-z0-9_-])", r'<span class="badge badge-p0">\1</span>', s)
+    s = re.sub(r"(?<![A-Za-z0-9_-])(P1)(?![A-Za-z0-9_-])", r'<span class="badge badge-p1">\1</span>', s)
+    s = re.sub(r"(?<![A-Za-z0-9_-])(P2)(?![A-Za-z0-9_-])", r'<span class="badge badge-p2">\1</span>', s)
     return s
 
 
 def md_inline(text: str) -> str:
-    """安全渲染行内 Markdown：隔离行内代码与链接属性，防止徽章/斜体破坏 DOM 与危险协议注入。"""
+    """安全渲染行内 Markdown：隔离行内代码与链接属性，保留 ID 徽章高亮并防危险协议注入。"""
     tokens: List[str] = []
 
     def stash(html_snippet: str) -> str:
@@ -53,9 +57,23 @@ def md_inline(text: str) -> str:
         return f"\x00TOK{idx}\x00"
 
     def repl_code(m: re.Match[str]) -> str:
-        return stash(f"<code>{html.escape(m.group(1))}</code>")
+        inner = m.group(1)
+        if BADGE_ID_CODE_RE.match(inner):
+            return stash(f'<code class="badge badge-id">{html.escape(inner)}</code>')
+        return stash(f"<code>{html.escape(inner)}</code>")
 
     work = re.sub(r"`([^`]+)`", repl_code, text)
+
+    def repl_image(m: re.Match[str]) -> str:
+        alt_raw = m.group(1)
+        url_raw = m.group(2).strip()
+        if not _is_safe_url(url_raw):
+            return stash(html.escape(alt_raw or "[image]"))
+        safe_src = html.escape(url_raw, quote=True)
+        safe_alt = html.escape(alt_raw, quote=True)
+        return stash(f'<img src="{safe_src}" alt="{safe_alt}" style="max-width:100%;border-radius:8px;" />')
+
+    work = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", repl_image, work)
 
     def repl_link(m: re.Match[str]) -> str:
         label_raw = m.group(1)
@@ -74,6 +92,12 @@ def md_inline(text: str) -> str:
     for idx, tok in enumerate(tokens):
         work = work.replace(f"\x00TOK{idx}\x00", tok)
     return work
+
+
+def _clean_toc_title(raw: str) -> str:
+    s = re.sub(r"`([^`]+)`", r"\1", raw)
+    s = re.sub(r"\*\*([^*]+)\*\*", r"\1", s)
+    return s.strip()
 
 
 def split_table_row(line: str) -> List[str]:
@@ -163,11 +187,14 @@ def markdown_to_html(md_text: str) -> Tuple[str, List[Tuple[int, str, str]]]:
         line = lines[i]
         stripped = line.strip()
 
-        if stripped.startswith("```"):
-            lang = stripped[3:].strip().lower()
+        fence_m = re.match(r"^(`{3,})(.*)$", stripped)
+        if fence_m:
+            fence_len = len(fence_m.group(1))
+            lang = fence_m.group(2).strip().lower()
             code_lines = []
             i += 1
-            while i < n and not lines[i].strip().startswith("```"):
+            close_re = re.compile(rf"^`{{{fence_len},}}\s*$")
+            while i < n and not close_re.match(lines[i].strip()):
                 code_lines.append(lines[i])
                 i += 1
             i += 1
@@ -185,7 +212,7 @@ def markdown_to_html(md_text: str) -> Tuple[str, List[Tuple[int, str, str]]]:
             h_idx += 1
             hid = f"sec-{h_idx}"
             if lvl <= 3:
-                toc.append((lvl, hid, title))
+                toc.append((lvl, hid, _clean_toc_title(title)))
             out.append(f'<h{lvl} id="{hid}">{md_inline(title)}</h{lvl}>')
             i += 1
             continue
@@ -319,7 +346,7 @@ def main() -> int:
 <body>
   <aside>
     <div class="brand">PM-OS 3.0 HTML PRD</div>
-    <input class="search-box" id="tocSearch" placeholder="过滤目录章节..." />
+    <input class="search-box" id="tocSearch" placeholder="搜索目录与正文关键字..." />
     <nav class="toc" id="tocNav">{toc_html}</nav>
   </aside>
   <main>
@@ -333,6 +360,20 @@ def main() -> int:
     <article>{body_html}</article>
   </main>
   <script type="module">
+    let mermaidMod = null;
+    document.querySelectorAll('.mermaid').forEach((el) => {{
+      el.dataset.src = el.textContent || '';
+    }});
+    async function renderMermaidForTheme(theme) {{
+      if (!mermaidMod) return;
+      document.querySelectorAll('.mermaid').forEach((el) => {{
+        el.removeAttribute('data-processed');
+        el.textContent = el.dataset.src || '';
+      }});
+      mermaidMod.initialize({{ startOnLoad: false, theme: theme === 'dark' ? 'dark' : 'neutral' }});
+      await mermaidMod.run({{ querySelector: '.mermaid' }});
+    }}
+    window.__renderMermaidForTheme = renderMermaidForTheme;
     async function loadMermaid() {{
       const cdns = [
         'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs',
@@ -341,8 +382,9 @@ def main() -> int:
       for (const url of cdns) {{
         try {{
           const mod = await import(url);
-          mod.default.initialize({{ startOnLoad: false, theme: 'neutral' }});
-          await mod.default.run({{ querySelector: '.mermaid' }});
+          mermaidMod = mod.default;
+          const curTheme = document.documentElement.getAttribute('data-theme') || 'light';
+          await renderMermaidForTheme(curTheme);
           return;
         }} catch (_) {{ /* try next CDN */ }}
       }}
@@ -357,13 +399,19 @@ def main() -> int:
   </script>
   <script>
     function toggleTheme() {{
-      const cur = document.documentElement.getAttribute('data-theme');
-      document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      if (typeof window.__renderMermaidForTheme === 'function') {{
+        window.__renderMermaidForTheme(next);
+      }}
     }}
     document.getElementById('tocSearch')?.addEventListener('input', (e) => {{
-      const q = e.target.value.toLowerCase();
+      const q = e.target.value.trim().toLowerCase();
       document.querySelectorAll('#tocNav a').forEach(a => {{
-        a.style.display = a.textContent.toLowerCase().includes(q) ? 'block' : 'none';
+        a.style.display = (!q || a.textContent.toLowerCase().includes(q)) ? 'block' : 'none';
+      }});
+      document.querySelectorAll('article h1, article h2, article h3, article p, article li, article tbody tr, article blockquote').forEach(el => {{
+        el.style.outline = (q && el.textContent.toLowerCase().includes(q)) ? '2px solid var(--accent)' : '';
       }});
     }});
   </script>

@@ -36,6 +36,9 @@ export class ErrorBoundary extends React.Component<
         <div className="mb-2 text-base font-semibold text-slate-900">
           当前页面加载出现异常，已自动保护演示数据
         </div>
+        {this.state.message && (
+          <p className="mb-2 max-w-md text-xs text-amber-800">{this.state.message}</p>
+        )}
         <p className="mb-5 max-w-md text-sm text-slate-600">
           请点击下方按钮重试；若演示数据状态异常，也可一键恢复初始种子数据。
         </p>

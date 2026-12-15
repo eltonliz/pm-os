@@ -1,554 +1,80 @@
 # ============================================
-# _TEMPLATE.yml — 领域知识模板
-# 版本：V8.2.0 | 2026-08-13
-# 用途：/learn-domain产出的20部分结构化知识模板
-#        API知识层(Part1~13) + 业务建模层(Part14~20)
+# PM-OS 3.0 领域知识 YAML 标准模板（精简高密度版）
+# 对齐：skills/pm-domain-learn/SKILL.md 5 项硬核要素 + spec-schema.yaml
 # ============================================
 
 domain:
-  name: "{领域名称}"
-  category: "{分类ID}"
+  name: "<领域/行业名称>"
+  category: "<category_id，与 DOMAIN-REGISTRY.yml 一致>"
   version: "v1.0.0"
-  created: "{创建日期}"
-  last_updated: "{最后更新日期}"
-  sources: ["{来源URL1}", "{来源URL2}"]
-  crawling_log: []
-  
-  # V8.2.0 产物层次标注
+  depth: "deep" # deep（实战深水区完整模型） | seed（轻量速查卡）
+  last_updated: "<YYYY-MM-DD>"
+  sources: ["<权威行业文档 / API 规格书 / 现网复盘来源>"]
   product_layers:
-    api_knowledge_layer: true/false  # 是否产出Part1~13
-    business_modeling_layer: true/false  # 是否产出Part14~20
-    cross_check_report: true/false  # 是否有图文交叉印证
+    api_knowledge_layer: false # 若包含第三方 API 契约设为 true
+    business_modeling_layer: true
 
-  # ===== Part1: 业务泳道 =====
   part1_swimlanes:
-    description: "角色×职责矩阵"
+    description: "核心参与角色与权责分离边界"
     roles:
-      - id: "{角色ID}"
-        name: "{角色名称}"
-        responsibilities: ["{职责1}", "{职责2}"]
-        permissions: ["{权限1}"]
+      - id: "ROLE_EXAMPLE"
+        name: "<角色名称>"
+        responsibilities: ["<核心职责>"]
+        permissions: ["<功能权限>"]
+        data_scope: "<数据隔离表达式，如 tenant_id == ctx.tenant_id>"
 
-  # ===== Part2: 业务流程 =====
   part2_flows:
-    description: "标准状态机+flowchart"
+    description: "标准主流程与闭环状态机（必须显式声明 initial 与 terminals，0 孤岛 0 死锁）"
     standard_flows:
-      - id: "{流程ID}"
-        name: "{流程名称}"
-        trigger: "{触发条件}"
-        steps: ["{步骤1}", "{步骤2}"]
-        mermaid_flowchart: |
-          flowchart TD
-            A[开始] --> B{条件判断}
-            B -->|是| C[操作1]
-            B -->|否| D[操作2]
-    
+      - id: "FL-DOM-001"
+        name: "<主流程名称>"
+        trigger: "<触发时机>"
+        steps:
+          - "1. <步骤与前置校验>"
+          - "2. <核心状态流转与幂等落库>"
+          - "3. <异常回滚或逆向补偿>"
     state_machines:
-      - entity: "{实体名称}"
-        states: ["{状态1}", "{状态2}"]
+      - entity: "<关联实体名 (ENT_XXX)>"
+        initial: "init_state"
+        terminals: ["completed", "cancelled"]
+        states: ["init_state", "processing", "completed", "cancelled"]
         transitions:
-          - from: "{状态1}"
-            to: "{状态2}"
-            trigger: "{触发操作}"
-            operator: "{操作者}"
-            precondition: "{前置约束}"
-            postaction: "{后置动作}"
-        mermaid_state: |
-          stateDiagram-v2
-            [*] --> 状态1
-            状态1 --> 状态2: 触发操作
+          - from: "init_state"
+            to: "processing"
+            trigger: "<触发事件>"
+            precondition: "<前置 Guard 条件>"
+          - from: "processing"
+            to: "completed"
+            trigger: "<成功回调>"
+            postaction: "<记账/发事件>"
+          - from: "processing"
+            to: "cancelled"
+            trigger: "<超时或失败取消>"
+            postaction: "<释放预占资源/逆向回滚>"
 
-  # ===== Part3: 业务信息流 =====
-  part3_info_flow:
-    description: "跨角色数据流转"
-    flows:
-      - from_role: "{来源角色}"
-        to_role: "{目标角色}"
-        data: "{传递的数据}"
-        trigger: "{触发时机}"
-        mermaid: |
-          flowchart LR
-            角色A -->|数据| 角色B
-
-  # ===== Part4: 业务操作矩阵 =====
-  part4_operation_matrix:
-    description: "角色×状态×操作"
-    matrix:
-      - role: "{角色}"
-        state: "{状态}"
-        operations: ["{可用操作1}", "{可用操作2}"]
-        operation_details:
-          - operation: "{操作名称}"
-            precondition: "{前置条件}"
-            postcondition: "{后置条件}"
-            related_uc: "{关联UC编号}"
-
-  # ===== Part5: 解决方案概括 =====
   part5_solution:
-    description: "行业最佳实践"
-    best_practices: ["{最佳实践1}"]
-    common_pitfalls: ["{常见踩坑1}"]
-    tech_notes: ["{技术要点1}"]
+    description: "风控与资损避坑清单（至少 3~5 条真实反模式）"
+    best_practices:
+      - "<可编码级最佳实践（含精度单位/锁策略/幂等方案）>"
+    common_pitfalls:
+      - "<触发条件> → <破坏后果> → <硬防御措施>"
 
-  # ===== Part6: API清单 =====
-  part6_api_list:
-    description: "接口列表"
-    apis:
-      - id: "{API编号}"
-        name: "{接口名称}"
-        method: "POST/GET"
-        path: "{接口路径}"
-        description: "{接口说明}"
-        auth_required: true
-
-  # ===== Part7: API请求结构 =====
-  part7_api_request:
-    description: "入参定义"
-    apis:
-      - api_id: "{API编号}"
-        parameters:
-          - name: "{参数名}"
-            type: "{类型}"
-            required: true
-            description: "{说明}"
-            semantic_role: "{PRIMARY_KEY/IDEMPOTENT_KEY/AMOUNT/STATUS/SENSITIVE/TIMESTAMP/SIGNATURE/REFERENCE/BUSINESS_PARAM/PAGINATION/QUERY_FILTER/RESPONSE_META}"
-            encryption: "{加密要求}"
-            enum_values: ["{枚举值1}"]
-            validation: "{校验规则}"
-            source_type: "{user_input/upstream_api/system_generated/config/computed}"
-
-  # ===== Part8: API响应结构 =====
-  part8_api_response:
-    description: "出参定义"
-    apis:
-      - api_id: "{API编号}"
-        response:
-          success:
-            - name: "{字段名}"
-              type: "{类型}"
-              description: "{说明}"
-          error: "参见Part9"
-
-  # ===== Part9: API错误码 =====
-  part9_api_errors:
-    description: "错误码+含义+处理"
-    error_codes:
-      - code: "{错误码}"
-        message: "{错误信息}"
-        http_status: "{HTTP状态码}"
-        handling: "{处理建议}"
-
-  # ===== Part10: API通知参数 =====
-  part10_api_notifications:
-    description: "回调/通知参数"
-    notifications:
-      - event: "{事件类型}"
-        callback_url: "{回调URL}"
-        parameters:
-          - name: "{参数名}"
-            type: "{类型}"
-            description: "{说明}"
-
-  # ===== Part11: API安全要求 =====
-  part11_api_security:
-    description: "加密/签名/证书"
-    requirements:
-      - type: "{加密/签名/证书}"
-        algorithm: "{算法}"
-        description: "{说明}"
-        fields: ["{需加密/签名的字段}"]
-
-  # ===== Part12: API参数字典 =====
-  part12_param_dictionary:
-    description: "每接口完整参数字典"
-    apis:
-      - api_id: "{API编号}"
-        request_params: "参见Part7"
-        response_params: "参见Part8"
-        notification_params: "参见Part10"
-        error_codes: "参见Part9"
-        security: "参见Part11"
-
-  # ===== Part13: 参数流转图 =====
-  part13_param_flow:
-    description: "参数在场景内和跨场景的流转"
-    intra_scene_flows:
-      - scene: "{场景名称}"
-        params:
-          - param: "{参数名}"
-            source: "{来源API/用户输入}"
-            destination: "{去向API/存储}"
-            transformation: "{转换逻辑}"
-    
-    cross_scene_flows:
-      - from_scene: "{场景1}"
-        to_scene: "{场景2}"
-        params: ["{传递的参数}"]
-    
-    source_traceability:
-      - param: "{参数名}"
-        origin: "{最终来源}"
-        chain: ["{来源链路}"]
-    
-    dependency_matrix:
-      - param: "{参数名}"
-        depends_on: ["{依赖参数}"]
-    
-    param_state_machine:
-      - param: "{参数名}"
-        states: ["{参数在不同状态下的取值}"]
-    
-    param_business_rule:
-      - param: "{参数名}"
-        rules: ["{关联的业务规则}"]
-    
-    security_analysis:
-      - param: "{参数名}"
-        risk: "{风险等级}"
-        mitigation: "{缓解措施}"
-
-  # ============================================
-  # V8.2.0 新增：业务建模层 Part14~Part20
-  # 场景级业务建模产物，覆盖用户要求的7个维度
-  # 引用 scene-learning-standards.yml 双态标注(📗显式照录+🟡隐式挖掘还原)
-  # ============================================
-
-  # ===== Part14: 用户地图(User Journey Map) =====
-  part14_user_journey_map:
-    description: |
-      从用户视角串联端到端旅程。回答"用户在系统中走完整旅程是什么样"。
-      每个角色一张地图，多角色协作时标注交叉点。
-    annotation: "引用 scene-learning-standards.yml 双态标注"
-    journey_maps:
-      - role: "{角色名称(如付款用户/商户/平台运营)}"
-        role_type: "primary/secondary/external"
-        stages:
-          - stage_id: "J-{角色缩写}-{NNN}"
-            stage_name: "{旅程阶段名(如认知/注册/交易/售后)}"
-            touchpoints:
-              - touchpoint: "{触点(如浏览商品/下单/支付)}"
-                channel: "{渠道(APP/PC/小程序/线下)}"
-                user_action: "{用户行为}"
-                system_response: "{系统响应}"
-                emotion: "{情绪(积极/中性/消极)}"
-                pain_point: "{痛点(如有)}"
-                annotation: "📗显式 / 🟡隐式挖掘+依据链"
-            stage_entry: "{阶段入口条件}"
-            stage_exit: "{阶段出口条件}"
-            next_stage: "{下一阶段ID}"
-        cross_role_touchpoints:
-          - touchpoint: "{跨角色触点}"
-            roles: ["{角色A}", "{角色B}"]
-            description: "{协作描述}"
-        gaps:
-          - gap_id: "GAP-{NNN}"
-            location: "{断裂点位置}"
-            description: "{旅程断裂描述}"
-            impact: "{对用户体验的影响}"
-            annotation: "🟡隐式挖掘+依据链"
-    mermaid_journey: |
-      journey
-        title {角色}用户旅程
-        section {阶段1}
-          {触点1}: 5: {角色}
-          {触点2}: 3: {角色}
-        section {阶段2}
-          {触点3}: 4: {角色}
-
-  # ===== Part15: 场景清单(Scenario Catalog) =====
-  part15_scenario_catalog:
-    description: |
-      完整的业务场景清单。每个场景是一个独立的业务闭环单元。
-      从原文碎片中还原完整场景(含隐式挖掘)。
-    annotation: "引用 scene-learning-standards.yml 场景挖掘规则"
-    scenarios:
-      - scenario_id: "SC-{系统缩写}-{NNN}"
-        name: "{场景名称}"
-        annotation: "📗显式 / 🟡隐式挖掘+依据链"
-        evidence_chain: "{🟡时必填:依据1+依据2交叉印证}"
-        participants: ["{参与角色1}", "{参与角色2}"]
-        trigger: "{触发条件(用户操作/系统事件/时间触发)}"
-        entry_condition: "{入口前置条件}"
-        exit_condition: "{出口后置条件}"
-        related_pages: ["{关联页面/界面}"]
-        state_changes: ["{场景内发生的状态变化}"]
-        related_flows: ["{关联的业务流程ID}"]
-        related_data_objects: ["{产生/消费的数据对象}"]
-        scene_type: "主流程/分支/异常/跨机构协作"
-        closure_check:
-          entry_closed: true/false
-          exit_closed: true/false
-          state_closed: true/false
-          data_closed: true/false
-    
-    # 场景编排关系
-    scene_orchestration:
-      - from_scenario: "SC-{系统缩写}-{NNN}"
-        to_scenario: "SC-{系统缩写}-{NNN}"
-        relation_type: "sequential/parallel/exclusive/loop/dependency"
-        description: "{编排说明}"
-
-  # ===== Part16: 业务流程深化 =====
-  part16_business_flow_deep:
-    description: |
-      从原文操作描述还原完整的端到端业务流程。
-      包含主流程+分支流程+异常流程+跨机构协作流程。
-      异常路径必须有原文依据(校验规则/前置条件/错误提示/按钮禁用/状态约束)。
-    annotation: "引用 scene-learning-standards.yml 流程还原规则"
-    main_flows:
-      - flow_id: "FL-{系统缩写}-{NNN}"
-        name: "{主流程名称(如支付主流程/清算主流程)}"
-        flow_type: "happy_path"
-        trigger: "{触发条件}"
-        participants: ["{参与角色}"]
-        steps:
-          - step_no: 1
-            action: "{操作描述}"
-            actor: "{执行者(用户/系统/角色)}"
-            action_type: "手动/系统自动/事件驱动"
-            input_data: ["{输入数据}"]
-            output_data: ["{输出数据}"]
-            state_change: "{状态变化(如有)}"
-            related_scenario: "SC-{系统缩写}-{NNN}"
-            annotation: "📗显式 / 🟡隐式挖掘"
-        mermaid: |
-          flowchart TD
-            A[开始] --> B[步骤1]
-            B --> C{条件判断}
-            C -->|是| D[步骤2]
-            C -->|否| E[异常处理]
-    
-    branch_flows:
-      - flow_id: "FL-{系统缩写}-{NNN}"
-        name: "{分支流程名称}"
-        flow_type: "branch"
-        parent_flow: "{父流程ID}"
-        branch_condition: "{分支条件}"
-        steps: ["{分支步骤}"]
-        annotation: "📗/🟡+依据链"
-    
-    exception_flows:
-      - flow_id: "FL-{系统缩写}-{NNN}"
-        name: "{异常流程名称(如余额不足/超时/重复支付)}"
-        flow_type: "exception"
-        trigger: "{异常触发条件}"
-        mining_source: "{挖掘来源(校验规则/前置条件/错误提示/按钮禁用/状态约束)}"
-        evidence_chain: "{原文依据链(≥2处交叉印证)}"
-        steps: ["{异常处理步骤}"]
-        recovery_action: "{恢复动作}"
-        annotation: "🟡隐式挖掘+依据链(必须有据)"
-    
-    cross_organization_flows:
-      - flow_id: "FL-{系统缩写}-{NNN}"
-        name: "{跨机构流程名称(如网联清算/银联结算)}"
-        flow_type: "cross_org"
-        organizations: ["{参与机构(平台/支付机构/清算机构/银行/央行)}"]
-        trigger: "{触发条件}"
-        steps:
-          - step_no: 1
-            from_org: "{来源机构}"
-            to_org: "{目标机构}"
-            action: "{交互动作}"
-            data_transmitted: "{传输的数据}"
-            protocol: "{协议/规则}"
-        mermaid: |
-          sequenceDiagram
-            participant A as {机构1}
-            participant B as {机构2}
-            A->>B: {消息1}
-            B-->>A: {响应1}
-
-  # ===== Part17: 业务数据对象 =====
   part17_business_data_objects:
-    description: |
-      完整的业务数据对象清单及字段定义。
-      按实体类型分类：单据类/账户类/资金类/额度类。
-      每个实体含完整字段+CRUD生命周期+跨场景血缘。
-    annotation: "引用 scene-learning-standards.yml 信息结构还原规则"
+    description: "核心数据实体与三数一致对账口径"
     data_objects:
-      - object_id: "ENT-{系统缩写}-{NNN}"
-        name: "{实体名称(如订单/支付单/清算单)}"
-        object_type: "单据类/账户类/资金类/额度类/配置类"
-        annotation: "📗显式 / 🟡隐式挖掘+依据链"
+      - object_id: "ENT_EXAMPLE"
+        name: "<实体中文名>"
+        idempotency_key: "<幂等键字段，如 out_trade_no>"
         fields:
-          - field_name: "{字段名}"
-            field_type: "{类型(string/number/decimal/datetime/enum/boolean)}"
-            required: true/false
-            description: "{字段说明}"
-            semantic_role: "{PRIMARY_KEY/AMOUNT/STATUS/REFERENCE/SENSITIVE/TIMESTAMP}"
-            enum_values: ["{枚举值1}"]
-            validation: "{校验规则}"
-            source: "{字段来源(用户输入/系统生成/上游传入/计算得出)}"
-        lifecycle:
-          create: "{创建场景/操作}"
-          read: "{读取场景/操作}"
-          update: "{更新场景/操作+可更新字段}"
-          archive: "{归档场景/操作}"
-          delete: "{删除场景/操作}"
-        cross_scene_bloodline:
-          - produced_in: "{产生场景SC-ID}"
-            consumed_in: ["{消费场景SC-ID1}", "{消费场景SC-ID2}"]
-        relationships:
-          - related_object: "{关联实体ENT-ID}"
-            relation_type: "一对一/一对多/多对多/引用"
-            description: "{关系说明}"
-        state_machine_ref: "{关联状态机ID(Part2或Part16)}"
-    
-    # 数据对象分类汇总
-    object_classification:
-      documents: ["{单据类实体清单(订单/支付单/清算单等)}"]
-      accounts: ["{账户类实体清单(央行清算账户/银行结算账户/支付账户等)}"]
-      funds: ["{资金类实体清单(流水/账单/费用等)}"]
-      quotas: ["{额度类实体清单(可用额度/映射额度等)}"]
+          - { field_name: "id", field_type: "string", required: true, description: "业务主键" }
+          - { field_name: "amount_fen", field_type: "bigint", required: true, description: "金额（单位：分，严禁浮点）" }
+    reconciliation_rule: "<三数一致核对公式，如 业务单据实付总额 == 资金流水净额 == 账簿汇总额>"
 
-  # ===== Part18: 业务信息流转 =====
-  part18_business_info_flow:
-    description: |
-      业务流程流动导致的信息流变动。
-      场景内参数流转+跨场景参数流转+参数×状态机关联+参数×业务规则关联。
-      V8.2.0从Part13参数流转图扩展为业务级信息流转(不只API参数)。
-    annotation: "引用 scene-learning-standards.yml 信息结构还原规则"
-    intra_scene_info_flows:
-      - scene_id: "SC-{系统缩写}-{NNN}"
-        scene_name: "{场景名称}"
-        info_flows:
-          - info_id: "IF-{NNN}"
-            from_actor: "{来源角色/系统}"
-            to_actor: "{目标角色/系统}"
-            info_object: "{传递的信息/数据对象}"
-            info_type: "请求/响应/通知/事件/状态变更"
-            trigger: "{触发时机}"
-            transformation: "{转换逻辑(如有)}"
-            annotation: "📗/🟡"
-    
-    cross_scene_info_flows:
-      - from_scene: "SC-{系统缩写}-{NNN}"
-        to_scene: "SC-{系统缩写}-{NNN}"
-        info_objects: ["{传递的信息对象}"]
-        flow_trigger: "{流转触发条件}"
-        timing: "同步/异步/定时"
-        annotation: "📗/🟡"
-    
-    # 信息×状态机关联
-    info_state_association:
-      - info_object: "{信息对象}"
-        state_machine: "{关联状态机ID}"
-        state: "{状态}"
-        value_or_behavior: "{该状态下信息的取值或行为}"
-        annotation: "📗/🟡"
-    
-    # 信息×业务规则关联
-    info_rule_association:
-      - info_object: "{信息对象}"
-        related_rule: "BR-{系统缩写}-{NNN}"
-        rule_effect: "{规则对信息的约束/计算/校验}"
-        annotation: "📗/🟡"
-    
-    # 信息流转Mermaid图
-    mermaid_info_flow: |
-      flowchart LR
-        A[场景1] -->|信息对象1| B[场景2]
-        B -->|信息对象2| C[场景3]
-        C -->|状态变更| D[场景4]
-
-  # ===== Part19: 业务规则 =====
   part19_business_rules:
-    description: |
-      完整的业务规则清单。按规则类型分类。
-      每条规则含触发条件→行为+关联实体/状态机/流程。
-      规则与流程/状态机/数据一致性校验在stage-4执行。
-    annotation: "引用 scene-learning-standards.yml 规则还原规则"
+    description: "精确业务公式、尾差归属与逆向约束"
     rules:
-      - rule_id: "BR-{系统缩写}-{NNN}"
-        name: "{规则名称}"
-        rule_type: "账户资金规则/清算结算规则/会计账务规则/安全合规规则/业务约束规则"
-        annotation: "📗显式 / 🟡隐式挖掘+依据链"
-        evidence_chain: "{🟡时必填:依据链}"
-        trigger_condition: "{触发条件}"
-        action: "{规则触发后的行为}"
-        related_entities: ["{关联实体ENT-ID}"]
-        related_state_machines: ["{关联状态机ID}"]
-        related_flows: ["{关联流程FL-ID}"]
-        related_scenarios: ["{关联场景SC-ID}"]
-        priority: "{优先级(高/中/低)}"
-        exception_handling: "{异常处理(如有)}"
-    
-    # 规则分类汇总
-    rule_classification:
-      account_fund_rules: ["{账户与资金管理规则清单}"]
-      clearing_settlement_rules: ["{清算与结算规则清单}"]
-      accounting_rules: ["{会计与账务规则清单}"]
-      security_compliance_rules: ["{安全与合规规则清单}"]
-      business_constraint_rules: ["{业务约束规则清单}"]
-
-  # ===== Part20: 角色操作矩阵 =====
-  part20_role_operation_matrix:
-    description: |
-      角色×状态×操作矩阵——业务流程变动涉及到的业务系统角色操作矩阵。
-      四图浓缩产物：角色×业务状态×操作(FN)×数据可见性。
-      每个✅单元格挂载操作详情卡。
-    annotation: "引用 scene-learning-standards.yml 操作矩阵还原规则"
-    matrix:
-      - role: "{角色名称}"
-        role_type: "primary/secondary/external/system"
-        state: "{业务状态}"
-        operations:
-          - operation: "{操作名称(FN)}"
-            available: true/false
-            operation_type: "创建/读取/更新/删除/审批/查询/导出"
-            annotation: "📗显式 / 🟡隐式挖掘+依据链"
-        data_visibility: ["{该角色该状态下可见的数据对象/字段}"]
-    
-    # 操作详情卡
-    operation_detail_cards:
-      - card_id: "OC-{NNN}"
-        role: "{角色}"
-        state: "{状态}"
-        operation: "{操作名称}"
-        entry_point: "{操作入口(页面/按钮/菜单)}"
-        precondition: "{前置条件}"
-        visible_data: ["{可见数据对象/字段}"]
-        action_steps: ["{操作步骤}"]
-        postcondition: "{后置条件}"
-        state_transition: "{操作引起的状态变化}"
-        exception_handling: "{异常处理}"
-        related_uc: "{关联用例UC-ID(如有)}"
-        related_scenario: "SC-{系统缩写}-{NNN}"
-        annotation: "📗/🟡"
-    
-    # 矩阵Mermaid可视化
-    mermaid_matrix: |
-      block-beta
-        columns 4
-        角色1 角色2 角色3 角色4
-        block:状态1:1
-          ✅ ✅ ❌ ❌
-        end
-        block:状态2:1
-          ✅ ❌ ✅ ❌
-        end
-    
-    # 覆盖度校验
-    coverage_check:
-      role_state_coverage: "{角色×状态覆盖度(每个角色在每个状态下有明确操作或无操作标注)}"
-      operation_state_coverage: "{操作×状态覆盖度(每个FN在哪些状态可执行有标注)}"
-      data_role_coverage: "{数据×角色覆盖度(每个角色能看到哪些数据有标注)}"
-      detail_card_completeness: "{操作详情卡完整度(每个✅单元格有详情卡)}"
-
-  # ===== V8.2.0 图文交叉印证报告 =====
-  cross_check_report:
-    description: "当source同时包含文字URL和图片时，记录图文交叉印证结果"
-    enabled: true/false
-    checks:
-      - check_id: "CC-{NNN}"
-        text_content: "{文字描述内容}"
-        image_content: "{图片节点/标注内容}"
-        result: "图文一致/图片补充/文字补充/图文冲突"
-        annotation: "📗/🟡图片补充/🟡文字补充"
-        handling: "{处理方式(照录/挖掘/记录冲突)}"
-    conflicts:
-      - conflict_id: "CF-{NNN}"
-        text_description: "{文字描述}"
-        image_description: "{图片描述}"
-        resolution: "文字优先/图片优先/待人工确认"
-        logged_in_crawling_log: true
+      - rule_id: "BR-DOM-001"
+        name: "<规则名称>"
+        formula: "<精确计算公式>"
+        rounding_policy: "<取整策略（floor/ceil/银行家舍入）与 0.01 尾差归属>"
+        action: "<触发拦截或补偿的具体动作>"

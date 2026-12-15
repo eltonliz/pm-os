@@ -13,25 +13,29 @@ description: |
 document_lifecycle:
   stages:
     draft:
-      name: "草稿态"
+      name: "草稿"
+      spec_status: "草稿"
       description: "AI 或 PM 正在起草中，允许自由调整结构与细节"
       can_be_referenced_by_downstream: false
       mark: "[DRAFT]"
 
     in_review:
-      name: "评审态"
+      name: "评审中"
+      spec_status: "评审中"
       description: "已完成自检（零占位符、Mermaid 闭合），进入独立只读评审团（4 常驻 + 2 按需）评审"
       can_be_referenced_by_downstream: false
       mark: "[IN_REVIEW]"
 
     approved:
-      name: "已确认态"
+      name: "已定稿"
+      spec_status: "已定稿"
       description: "P0 红队漏洞已由 PM 拍板并回写，可作为 UX 与高保真原型开发的基准输入"
       can_be_referenced_by_downstream: true
       mark: "[APPROVED]"
 
     frozen:
-      name: "基线冻结态"
+      name: "基线冻结（开发中 / 已上线）"
+      spec_status: "开发中 | 已上线"
       description: "已通过 Demo 验收并输出 HTML PRD 交付包，后续变更必须走 pm-change Delta 流程"
       can_be_referenced_by_downstream: true
       mark: "[FROZEN]"
@@ -45,14 +49,22 @@ versioning:
 
 naming_conventions:
   discover: "docs/00-discover/<议题>-探索确认稿.md"
+  baseline_spec: "docs/00-discover/baseline.spec.yaml"
   plan: "docs/01-plan/版本规划-v<主>.<次>.md"
+  spec: "docs/02-prd/<需求名>.spec.yaml"
   prd: "docs/02-prd/PRD-<需求名>-v<主>.<次>.md"
   redteam: "docs/03-redteam/红队评审报告-v<主>.<次>.md"
+  test_cases: "docs/03-redteam/test-cases.json"
   ux: "docs/04-ux/UX交互设计规范-v<主>.<次>.md"
   demo_qa: "docs/05-demo/Demo验收报告-v<主>.<次>.md"
+  demo_screenshots: "docs/05-demo/screenshots/"
   handoff_html: "docs/06-handoff/PRD-<需求名>-v<主>.<次>.html"
+  openapi: "docs/06-handoff/openapi.yaml"
   handoff_doc: "docs/06-handoff/研发交接说明-v<主>.<次>.md"
+  retrospective: "docs/06-handoff/项目复盘经验.md"
   change_delta: "docs/99-changes/CHG-<YYYYMMDD>-<简短标题>.md"
+  memory_main: "docs/99-memory/MEMORY.md"
+  memory_daily: "docs/99-memory/daily/<YYYY-MM-DD>.md"
 
 quality_invariants:
   - "禁止遗留 TODO / TBD / FIXME / 待补充 / 待完善 / 详见独立产物 等未完成占位符"

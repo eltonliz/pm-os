@@ -28,7 +28,8 @@ ASSERTIONS_FILE = SKILL_DIR / "references" / "domain-assertions.yml"
 
 PLACEHOLDER_RE = re.compile(r"\b(?:TODO|TBD|FIXME)\b|待补充|待完善|详见独立产物|详见单独文件")
 MONEY_FIELD_RE = re.compile(r"(?:amount|price|fee|balance|cost|money|yuan|fen|金额|余额|费用|单价|实付|退款额)", re.IGNORECASE)
-FLOAT_TYPE_RE = re.compile(r"^(?:float|double|number|float32|float64)$", re.IGNORECASE)
+FLOAT_TYPE_RE = re.compile(r"^(?:float|double|number|float32|float64)(?:\s*\(.*\))?$", re.IGNORECASE)
+IGNORE_PROTO_DIRS = {"node_modules", "dist", "build", ".git", ".next", "__pycache__"}
 
 
 def walk_strings(obj: Any, path: str = "") -> List[Tuple[str, str]]:
@@ -48,7 +49,19 @@ def walk_strings(obj: Any, path: str = "") -> List[Tuple[str, str]]:
 class LintReport:
     def __init__(self) -> None:
         self.findings: List[Dict[str, str]] = []
-        self.stats: Dict[str, Any] = {}
+        self.stats: Dict[str, Any] = {
+            "spec_id": "",
+            "tier": "standard",
+            "product_type": "standard",
+            "entities": 0,
+            "state_machines": 0,
+            "events": 0,
+            "decision_matrices": 0,
+            "use_cases": 0,
+            "triggered_domain_assertions": [],
+            "p0_errors": 0,
+            "p1_warnings": 0,
+        }
 
     def add(self, code: str, severity: str, location: str, message: str, fix_hint: str = "") -> None:
         self.findings.append(
@@ -100,28 +113,41 @@ def check_placeholders_and_ids(spec: Dict[str, Any], report: LintReport) -> None
                 continue
             if iid in seen:
                 report.add("SPEC-ID-02", "P0", f"{section}.{iid}", f"重复的 ID：{iid}")
+            elif not iid.startswith(prefix):
+                report.add(
+                    "SPEC-ID-03",
+                    "P1",
+                    f"{section}.{iid}",
+                    f"ID '{iid}' 建议使用标准前缀 '{prefix}'",
+                    f"将 {iid} 规范化为 {prefix}... 以确保编译与跨脚本追踪一致。",
+                )
             seen.add(iid)
 
 
 def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
-    entity_ids = {e.get("id") for e in (spec.get("entities") or []) if isinstance(e, dict)}
+    entity_ids = {str(e.get("id")) for e in (spec.get("entities") or []) if isinstance(e, dict) and e.get("id")}
     for sm in spec.get("state_machines") or []:
         if not isinstance(sm, dict):
             continue
         sm_id = str(sm.get("id") or "SM_UNKNOWN")
         loc = f"state_machines.{sm_id}"
         ent = sm.get("entity")
-        if ent and entity_ids and ent not in entity_ids:
+        if ent and ent not in entity_ids:
             report.add("SM-REF-01", "P0", loc, f"状态机关联了未定义的实体：{ent}")
 
         states = sm.get("states") or []
         state_map: Dict[str, Dict[str, Any]] = {}
         for st in states:
-            if isinstance(st, dict) and st.get("id"):
-                state_map[str(st["id"])] = st
+            if not isinstance(st, dict) or not st.get("id"):
+                continue
+            sid = str(st["id"])
+            if sid in state_map:
+                report.add("SM-DUP-01", "P0", f"{loc}.states.{sid}", f"状态机内存在重复的状态 ID：{sid}")
+                continue
+            state_map[sid] = st
 
         initial = str(sm.get("initial") or "")
-        terminals = {str(t) for t in (sm.get("terminals") or [])}
+        terminals = {str(t) for t in (sm.get("terminals") or []) if t}
         for sid, st in state_map.items():
             if st.get("type") == "terminal":
                 terminals.add(sid)
@@ -130,11 +156,12 @@ def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
             report.add("SM-INIT-01", "P0", loc, f"状态机初始态 initial='{initial}' 未在 states 中声明")
             continue
 
-        for t in terminals:
+        for t in sorted(terminals):
             if t not in state_map:
                 report.add("SM-TERM-01", "P0", loc, f"终态 '{t}' 未在 states 中声明")
 
         adj: Dict[str, List[Dict[str, Any]]] = {sid: [] for sid in state_map}
+        rev_adj: Dict[str, Set[str]] = {sid: set() for sid in state_map}
         transitions = sm.get("transitions") or []
         for idx, tr in enumerate(transitions):
             if not isinstance(tr, dict):
@@ -150,8 +177,9 @@ def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
             if not str(tr.get("guard") or "").strip():
                 report.add("SM-GUARD-01", "P1", f"{loc}.transitions[{idx}]", f"转换 {src}→{dst} 缺少前置条件 guard")
             adj[src].append(tr)
+            rev_adj[dst].add(src)
 
-        # 1. BFS 可达性检测（孤岛状态）
+        # 1. 正向 BFS 可达性检测（孤岛状态）
         visited: Set[str] = {initial}
         q: deque[str] = deque([initial])
         while q:
@@ -161,8 +189,7 @@ def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
                 if nxt not in visited:
                     visited.add(nxt)
                     q.append(nxt)
-        islands = sorted(set(state_map.keys()) - visited)
-        for isl in islands:
+        for isl in sorted(set(state_map.keys()) - visited):
             report.add(
                 "SM-ISLAND-01",
                 "P0",
@@ -171,11 +198,20 @@ def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
                 "补充到达该状态的合法转换边，或删除冗余状态。",
             )
 
-        # 2. 死锁检测（非终态无出边）
+        # 2. 死锁与终态出边检测
         for sid, st in state_map.items():
-            if sid in terminals:
-                continue
             out_edges = adj.get(sid, [])
+            if sid in terminals:
+                if out_edges:
+                    report.add(
+                        "SM-TERM-02",
+                        "P0",
+                        f"{loc}.states.{sid}",
+                        f"终态 '{sid}' 不应配置出边（当前存在 {len(out_edges)} 条出边）",
+                        "移除终态出边，或将其 type 改为 normal/intermediate 并移出 terminals。",
+                    )
+                continue
+
             if not out_edges:
                 report.add(
                     "SM-DEADLOCK-01",
@@ -184,7 +220,6 @@ def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
                     f"发现死锁状态 '{sid}'（非终态但没有任何出边）",
                     "为该状态补充推进/取消/超时兜底边，或明确将其标记为 terminal。",
                 )
-            # 3. 中间态卡死风险检测（intermediate 必须有 timeout_rule 或反向/失败回滚边）
             if st.get("type") == "intermediate":
                 has_timeout = bool(str(st.get("timeout_rule") or "").strip())
                 has_escape = any(tr.get("is_reverse") or "失败" in str(tr.get("trigger") or "") for tr in out_edges)
@@ -205,18 +240,56 @@ def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
                         "补充异常失败或超时取消的出边。",
                     )
 
+        # 3. 反向可达性检测（非终态陷阱环路 / 活锁：有出边但永远到不了任何终态）
+        valid_terminals = [t for t in terminals if t in state_map]
+        if not valid_terminals and state_map:
+            report.add(
+                "SM-TERM-01",
+                "P0",
+                f"{loc}.terminals",
+                f"状态机 '{sm_id}' 未声明任何有效终态（terminals 为空），所有状态均无法收敛结束",
+                "在 terminals 中明确至少一个终态（如 COMPLETED/CANCELLED/FAILED）。",
+            )
+        elif valid_terminals:
+            can_finish: Set[str] = set(valid_terminals)
+            rq: deque[str] = deque(valid_terminals)
+            while rq:
+                cur = rq.popleft()
+                for prev in rev_adj.get(cur, set()):
+                    if prev not in can_finish:
+                        can_finish.add(prev)
+                        rq.append(prev)
+            for sid in sorted(visited - can_finish):
+                if sid not in terminals and adj.get(sid):
+                    report.add(
+                        "SM-LIVELOCK-01",
+                        "P0",
+                        f"{loc}.states.{sid}",
+                        f"发现活锁/陷阱状态 '{sid}'（存在出边但无法到达任何终态 {valid_terminals}）",
+                        "补充通往正常完成/取消/失败终态的出口边。",
+                    )
+
 
 def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> None:
-    tier = str((spec.get("meta") or {}).get("tier") or "standard").lower()
-    role_ids = {str(r.get("id")) for r in (spec.get("roles") or []) if isinstance(r, dict)}
-    br_ids = {str(b.get("id")) for b in (spec.get("business_rules") or []) if isinstance(b, dict)}
+    raw_tier = str((spec.get("meta") or {}).get("tier") or "Standard")
+    tier = raw_tier.lower()
+    if tier not in ("quick", "standard", "deep"):
+        report.add(
+            "META-TIER-01",
+            "P1",
+            "meta.tier",
+            f"meta.tier 值 '{raw_tier}' 不在合法枚举 Quick / Standard / Deep 内",
+            "请设置为 Quick、Standard 或 Deep。",
+        )
+    role_ids = {str(r.get("id")) for r in (spec.get("roles") or []) if isinstance(r, dict) and r.get("id")}
+    br_ids = {str(b.get("id")) for b in (spec.get("business_rules") or []) if isinstance(b, dict) and b.get("id")}
     evt_map = {str(e.get("id")): e for e in (spec.get("events") or []) if isinstance(e, dict) and e.get("id")}
-    sm_ids = {str(s.get("id")) for s in (spec.get("state_machines") or []) if isinstance(s, dict)}
+    sm_ids = {str(s.get("id")) for s in (spec.get("state_machines") or []) if isinstance(s, dict) and s.get("id")}
 
     # 1. 事件正逆配对与引用检查
     for eid, ev in evt_map.items():
         sm_ref = ev.get("state_machine")
-        if sm_ref and sm_ids and sm_ref not in sm_ids:
+        if sm_ref and sm_ref not in sm_ids:
             report.add("EVT-REF-01", "P0", f"events.{eid}", f"事件引用了不存在的状态机：{sm_ref}")
         for br in ev.get("rules") or []:
             if br not in br_ids:
@@ -243,11 +316,20 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
         dm_id = str(dm.get("id") or "DM_UNKNOWN")
         xs = [str(x) for x in (dm.get("x_values") or [])]
         ys = [str(y) for y in (dm.get("y_values") or [])]
+        if not xs or not ys:
+            report.add(
+                "DM-AXIS-01",
+                "P0",
+                f"decision_matrices.{dm_id}",
+                f"二维决策矩阵 '{dm_id}' 缺少 x_values 或 y_values 维度枚举",
+                "请为二维矩阵同时提供非空的 x_values 与 y_values。",
+            )
+            continue
         cells = dm.get("cells") or {}
         for y in ys:
             for x in xs:
                 key = f"{y}|{x}"
-                val = str(cells.get(key) or "").strip()
+                val = str(cells.get(key) or "").strip() if isinstance(cells, dict) else ""
                 if not val:
                     report.add(
                         "DM-CELL-01",
@@ -266,7 +348,7 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
         prio = str(uc.get("priority") or "P1").upper()
 
         role_ref = uc.get("role")
-        if role_ref and role_ids and role_ref not in role_ids:
+        if role_ref and role_ref not in role_ids:
             report.add("UC-REF-01", "P0", loc, f"用例引用了未定义角色：{role_ref}")
         for br in uc.get("rules") or []:
             if br not in br_ids:
@@ -278,12 +360,13 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
         if prio == "P0":
             excs = uc.get("exceptions") or []
             cats = {str(e.get("category") or "").lower() for e in excs if isinstance(e, dict) and e.get("category")}
-            if len(cats) < 3:
+            min_cats = 1 if tier == "quick" else 3
+            if len(cats) < min_cats:
                 report.add(
                     "UC-EXC-01",
                     "P0",
                     loc,
-                    f"P0 用例 '{uc_id}' 异常分支仅覆盖 {len(cats)} 类（{sorted(cats)}），要求至少覆盖 3 类（data/concurrency/permission/boundary）",
+                    f"P0 用例 '{uc_id}' 异常分支仅覆盖 {len(cats)} 类（{sorted(cats)}），{raw_tier} 档要求至少覆盖 {min_cats} 类（data/concurrency/permission/boundary）",
                     "在 exceptions 中补齐数据异常、并发幂等、越权或极值边界分支。",
                 )
             if not str(uc.get("ui_target") or "").strip():
@@ -296,29 +379,96 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
                 )
 
 
+def _match_keyword(kw: str, text: str) -> bool:
+    """对纯 ASCII 英文短词使用词边界匹配（避免 storage_mb 命中 rag、access_token 命中 token），中文保留子串匹配。"""
+    kl = kw.lower().strip()
+    if not kl:
+        return False
+    if all(ord(ch) < 128 for ch in kl):
+        return bool(re.search(r"(?<![a-z0-9_])" + re.escape(kl) + r"(?![a-z0-9_])", text))
+    return kl in text
+
+
+def _build_domain_signal_text(spec: Dict[str, Any]) -> str:
+    """提取用于行业领域判定的有效需求文本，排除 out_of_scope、被否决方案与 rollout/dependencies 技术降级描述。"""
+    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+    kept_decisions = [
+        d for d in (meta.get("decision_options") or [])
+        if isinstance(d, dict) and str(d.get("decision", "")).strip() not in ("放弃", "否决", "rejected")
+    ]
+    cleaned_meta = {
+        "id": meta.get("id"),
+        "title": meta.get("title"),
+        "domains": meta.get("domains"),
+        "product_type": meta.get("product_type"),
+        "background": meta.get("background"),
+        "objective": meta.get("objective"),
+        "glossary": meta.get("glossary"),
+        "decision_options": kept_decisions,
+        "metrics": meta.get("metrics"),
+    }
+    # 实体字段不引入技术字段名(name)避免干扰，只保留实体名称与字段中文说明
+    cleaned_entities = []
+    for ent in spec.get("entities") or []:
+        if not isinstance(ent, dict):
+            continue
+        cleaned_entities.append(
+            {
+                "id": ent.get("id"),
+                "name": ent.get("name"),
+                "fields": [
+                    {"description": f.get("description")}
+                    for f in (ent.get("fields") or [])
+                    if isinstance(f, dict)
+                ],
+            }
+        )
+    signal_obj = {
+        "meta": cleaned_meta,
+        "ai_spec": spec.get("ai_spec"),
+        "roles": spec.get("roles"),
+        "entities": cleaned_entities,
+        "state_machines": spec.get("state_machines"),
+        "events": spec.get("events"),
+        "decision_matrices": spec.get("decision_matrices"),
+        "business_rules": spec.get("business_rules"),
+        "use_cases": spec.get("use_cases"),
+    }
+    return json.dumps(signal_obj, ensure_ascii=False).lower()
+
+
 def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> List[str]:
     if not ASSERTIONS_FILE.exists():
         return []
     cfg = loads_yaml(ASSERTIONS_FILE.read_text(encoding="utf-8")) or {}
     assertions = cfg.get("assertions") or []
 
-    full_text = json.dumps(spec, ensure_ascii=False).lower()
-    meta = spec.get("meta") or {}
+    signal_text = _build_domain_signal_text(spec)
+    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     declared_domains = {str(d).lower() for d in (meta.get("domains") or [])}
     product_type = str(meta.get("product_type") or "standard").lower()
     is_ai_product = product_type == "ai" or bool(spec.get("ai_spec")) or "ai_product" in declared_domains
     triggered: List[str] = []
 
     for rule in assertions:
+        if not isinstance(rule, dict) or not rule.get("id"):
+            continue
         rid = str(rule["id"])
         sev = str(rule.get("severity") or "P0")
-        kws = [str(k).lower() for k in (rule.get("trigger_keywords") or [])]
-        sec_kws = [str(k).lower() for k in (rule.get("secondary_keywords") or [])]
+        kws = [str(k) for k in (rule.get("trigger_keywords") or [])]
+        sec_kws = [str(k) for k in (rule.get("secondary_keywords") or [])]
+        rule_domain = str(rule.get("domain", "")).lower()
 
-        primary_hit = any(k in full_text for k in kws) or (str(rule.get("domain", "")).lower() in declared_domains and not sec_kws)
+        # AI 专属断言（如 DOM-AI-03/04）仅在 AI 产品或显式 AI 上下文下触发，避免“引用/自动执行/知识库”误杀传统业务 PRD
+        if rule_domain == "ai_product" and not is_ai_product:
+            ai_explicit = any(_match_keyword(k, signal_text) for k in ("llm", "大模型", "rag", "agent", "prompt", "aigc", "mcp", "function calling", "向量检索"))
+            if not ai_explicit:
+                continue
+
+        primary_hit = any(_match_keyword(k, signal_text) for k in kws) or (rule_domain in declared_domains and not sec_kws)
         if is_ai_product and rid in ("DOM-AI-01", "DOM-AI-02", "DOM-AI-05"):
             primary_hit = True
-        secondary_hit = (not sec_kws) or any(k in full_text for k in sec_kws)
+        secondary_hit = (not sec_kws) or any(_match_keyword(k, signal_text) for k in sec_kws)
         if not (primary_hit and secondary_hit):
             continue
         triggered.append(rid)
@@ -326,14 +476,19 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> List[st
         ctype = rule.get("check_type")
         if ctype == "no_float_money":
             for ent in spec.get("entities") or []:
+                if not isinstance(ent, dict):
+                    continue
                 for fld in (ent.get("fields") or []):
+                    if not isinstance(fld, dict):
+                        continue
                     fname = str(fld.get("name") or "")
                     ftype = str(fld.get("type") or "")
                     if MONEY_FIELD_RE.search(fname) and FLOAT_TYPE_RE.match(ftype):
                         report.add(rid, sev, f"entities.{ent.get('id')}.{fname}", rule["description"], rule.get("fix_hint", ""))
 
         elif ctype == "require_idempotency_key":
-            has_idem = any(str(e.get("idempotency_key") or "").strip() for e in (spec.get("entities") or []) if isinstance(e, dict))
+            entities = [e for e in (spec.get("entities") or []) if isinstance(e, dict)]
+            has_idem = any(str(e.get("idempotency_key") or "").strip() for e in entities)
             if not has_idem:
                 report.add(rid, sev, "entities", rule["description"], rule.get("fix_hint", ""))
 
@@ -343,7 +498,7 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> List[st
 
         elif ctype == "require_reverse_compensation_and_negative_handling":
             rev_events = [e for e in (spec.get("events") or []) if isinstance(e, dict) and e.get("direction") == "reverse"]
-            has_neg_policy = any(k in full_text for k in ("负分", "负数", "冻结", "拦截", "扣为0", "不足"))
+            has_neg_policy = any(k in signal_text for k in ("负分", "负数", "冻结", "扣为0", "允许记负", "余额不足时"))
             if not rev_events or not has_neg_policy:
                 report.add(rid, sev, "events", rule["description"], rule.get("fix_hint", ""))
 
@@ -351,6 +506,7 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> List[st
             has_warn_state = any(
                 st.get("type") == "warning" or "预警" in str(st.get("label") or "")
                 for sm in (spec.get("state_machines") or [])
+                if isinstance(sm, dict)
                 for st in (sm.get("states") or [])
                 if isinstance(st, dict)
             )
@@ -362,10 +518,14 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> List[st
             inter_states = [
                 (sm.get("id"), st)
                 for sm in (spec.get("state_machines") or [])
+                if isinstance(sm, dict)
                 for st in (sm.get("states") or [])
                 if isinstance(st, dict) and st.get("type") == "intermediate"
             ]
-            if inter_states and not any(str(st.get("timeout_rule") or "").strip() for _, st in inter_states):
+            has_any_timeout = any(str(st.get("timeout_rule") or "").strip() for _, st in inter_states) or any(
+                k in signal_text for k in ("超时自动取消", "超时释放", "自动关单", "ttl")
+            )
+            if not has_any_timeout:
                 report.add(rid, sev, "state_machines", rule["description"], rule.get("fix_hint", ""))
 
         elif ctype == "require_reverse_event_for_erp":
@@ -375,25 +535,29 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> List[st
 
         elif ctype == "require_concurrency_exception":
             p0_ucs = [u for u in (spec.get("use_cases") or []) if isinstance(u, dict) and str(u.get("priority", "")).upper() == "P0"]
-            has_conc = any(
-                str(ex.get("category", "")).lower() == "concurrency"
+            missing_conc_ucs = [
+                str(u.get("id"))
                 for u in p0_ucs
-                for ex in (u.get("exceptions") or [])
-                if isinstance(ex, dict)
-            )
-            if p0_ucs and not has_conc:
-                report.add(rid, sev, "use_cases", rule["description"], rule.get("fix_hint", ""))
+                if not any(
+                    str(ex.get("category", "")).lower() == "concurrency"
+                    for ex in (u.get("exceptions") or [])
+                    if isinstance(ex, dict)
+                )
+            ]
+            if p0_ucs and missing_conc_ucs:
+                report.add(rid, sev, f"use_cases({','.join(missing_conc_ucs)})", rule["description"], rule.get("fix_hint", ""))
 
         elif ctype == "require_tenant_isolation":
-            has_tenant_field = any(
-                "tenant" in str(f.get("name") or "").lower()
-                for e in (spec.get("entities") or [])
-                for f in (e.get("fields") or [])
-                if isinstance(f, dict)
-            )
+            ents = [e for e in (spec.get("entities") or []) if isinstance(e, dict)]
+            missing_tenant_ents = [
+                str(e.get("id"))
+                for e in ents
+                if not any("tenant" in str(f.get("name") or "").lower() for f in (e.get("fields") or []) if isinstance(f, dict))
+            ]
             has_tenant_scope = any("租户" in str(r.get("data_scope") or "") for r in (spec.get("roles") or []) if isinstance(r, dict))
-            if not (has_tenant_field and has_tenant_scope):
-                report.add(rid, sev, "roles/entities", rule["description"], rule.get("fix_hint", ""))
+            if not ents or missing_tenant_ents or not has_tenant_scope:
+                loc = f"entities({','.join(missing_tenant_ents)})" if missing_tenant_ents else "roles/entities"
+                report.add(rid, sev, loc, rule["description"], rule.get("fix_hint", ""))
 
         elif ctype == "require_ai_spec_block":
             ai_spec = spec.get("ai_spec")
@@ -415,8 +579,14 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> List[st
         elif ctype == "require_ai_tool_human_confirm":
             ai_spec = spec.get("ai_spec") if isinstance(spec.get("ai_spec"), dict) else {}
             tools = ai_spec.get("agent_tools") or []
-            write_tools = [t for t in tools if isinstance(t, dict) and str(t.get("access") or "").lower() in ("write", "write_high_risk", "mutate")]
-            if write_tools:
+            write_tools = [
+                t for t in tools
+                if isinstance(t, dict)
+                and str(t.get("access") or "").lower() in ("write", "write_high_risk", "mutate", "delete", "execute", "read_write")
+            ]
+            if not tools:
+                report.add(rid, sev, "ai_spec.agent_tools", rule["description"], rule.get("fix_hint", ""))
+            elif write_tools:
                 missing_confirm = any(t.get("require_human_confirm") is not True for t in write_tools)
                 missing_steps = any(not t.get("max_steps") for t in write_tools)
                 if missing_confirm or missing_steps:
@@ -429,20 +599,62 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> List[st
             if not mr.get("fallback_model") or not cs.get("max_tokens_per_run"):
                 report.add(rid, sev, "ai_spec.model_routing/cost_sla", rule["description"], rule.get("fix_hint", ""))
 
+        elif ctype == "require_fintech_idempotency_and_repay_order":
+            entities = [e for e in (spec.get("entities") or []) if isinstance(e, dict)]
+            has_idem = any(str(e.get("idempotency_key") or "").strip() for e in entities)
+            rules_text = json.dumps(spec.get("business_rules") or [], ensure_ascii=False).lower()
+            has_repay = any(k in rules_text for k in ("冲账顺序", "先息后本", "先罚息", "罚息", "银行家", "decimal", "精度", "整数分"))
+            if not has_idem or not has_repay:
+                report.add(rid, sev, "entities/business_rules", rule["description"], rule.get("fix_hint", ""))
+
+        elif ctype == "require_dual_role_review":
+            roles = [r for r in (spec.get("roles") or []) if isinstance(r, dict)]
+            has_sep = any(str(r.get("approval_separation") or "").strip() not in ("", "无", "-") for r in roles)
+            if len(roles) < 2 and not has_sep:
+                report.add(rid, sev, "roles", rule["description"], rule.get("fix_hint", ""))
+
+        elif ctype == "require_gov_sla_pause_rule":
+            sm_rules_text = json.dumps(
+                {"state_machines": spec.get("state_machines") or [], "business_rules": spec.get("business_rules") or []},
+                ensure_ascii=False,
+            ).lower()
+            has_pause = any(k in sm_rules_text for k in ("暂停", "中止", "扣除时限", "不计入", "挂起计时"))
+            roles = [r for r in (spec.get("roles") or []) if isinstance(r, dict)]
+            has_sep = len(roles) >= 2 or any(str(r.get("approval_separation") or "").strip() not in ("", "无", "-") for r in roles)
+            if not has_pause or not has_sep:
+                report.add(rid, sev, "state_machines/business_rules/roles", rule["description"], rule.get("fix_hint", ""))
+
     return triggered
 
 
 def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: LintReport) -> Dict[str, Any]:
     p0_ucs = [str(u.get("id")) for u in (spec.get("use_cases") or []) if isinstance(u, dict) and str(u.get("priority", "")).upper() == "P0"]
     found_ucs: Set[str] = set()
-    if proto_dir.exists():
-        for ext in ("*.tsx", "*.jsx", "*.vue", "*.ts", "*.js", "*.html"):
-            for fp in proto_dir.rglob(ext):
-                if "node_modules" in fp.parts or "dist" in fp.parts:
-                    continue
-                txt = fp.read_text(encoding="utf-8", errors="ignore")
-                for m in re.findall(r'(?:data-uc|ucId|uc-id)\s*=\s*["\'](UC-[A-Za-z0-9_-]+)["\']', txt):
-                    found_ucs.add(m)
+    if not proto_dir.exists() or not proto_dir.is_dir():
+        report.add(
+            "PROTO-DIR-01",
+            "P1",
+            str(proto_dir),
+            f"指定的原型目录不存在：{proto_dir}",
+            "确认 --prototype-dir 路径是否正确。",
+        )
+        return {"p0_total": len(p0_ucs), "covered": 0, "missing": p0_ucs, "coverage_pct": 0.0, "dir_exists": False}
+
+    uc_pattern = re.compile(
+        r"""(?:data-uc|ucId|uc-id)\s*(?:=|:)\s*(?:\{\s*)?["']+(UC-[A-Za-z0-9_-]+)["']+"""
+    )
+    for ext in ("*.tsx", "*.jsx", "*.vue", "*.ts", "*.js", "*.html"):
+        for fp in proto_dir.rglob(ext):
+            try:
+                rel_parts = fp.relative_to(proto_dir).parts
+            except ValueError:
+                continue
+            if any(part in IGNORE_PROTO_DIRS for part in rel_parts):
+                continue
+            txt = fp.read_text(encoding="utf-8", errors="ignore")
+            for m in uc_pattern.findall(txt):
+                found_ucs.add(m)
+
     missing = [u for u in p0_ucs if u not in found_ucs]
     for m_uc in missing:
         report.add(
@@ -453,14 +665,23 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
             f"在对应页面组件中添加 UseCaseBadge（ucId=\"{m_uc}\"）。",
         )
     cov = (len(p0_ucs) - len(missing)) / len(p0_ucs) * 100.0 if p0_ucs else 100.0
-    return {"p0_total": len(p0_ucs), "covered": len(p0_ucs) - len(missing), "missing": missing, "coverage_pct": round(cov, 1)}
+    return {"p0_total": len(p0_ucs), "covered": len(p0_ucs) - len(missing), "missing": missing, "coverage_pct": round(cov, 1), "dir_exists": True}
 
 
 def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
     report = LintReport()
-    spec = loads_yaml(spec_path.read_text(encoding="utf-8"))
+    try:
+        spec = loads_yaml(spec_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        report.add("SPEC-PARSE-01", "P0", str(spec_path), f"Spec YAML 解析失败：{exc}")
+        report.stats["p0_errors"] = report.p0_count
+        report.stats["p1_warnings"] = report.p1_count
+        return report
+
     if not isinstance(spec, dict):
         report.add("SPEC-PARSE-01", "P0", str(spec_path), "Spec YAML 根节点必须为对象")
+        report.stats["p0_errors"] = report.p0_count
+        report.stats["p1_warnings"] = report.p1_count
         return report
 
     check_placeholders_and_ids(spec, report)
@@ -468,10 +689,13 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
     check_referential_integrity(spec, report)
     triggered = check_domain_assertions(spec, report)
 
+    proto_cov = check_prototype_coverage(spec, proto_dir, report) if proto_dir is not None else None
+    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+
     report.stats = {
-        "spec_id": (spec.get("meta") or {}).get("id", ""),
-        "tier": (spec.get("meta") or {}).get("tier", "standard"),
-        "product_type": (spec.get("meta") or {}).get("product_type", "standard"),
+        "spec_id": meta.get("id", ""),
+        "tier": meta.get("tier", "standard"),
+        "product_type": meta.get("product_type", "standard"),
         "entities": len(spec.get("entities") or []),
         "state_machines": len(spec.get("state_machines") or []),
         "events": len(spec.get("events") or []),
@@ -481,8 +705,8 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
         "p0_errors": report.p0_count,
         "p1_warnings": report.p1_count,
     }
-    if proto_dir is not None:
-        report.stats["prototype_coverage"] = check_prototype_coverage(spec, proto_dir, report)
+    if proto_cov is not None:
+        report.stats["prototype_coverage"] = proto_cov
     return report
 
 
@@ -511,6 +735,9 @@ def main() -> int:
             f"{st['decision_matrices']} 二维矩阵 / {st['use_cases']} 用例"
         )
         print(f"   命中行业红线断言：{', '.join(st['triggered_domain_assertions']) or '无'}")
+        if "prototype_coverage" in st:
+            pc = st["prototype_coverage"]
+            print(f"   原型 P0 UC 覆盖率：{pc['covered']}/{pc['p0_total']} ({pc['coverage_pct']}%)")
         if not report.findings:
             print("✅ 校验通过：0 P0 阻断错误，0 P1 警告！")
         else:

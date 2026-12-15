@@ -42,17 +42,26 @@ domain:
           - "3. 审批通过后触发历史数据回刷，并向订阅该看板的负责人发送口径变更通知"
     state_machines:
       - entity: "ETL 调度实例（ENT_ETL_RUN）"
+        initial: "waiting_upstream"
+        terminals: ["success", "dq_blocked", "failed"]
         states: ["waiting_upstream", "queued", "running", "dq_checking", "success", "dq_blocked", "failed"]
         transitions:
           - from: "waiting_upstream"
             to: "queued"
             trigger: "上游依赖分区全部就绪"
+          - from: "waiting_upstream"
+            to: "failed"
+            trigger: "等待上游依赖超 SLA 窗口"
+            postaction: "触发看板延迟告警，保留昨日快照"
           - from: "queued"
             to: "running"
             trigger: "调度引擎分配计算资源"
           - from: "running"
             to: "dq_checking"
             trigger: "计算完成，进入数据质量 DQC 校验"
+          - from: "running"
+            to: "failed"
+            trigger: "SQL/计算节点执行报错或超时"
           - from: "dq_checking"
             to: "success"
             trigger: "主键唯一/非空/波动阈值全部通过"

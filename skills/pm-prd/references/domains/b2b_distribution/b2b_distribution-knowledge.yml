@@ -43,6 +43,8 @@ domain:
           - "4. 信用不足或存在逾期时，阻断下单或转为“超额特批审批流”，审批通过后才允许锁库发货"
     state_machines:
       - entity: "B2B 应收账单（ENT_AR_STATEMENT）"
+        initial: "draft"
+        terminals: ["paid"]
         states: ["draft", "sent_to_dealer", "disputed", "confirmed", "partially_paid", "paid", "overdue"]
         transitions:
           - from: "draft"
@@ -63,10 +65,20 @@ domain:
           - from: "partially_paid"
             to: "paid"
             trigger: "尾款结清"
+          - from: "partially_paid"
+            to: "overdue"
+            trigger: "超过账期到期日仍有未结清尾款"
+            postaction: "自动冻结该经销商新增信用下单权限"
           - from: "confirmed"
             to: "overdue"
             trigger: "超过账期到期日仍未结清"
             postaction: "自动冻结该经销商新增信用下单权限"
+          - from: "overdue"
+            to: "partially_paid"
+            trigger: "催收后核销部分逾期款项"
+          - from: "overdue"
+            to: "paid"
+            trigger: "逾期本息及违约金全额结清（自动解冻信用额度）"
 
   part5_solution:
     description: "B2B 分销核心最佳实践与避坑清单"

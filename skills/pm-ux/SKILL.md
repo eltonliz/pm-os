@@ -9,10 +9,7 @@ description: 交互设计规范、C/B 端设计语言决策、信息架构、状
 
 ## 1. 按需参考内置设计库
 
-按当前页面类型查阅本 Skill `references/` 下的 7 份规范：
-- 视觉与组件基线：`references/design-system.yml`、`references/ux-guidelines.yml`、`references/ui-components.yml`
-- 导航与标杆参考：`references/mobile-navigation-standards.yml`、`references/page-benchmark-standards.yml`
-- 状态与显隐硬规则：`references/state-machine-page-standards.yml`、`references/component-visibility-standards.yml`
+按当前页面类型查阅本 Skill `references/ux-standards.yml`（PM-OS 3.0 统一 UX 规范：含 C/B 端设计语言决策、状态机→界面映射、隐藏/置灰权限边界、四态契约、AI 流式交互与移动端适配）。
 
 ## 2. 六步工程级交互规范
 

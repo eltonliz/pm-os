@@ -43,6 +43,8 @@ domain:
           - "4. 办结签发电子批文并加盖电子印章，同步推送“好差评”评价与电子档案归档（永久或法定年限不可篡改）"
     state_machines:
       - entity: "政务办件单（ENT_GOV_CASE）"
+        initial: "submitted"
+        terminals: ["rejected_closed", "archived"]
         states: ["submitted", "pre_checking", "supplement_paused", "accepted", "reviewing", "special_proc_paused", "approved_issued", "rejected_closed", "archived"]
         transitions:
           - from: "submitted"
@@ -52,10 +54,16 @@ domain:
             to: "supplement_paused"
             trigger: "材料缺漏出具一次性补正告知"
             postaction: "暂停承诺办结计时器"
+          - from: "pre_checking"
+            to: "rejected_closed"
+            trigger: "不符合法定受理条件出具不予受理决定书"
           - from: "supplement_paused"
             to: "accepted"
             trigger: "申请人补齐材料重新提交"
             postaction: "恢复计时器"
+          - from: "supplement_paused"
+            to: "rejected_closed"
+            trigger: "超过法定补正时限未提交材料视同撤回"
           - from: "pre_checking"
             to: "accepted"
             trigger: "形式审查通过正式受理"
@@ -73,6 +81,9 @@ domain:
           - from: "reviewing"
             to: "approved_issued"
             trigger: "终审通过并加盖电子印章"
+          - from: "reviewing"
+            to: "rejected_closed"
+            trigger: "实质审查不通过出具不予许可决定书"
           - from: "approved_issued"
             to: "archived"
             trigger: "办件卷宗自动归档（符合档号与 OFD 版式规范）"

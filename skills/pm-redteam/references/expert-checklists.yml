@@ -1,19 +1,10 @@
 # ============================================
-# 专家盲区检查清单库 V1.0.0 (V8 适配版)
-# ============================================
-# 定位：需求分析阶段的行业经验驱动盲区发现
-# 用法：BA Agent 在需求分析过程中按清单逐项审查 → 发现盲区 → 给出建议方案 → 用户确认后补充
-# 原则：AI按清单逐项审查 → 发现盲区 → 给出建议方案 → 用户确认
-# 适配说明：从 V6 迁移，去除 V6 的 3 态确认交互逻辑、环节化扫盲矩阵引用，
-#           保留 18 专家 × 21 盲区的检查清单核心内容
+# PM-OS 3.0 专家盲区检查清单库
+# 由 pm-redteam 与 6 个只读审查 Subagent 按需查阅，补充垂直行业攻击面
 # ============================================
 
-version: "1.0.0"
-created: "2026-08-04"
-description: |
-  18个领域专家 × 21类盲区的检查清单库。
-  AI根据需求内容自动匹配专家类型，按清单逐项审查，
-  发现盲区后给出建议方案，用户确认后BA补充到产物。
+version: "3.0.0"
+description: "垂直行业与工程专项盲区检查清单（涵盖交易/支付/库存/营销/权限/AI/强监管B端）"
 
 # ============================================
 # 专家匹配规则（AI根据需求关键词自动匹配专家）
@@ -49,7 +40,11 @@ expert_matching:
     - keywords: ["登录", "注册", "认证", "密码"]
       experts: ["member", "security"]
     - keywords: ["对账", "结算", "发票", "财务"]
-      experts: ["finance", "payment"]
+      experts: ["finance", "payment", "compliance_b2b"]
+    - keywords: ["AI", "LLM", "大模型", "RAG", "Agent", "Copilot", "Prompt", "MCP", "智能体"]
+      experts: ["ai_llm", "security", "qa", "architecture"]
+    - keywords: ["金融", "信贷", "放款", "医疗", "处方", "政务", "办件", "跨境", "报关", "教培", "预收款"]
+      experts: ["compliance_b2b", "security", "legal"]
     - keywords: ["迭代", "变更", "升级", "迁移"]
       experts: ["ALL"]
   default_experts: ["architecture", "security", "qa"]
@@ -81,7 +76,7 @@ blindspot_categories:
   data_lifecycle: { id: "U", name: "数据生命周期盲区", examples: "产生/使用/变更/归档/删除" }
 
 # ============================================
-# 18个专家盲区检查清单
+# 20个专家盲区检查清单
 # ============================================
 experts:
 
@@ -414,209 +409,30 @@ experts:
         items:
           - { id: "LE-03", check: "操作审计日志（关键操作是否记录？可追溯？）", severity: "P1" }
 
-# ============================================
-# 迭代涟漪效应检查（迭代需求专用）
-# ============================================
-ripple_effect_check:
-  description: |
-    迭代需求专用：一个变更触发多领域连锁评估。
-    当--type=迭代或变更时，除常规专家审查外，额外执行涟漪效应分析。
-  trigger: "requirement_type in [迭代, 变更]"
-  flow:
-    - step: 1
-      action: "识别变更内容（改了什么？状态机/字段/规则/接口）"
-    - step: 2
-      action: "匹配受影响领域（改订单状态→电商/库存/财务/数据/客服/物流）"
-    - step: 3
-      action: "每个受影响领域由对应专家评估旧需求影响"
-      examples:
-        - "电商专家：旧用例的取消/退款流程是否受影响？"
-        - "财务专家：旧对账逻辑是否受影响？"
-        - "数据专家：旧统计指标口径是否受影响？"
-        - "库存专家：旧库存预占逻辑是否受影响？"
-    - step: 4
-      action: "输出涟漪影响清单（受影响的旧用例/旧状态/旧指标/旧规则）"
 
-# ============================================
-# 需求隐性冲突检查
-# ============================================
-requirement_conflict_check:
-  description: |
-    不同需求方的需求组合后可能产生矛盾。
-    AI检查当前需求与已有需求是否有隐性冲突。
-  trigger: "always"
-  check_items:
-    - { id: "RC-01", check: "效率vs安全冲突（批量操作+每步审批=体验极差）", severity: "P1" }
-    - { id: "RC-02", check: "灵活性vs一致性冲突（可配置+强制规则=矛盾）", severity: "P1" }
-    - { id: "RC-03", check: "实时性vs准确性冲突（实时统计+精确对账=不可能同时）", severity: "P2" }
+  ai_llm:
+    name: "AI 大模型与 Agent 安全专家"
+    domains: ["AI", "LLM", "RAG", "Agent", "Copilot"]
+    check_dimensions:
+      - dimension: "权限与注入防线"
+        category: "B"
+        items:
+          - { id: "AI-01", check: "RAG 是否执行检索前权限过滤（Pre-filtering ACL），而非先召回 Top-K 再过滤", severity: "P0" }
+          - { id: "AI-02", check: "检索到的外部网页/文档是否隔离防间接 Prompt 注入，禁止直接触发写操作工具", severity: "P0" }
+          - { id: "AI-03", check: "Agent 写/资金/外发高危工具是否强制 Human-in-the-loop 二次确认与 max_steps 熔断", severity: "P0" }
+      - dimension: "评测与成本防线"
+        category: "F"
+        items:
+          - { id: "AI-04", check: "是否定义黄金评测集定量上线门禁（Faithfulness/拒答率）与未达标阻断", severity: "P0" }
+          - { id: "AI-05", check: "是否配置主备模型超时降级与单次/租户日 Token 预算熔断", severity: "P1" }
 
-# ============================================
-# AI建议方案模板
-# ============================================
-suggestion_template:
-  format: |
-    每个发现的盲区，AI给出建议方案：
-    - 2-3个可选方案（含利弊分析+实现复杂度+适用场景）
-    - AI推荐方案（基于需求内容评估）
-    - 自定义选项（成员可自行描述方案）
-  structure:
-    blindspot_id: "MK-01"
-    expert: "marketing"
-    description: "防刷机制未定义"
-    severity: "P0"
-    suggestions:
-      - solution: "方案A：限频+限人"
-        pros: ["实现简单（3天）", "覆盖大部分场景"]
-        cons: ["无法防设备刷"]
-        complexity: "低"
-        suitable: "内部活动/低风险场景"
-        recommended: true
-      - solution: "方案B：设备指纹+IP限制"
-        pros: ["防刷效果好"]
-        cons: ["实现复杂（7天）", "可能误杀正常用户"]
-        complexity: "中"
-        suitable: "公开活动/高价值奖品"
-        recommended: false
-      - solution: "方案C：风控引擎（综合评分）"
-        pros: ["最精准"]
-        cons: ["实现最复杂（14天）", "需要积累风控数据"]
-        complexity: "高"
-        suitable: "长期运营的高风险活动"
-        recommended: false
-
-# ============================================
-# 场景级检查清单（BA 场景挖掘阶段使用——宏观场景完整性检查）
-# ============================================
-# 审查对象：需求描述+旅行地图+初步场景清单（宏观）
-# 审查目标：发现遗漏的场景/流程/维度
-# 补充方式：补充场景清单（不是补充用例），用例设计时自然包含
-scene_level_checklists:
-  ecommerce_scene:
-    expert: "电商交易专家"
-    checks:
-      - { id: "EC-S01", check: "有没有考虑取消订单场景？（支付前/支付后/发货前/发货后）", severity: "P0" }
-      - { id: "EC-S02", check: "有没有考虑退款场景？（全额/部分/多次）", severity: "P0" }
-      - { id: "EC-S03", check: "有没有考虑超时处理场景？（支付超时/确认收货超时）", severity: "P1" }
-      - { id: "EC-S04", check: "有没有考虑并发下单场景？（同一商品多人/同一用户多端）", severity: "P0" }
-
-  live_scene:
-    expert: "直播/录播/点播专家"
-    checks:
-      - { id: "LV-S01", check: "有没有考虑断流重连场景？", severity: "P0" }
-      - { id: "LV-S02", check: "有没有考虑主播异常退出场景？", severity: "P0" }
-      - { id: "LV-S03", check: "有没有考虑封禁与解禁场景？", severity: "P0" }
-      - { id: "LV-S04", check: "有没有考虑录播转点播场景？", severity: "P1" }
-
-  marketing_scene:
-    expert: "营销活动专家"
-    checks:
-      - { id: "MK-S01", check: "有没有考虑防刷场景？（限频/限人/设备指纹）", severity: "P0" }
-      - { id: "MK-S02", check: "有没有考虑预算超限场景？（总预算/日预算/超限降级）", severity: "P0" }
-      - { id: "MK-S03", check: "有没有考虑活动叠加场景？（叠加规则/互斥规则）", severity: "P1" }
-      - { id: "MK-S04", check: "有没有考虑商品下架联动场景？（活动中商品下架如何处理）", severity: "P0" }
-      - { id: "MK-S05", check: "有没有考虑奖励异常场景？（发奖失败/重复发奖/奖品超发）", severity: "P1" }
-
-  data_scene:
-    expert: "数据/报表专家"
-    checks:
-      - { id: "DT-S01", check: "有没有考虑统计指标定义场景？（口径/时间维度/一致性）", severity: "P0" }
-      - { id: "DT-S02", check: "有没有考虑迭代影响旧报表场景？（改了状态机，历史统计是否需重算）", severity: "P0" }
-      - { id: "DT-S03", check: "有没有考虑历史数据迁移场景？（新增字段，历史数据如何补值）", severity: "P0" }
-      - { id: "DT-S04", check: "有没有考虑数据归档/过期场景？", severity: "P2" }
-
-  finance_scene:
-    expert: "财务专家"
-    checks:
-      - { id: "FN-S01", check: "有没有考虑对账场景？（平台vs渠道vs商家三方对账）", severity: "P0" }
-      - { id: "FN-S02", check: "有没有考虑结算周期场景？（T+1/T+7/月结/退款扣减）", severity: "P0" }
-      - { id: "FN-S03", check: "有没有考虑发票场景？（开票/红冲/作废）", severity: "P1" }
-
-  inventory_scene:
-    expert: "库存/进销存专家"
-    checks:
-      - { id: "IV-S01", check: "有没有考虑库存预占场景？（下单预占→支付确认→超时释放）", severity: "P0" }
-      - { id: "IV-S02", check: "有没有考虑多仓库存场景？（分仓/调拨/安全库存）", severity: "P1" }
-      - { id: "IV-S03", check: "有没有考虑并发防超卖场景？（分布式锁/乐观锁）", severity: "P0" }
-
-  procurement_scene:
-    expert: "采购专家"
-    checks:
-      - { id: "PC-S01", check: "有没有考虑审批超时场景？（审批人不在/自动通过/升级）", severity: "P1" }
-      - { id: "PC-S02", check: "有没有考虑供应商异常场景？（停产/涨价/资质过期）", severity: "P1" }
-      - { id: "PC-S03", check: "有没有考虑部分到货场景？（催货/自动拆单）", severity: "P1" }
-
-  architecture_scene:
-    expert: "架构专家"
-    checks:
-      - { id: "AR-S01", check: "有没有考虑服务宕机降级场景？", severity: "P0" }
-      - { id: "AR-S02", check: "有没有考虑定时任务宕机补偿场景？", severity: "P0" }
-      - { id: "AR-S03", check: "有没有考虑消息队列积压/幂等场景？", severity: "P0" }
-      - { id: "AR-S04", check: "有没有考虑接口超时降级场景？", severity: "P0" }
-      - { id: "AR-S05", check: "有没有考虑高并发限流场景？", severity: "P0" }
-      - { id: "AR-S06", check: "有没有考虑大数据量性能场景？（列表10万条/批量导入1万条）", severity: "P1" }
-
-  security_scene:
-    expert: "安全专家"
-    checks:
-      - { id: "SE-S01", check: "有没有考虑敏感数据脱敏场景？（手机号/身份证/银行卡）", severity: "P0" }
-      - { id: "SE-S02", check: "有没有考虑接口防重放/签名验证场景？", severity: "P1" }
-      - { id: "SE-S03", check: "有没有考虑水平/垂直越权场景？", severity: "P0" }
-      - { id: "SE-S04", check: "有没有考虑多租户数据隔离场景？", severity: "P0" }
-
-  qa_scene:
-    expert: "QA专家"
-    checks:
-      - { id: "QA-S01", check: "有没有考虑边界值场景？（0/1/最大/null/空）", severity: "P1" }
-      - { id: "QA-S02", check: "有没有考虑状态机死状态/不可达状态场景？", severity: "P0" }
-      - { id: "QA-S03", check: "有没有考虑并发竞态场景？", severity: "P1" }
-
-  customer_service_scene:
-    expert: "客服/售后专家"
-    checks:
-      - { id: "CS-S01", check: "有没有考虑工单SLA超时场景？", severity: "P1" }
-      - { id: "CS-S02", check: "有没有考虑售后退换货场景？", severity: "P1" }
-
-  member_scene:
-    expert: "会员/用户专家"
-    checks:
-      - { id: "MB-S01", check: "有没有考虑积分并发扣减场景？", severity: "P0" }
-      - { id: "MB-S02", check: "有没有考虑积分过期处理场景？", severity: "P1" }
-      - { id: "MB-S03", check: "有没有考虑异常登录检测场景？", severity: "P1" }
-
-  logistics_scene:
-    expert: "物流/配送专家"
-    checks:
-      - { id: "LG-S01", check: "有没有考虑丢件/破损/拒收场景？", severity: "P1" }
-      - { id: "LG-S02", check: "有没有考虑改地址场景？（发货前/发货中/发货后）", severity: "P1" }
-
-  content_scene:
-    expert: "内容/审核专家"
-    checks:
-      - { id: "CT-S01", check: "有没有考虑内容审核场景？（机审+人审/积压处理）", severity: "P0" }
-      - { id: "CT-S02", check: "有没有考虑违规处理场景？（警告/删除/封禁/申诉）", severity: "P1" }
-
-  social_scene:
-    expert: "社交/互动专家"
-    checks:
-      - { id: "SO-S01", check: "有没有考虑消息顺序/离线消息场景？", severity: "P1" }
-      - { id: "SO-S02", check: "有没有考虑互动防刷场景？（批量点赞/灌水评论）", severity: "P1" }
-
-  payment_scene:
-    expert: "支付/结算专家"
-    checks:
-      - { id: "PY-S01", check: "有没有考虑重复支付场景？", severity: "P0" }
-      - { id: "PY-S02", check: "有没有考虑退款失败场景？", severity: "P0" }
-      - { id: "PY-S03", check: "有没有考虑分账失败场景？", severity: "P1" }
-
-  operations_scene:
-    expert: "运营/DevOps专家"
-    checks:
-      - { id: "OP-S01", check: "有没有考虑运营配置防呆场景？", severity: "P1" }
-      - { id: "OP-S02", check: "有没有考虑埋点定义场景？", severity: "P2" }
-      - { id: "OP-S03", check: "有没有考虑监控告警场景？", severity: "P1" }
-
-  legal_scene:
-    expert: "法务/合规专家"
-    checks:
-      - { id: "LE-S01", check: "有没有考虑个人信息合规场景？", severity: "P1" }
-      - { id: "LE-S02", check: "有没有考虑操作审计日志场景？", severity: "P1" }
+  compliance_b2b:
+    name: "强监管 B 端合规专家（金融/医疗/财税/政务/跨境）"
+    domains: ["金融", "信贷", "医疗", "政务", "发票", "财务", "跨境"]
+    check_dimensions:
+      - dimension: "三权分立与不可篡改"
+        category: "Q"
+        items:
+          - { id: "CP-01", check: "资金/信贷/政务/财税关键操作是否强制操作/审核/对账分离，且账本凭证 Append-Only 红冲", severity: "P0" }
+          - { id: "CP-02", check: "医疗电子处方是否强制医生+药师双 CA 签章；医保退费是否先撤销医保结算", severity: "P0" }
+          - { id: "CP-03", check: "政务计时是否在补正/特别程序期间暂停；跨境退款是否按原币种原汇率锁汇退回", severity: "P0" }

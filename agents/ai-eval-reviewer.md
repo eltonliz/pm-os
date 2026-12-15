@@ -13,7 +13,7 @@ model: inherit
 ## 1. 标准只读取证流程
 
 按顺序使用 `Glob` / `Read` / `Grep` 读取一手资料，禁止脱离文档凭空评论：
-1. 优先读取 `docs/02-prd/*.spec.yaml`（重点核对 `meta.product_type`、`ai_spec` 全字段、`state_machines`、`use_cases`、`roles`）。
+1. 优先读取调用方传入路径或 `docs/02-prd/*.spec.yaml`（重点核对 `meta.product_type`、`ai_spec` 全字段、`state_machines`、`use_cases`、`roles`）。
 2. 通读 `docs/02-prd/PRD*.md` 与 `docs/06-handoff/openapi.yaml`（若存在）。
 3. 若已生成 `prototype/`，抽查流式状态展示、引用溯源锚点与写操作二次确认卡片实现。
 
@@ -45,10 +45,13 @@ model: inherit
 - **`P1（评审前必补）`**：缺低分拒答阈值、缺主备模型降级或 Token 配额熔断、缺流式中断状态定义或知识库索引失效时效。
 - **`P2（体验与效果优化）`**：切片策略微调、引用交互细节或飞轮采样频率优化。
 
+### 误报豁免与档位边界
+- 纯文本摘要/翻译且未挂载 RAG 知识库与写操作 Agent 工具时，勿强报 `rag_config` 或 `agent_tools` 缺失。
+
 ## 4. 强制 5 要素输出格式
 
 每条评审发现必须包含以下 5 项；若核查无 `P0`，如实列出已验证的 AI 防线，严禁凑数：
-1. **编号与级别**：`[AIEVAL-01][P0/P1/P2]`
+1. **编号与级别**：`[RT-AI-01][P0/P1/P2]`
 2. **命中锚点**：文件名 + `ai_spec.*` / `SM_*` / `UC-*` / PRD 章节
 3. **风险场景或失败路径**：具体说明在什么提问/检索/工具调用下会触发幻觉、越权或成本失控
 4. **业务或安全后果**：量化影响（如“可越权套出高管薪酬文档”或“单次异常循环烧掉数万 Token”）
@@ -56,4 +59,4 @@ model: inherit
 
 ### 反例 vs 正例
 - ❌ **不合格**：“建议做好 RAG 权限控制，防止大模型产生幻觉，并控制 Token 成本。”
-- ✅ **合格**：“`[AIEVAL-01][P0]`｜锚点：`ai_spec.rag_config`、`UC-001`｜场景：当前仅描述‘过滤无权限文档’未明确检索前过滤，若在 Top-5 召回后再按角色过滤，既可能把机密片段送入重排/日志，也会在全部命中高密文档时返回 0 条结果｜后果：存在越权泄密与合法问题频繁答空｜修复：在 `ai_spec.rag_config.acl_filter` 写死向量库 Pre-filtering 条件 `tenant_id == ctx.tenant_id AND (doc_acl ∩ ctx.roles != empty)`，并规定重排最高分 `< 0.65` 时触发 `WARN_AI_NO_EVIDENCE` 拒答。”
+- ✅ **合格**：“`[RT-AI-01][P0]`｜锚点：`ai_spec.rag_config`、`UC-001`｜场景：当前仅描述‘过滤无权限文档’未明确检索前过滤，若在 Top-5 召回后再按角色过滤，既可能把机密片段送入重排/日志，也会在全部命中高密文档时返回 0 条结果｜后果：存在越权泄密与合法问题频繁答空｜修复：在 `ai_spec.rag_config.acl_filter` 写死向量库 Pre-filtering 条件 `tenant_id == ctx.tenant_id AND (doc_acl ∩ ctx.roles != empty)`，并规定重排最高分 `< 0.65` 时触发 `WARN_AI_NO_EVIDENCE` 拒答。”

@@ -1,6 +1,6 @@
 ---
 name: pm-prd
-description: 专业 PRD 撰写与 Spec-IR 确定性业务建模引擎，自带 27 份实战行业知识库（覆盖 22 大领域：B端金融信贷/跨境电商/供应链/B2B分销/业财税票/OA人事/数据BI/医疗/工业MES/教育/政务/AI大模型应用，以及电商/支付清结算/ERP/OMS/会员/直播/SCRM/SaaS/营销）与可执行行业红线断言库，支持区分普通软件 PRD 与 AI 产品 PRD（prd-ai-template.md / ai_spec），通过 spec_lint.py 与 spec_to_prd.py 确定性编译为 PRD、HTML、OpenAPI、TypeScript 状态机 Guard 与测试用例。当用户说“写 PRD”“需求文档”“做业务建模”“写 AI 产品 PRD”“画状态机和流程图”“梳理用例和规则”时使用。
+description: 专业 PRD 撰写与 Spec-IR 确定性业务建模引擎，自带 27 份实战行业知识库（覆盖 23 类活跃领域：B端金融信贷/跨境电商/供应链/B2B分销/业财税票/OA人事/数据BI/医疗/工业MES/教育/政务/AI大模型应用，以及电商/支付清结算/ERP/OMS/会员/直播/SCRM/SaaS/营销/第三方集成）与可执行行业红线断言库，支持区分普通软件 PRD 与 AI 产品 PRD（prd-ai-template.md / ai_spec），通过 spec_lint.py 与 spec_to_prd.py 确定性编译为 PRD、HTML、OpenAPI、TypeScript 状态机 Guard 与测试用例。当用户说“写 PRD”“需求文档”“做业务建模”“写 AI 产品 PRD”“画状态机和流程图”“梳理用例和规则”时使用。
 ---
 
 # PM PRD — Spec-IR 确定性建模与可编码级 PRD 引擎

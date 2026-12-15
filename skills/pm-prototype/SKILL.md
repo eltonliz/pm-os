@@ -10,11 +10,11 @@ description: 基于 PRD 与 UX 规范生成可运行的高保真交互仿真原�
 ## 1. 双栈技术选型与 Spec 直连
 
 1. **优先直连 Spec-IR 产物**：若存在 `*.spec.yaml`，先执行 `../pm-prd/scripts/spec_to_prd.py <spec> -o ... --ts-out prototype/src/spec-generated.ts`，原型中的所有实体类型与 `canTransition*()` 状态机校验**必须直接 `import` 自 `spec-generated.ts`**，严禁前端手写一套与 PRD 脱节的假状态逻辑。
-2. **默认推荐栈（视觉与交互上限最高）**：`React 18 + TypeScript + Vite + Tailwind CSS + Lucide Icons`，直接复用本 Skill `assets/react-kit/` 中的 `UseCaseBadge.tsx` 与 `ErrorBoundary.tsx`。
+2. **默认推荐栈（视觉与交互上限最高）**：`React 18 + TypeScript + Vite + Tailwind CSS + Lucide Icons`，直接复制本 Skill `assets/react-starter/` 最小可运行底座（已内置 `index.html`、`tailwind.config.js`、`UseCaseBadge.tsx`、`ErrorBoundary.tsx`、`DemoControlBar.tsx`、`createPersistedStore.ts` 与 `playwright.config.ts`；若向已有 React 项目单独引入验收卡/错误边界，可复用 `assets/react-kit/`）。
 3. **可选 B 端 / Vue 栈**：若团队使用 Vue 生态 → `Vue 3 + TypeScript + Vite + Element Plus`，直接复用 `assets/vue-resilience/` 中的 `components/UseCaseBadge.vue`、`components/ErrorBoundary.vue`、`composables/useSafeAsync.ts`、`utils/error-translator.ts`、`utils/graceful-fallback.ts`。
 4. **数据仿真层**：
    - **前端持久化仿真（默认）**：`Seed 种子数据 → localStorage/IndexedDB → 单向 Store → UI`，顶部演示栏强制提供**一键重置演示数据**。
-   - **全栈仿真（Deep 档/涉及并发与接口攻防）**：复制本 Skill `assets/backend/`（`main.py`、`requirements.txt`、`README.md`）启动 **FastAPI + SQLite 仿真后端**（按需参考 `references/backend-sim-standards.yml`、`references/arch-patterns-catalog.yml`）。
+   - **全栈仿真（Deep 档/涉及并发与接口攻防）**：复制本 Skill `assets/backend/`（`main.py`、`requirements.txt`、`README.md`）启动 **FastAPI + SQLite 仿真后端**（按需参考 `references/backend-sim-standards.yml`）。
 
 ## 2. 必须落地的 6 项仿真硬标准
 
@@ -38,6 +38,6 @@ description: 基于 PRD 与 UX 规范生成可运行的高保真交互仿真原�
 ## 4. 构建与覆盖率出口门禁（Exit Criteria）
 
 代码输出至 `prototype/` 后，进入 `pm-demo-qa` 前必须全部通过：
-- [ ] `npm install && npm run build` 退出码 `0`（零 TypeScript/Vite 构建报错）。
+- [ ] `npm install && npm run build` 退出码 `0`（零 TypeScript/Vite 构建报错）；若尚未配置 `@playwright/test`，同步初始化 `playwright.config.ts` 并保留 Stage 3 已生成的 `prototype/tests/` 与 `prototype/backend/test_spec_attacks.py`。
 - [ ] 若存在 `*.spec.yaml`，运行 `python3 ../pm-prd/scripts/spec_lint.py <spec> --prototype-dir prototype/`，确认 `P0` 用例 `data-uc` 覆盖率 `100%`。
 - [ ] 向 PM 说明本地启动命令、默认演示账号/角色及关键可演示路径。

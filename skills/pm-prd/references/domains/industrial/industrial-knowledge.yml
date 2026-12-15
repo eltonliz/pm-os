@@ -43,6 +43,8 @@ domain:
           - "4. 出现不良品时按不合格品审理单（MRB）决定返工回流指定工序、降级特采或报废扣账"
     state_machines:
       - entity: "生产工单（ENT_WORK_ORDER）"
+        initial: "planned"
+        terminals: ["completed", "closed"]
         states: ["planned", "released", "material_ready", "in_production", "paused", "qc_hold", "completed", "closed"]
         transitions:
           - from: "planned"
@@ -55,6 +57,15 @@ domain:
             to: "in_production"
             trigger: "首件检验合格并开工"
           - from: "in_production"
+            to: "paused"
+            trigger: "设备故障/缺料或工程变更暂停工单"
+          - from: "paused"
+            to: "in_production"
+            trigger: "异常解除恢复报工"
+          - from: "paused"
+            to: "closed"
+            trigger: "人工决策强制结案关闭（物料退库）"
+          - from: "in_production"
             to: "qc_hold"
             trigger: "巡检不合格或 IoT 工艺参数越限"
             postaction: "自动锁定机台暂停继续报工，等待 QE 判定"
@@ -64,6 +75,9 @@ domain:
           - from: "in_production"
             to: "completed"
             trigger: "末道工序报工数 + 报废数 == 投产数且完工入库"
+          - from: "completed"
+            to: "closed"
+            trigger: "成本归集结算完成并关单"
 
   part5_solution:
     description: "工业制造 MES 最佳实践与防踩坑清单"

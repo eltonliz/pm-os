@@ -23,14 +23,52 @@ for arg in "$@"; do
     --uninstall) UNINSTALL=true ;;
     -h|--help)
       echo "用法: install.sh [--all] [--dry-run] [--uninstall]"
-      echo "  默认自动检测本机已安装的 AI IDE 目录并安装全部 11 个 PM Skills（Claude Code 同步安装 Commands + Subagents）。"
+      echo "  默认自动检测本机已安装的 AI IDE 目录并安装全部 12 个 PM Skills（Claude Code 同步安装 Commands + Subagents）。"
       echo "  --all       : 强制安装到所有支持的全局 IDE 技能目录。"
       echo "  --dry-run   : 仅预览将执行的操作，不修改任何文件。"
       echo "  --uninstall : 从已安装的 IDE 目录卸载 PM-OS 的 pm-* Skills / Commands / Subagents。"
       exit 0
       ;;
+    *)
+      echo "❌ 未知参数：$arg（使用 --help 查看用法）" >&2
+      exit 1
+      ;;
   esac
 done
+
+PM_OS_SKILLS=(
+  "pm-change"
+  "pm-demo-qa"
+  "pm-discover"
+  "pm-domain-learn"
+  "pm-handoff"
+  "pm-memory"
+  "pm-plan"
+  "pm-prd"
+  "pm-prototype"
+  "pm-redteam"
+  "pm-ux"
+  "pm-workflow"
+)
+PM_OS_COMMANDS=(
+  "pm-brainstorm.md"
+  "pm-change.md"
+  "pm-handoff.md"
+  "pm-prd.md"
+  "pm-prototype.md"
+  "pm-qa.md"
+  "pm-redteam.md"
+  "pm-run.md"
+  "pm-save.md"
+)
+PM_OS_AGENTS=(
+  "ai-eval-reviewer.md"
+  "arch-reviewer.md"
+  "compliance-reviewer.md"
+  "redteam-breaker.md"
+  "redteam-bypasser.md"
+  "ux-reviewer.md"
+)
 
 IDE_LABELS=(
   "Universal / Antigravity / Codex"
@@ -60,14 +98,23 @@ if [ "$UNINSTALL" = true ]; then
     label="${IDE_LABELS[$i]}"
     if [ -d "$dir" ]; then
       if [ "$DRY_RUN" = true ]; then
-        echo "   [dry-run] 将清理 ${label} (${dir}/pm-*)"
+        echo "   [dry-run] 将清理 ${label} (${dir} 下的 PM-OS ${#PM_OS_SKILLS[@]} 个技能)"
       else
-        rm -rf "$dir"/pm-*
+        for s in "${PM_OS_SKILLS[@]}"; do
+          rm -rf "${dir:?}/$s"
+        done
         echo "   ✅ 已清理 ${label} → ${dir}"
       fi
     fi
   done
-  for extra in "$HOME/.claude/commands/pm-"*.md "$HOME/.claude/agents/arch-reviewer.md" "$HOME/.claude/agents/redteam-breaker.md" "$HOME/.claude/agents/redteam-bypasser.md" "$HOME/.claude/agents/ux-reviewer.md" "$HOME/.claude/agents/ai-eval-reviewer.md" "$HOME/.claude/agents/compliance-reviewer.md" "$HOME/.agents/pm-os-rules.md"; do
+  EXTRA_UNINSTALL=("$HOME/.agents/pm-os-rules.md")
+  for cmd in "${PM_OS_COMMANDS[@]}"; do
+    EXTRA_UNINSTALL+=("$HOME/.claude/commands/$cmd")
+  done
+  for ag in "${PM_OS_AGENTS[@]}"; do
+    EXTRA_UNINSTALL+=("$HOME/.claude/agents/$ag")
+  done
+  for extra in "${EXTRA_UNINSTALL[@]}"; do
     if [ -e "$extra" ]; then
       if [ "$DRY_RUN" = true ]; then
         echo "   [dry-run] 将删除 $extra"
@@ -88,7 +135,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
+SCRIPT_DIR=""
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)"
+fi
 if [ -n "$SCRIPT_DIR" ] && [ -d "$SCRIPT_DIR/skills/pm-prd" ]; then
   SRC_ROOT="$SCRIPT_DIR"
   echo "📦 检测到本地 PM-OS 源码：${SRC_ROOT}"
@@ -108,8 +158,8 @@ fi
 
 SRC_SKILLS="$SRC_ROOT/skills"
 SKILL_LIST=()
-for d in "$SRC_SKILLS"/pm-*; do
-  [ -f "$d/SKILL.md" ] && SKILL_LIST+=("$(basename "$d")")
+for d in "$SRC_SKILLS"/*; do
+  [ -d "$d" ] && [ -f "$d/SKILL.md" ] && SKILL_LIST+=("$(basename "$d")")
 done
 
 if [ "${#SKILL_LIST[@]}" -eq 0 ]; then
@@ -135,10 +185,11 @@ install_to_dir() {
 
   mkdir -p "$target_dir"
   for s in "${SKILL_LIST[@]}"; do
-    rm -rf "$target_dir/$s"
+    rm -rf "${target_dir:?}/$s"
     cp -R "$SRC_SKILLS/$s" "$target_dir/$s"
+    find "$target_dir/$s" \( -name '.DS_Store' -o -name '__pycache__' \) -exec rm -rf {} + 2>/dev/null || true
   done
-  chmod +x "$target_dir/pm-prd/scripts/domain_match.py" "$target_dir/pm-prd/scripts/spec_lint.py" "$target_dir/pm-prd/scripts/spec_to_prd.py" "$target_dir/pm-change/scripts/baseline_extract.py" "$target_dir/pm-change/scripts/spec_diff.py" "$target_dir/pm-redteam/scripts/gen_attack_tests.py" "$target_dir/pm-handoff/scripts/render_prd.py" 2>/dev/null || true
+  find "$target_dir" -path '*/scripts/*.py' -exec chmod +x {} + 2>/dev/null || true
   echo "   ✅ ${label} → ${target_dir} (${#SKILL_LIST[@]} skills)"
 }
 
@@ -159,24 +210,36 @@ if [ -f "$SRC_ROOT/rules/AGENTS.md" ]; then
   fi
 fi
 
-# 同步 Claude Code 快捷命令与 6 个独立专业 Subagent（4 常驻 + 2 按需）
+# 同步 Claude Code 快捷命令与独立专业 Subagent（4 常驻 + 2 按需）
 if [ -d "$HOME/.claude" ] || [ "$INSTALL_ALL" = true ]; then
   if [ -d "$SRC_ROOT/commands" ]; then
-    if [ "$DRY_RUN" = true ]; then
-      echo "   [dry-run] Claude Code Commands → $HOME/.claude/commands (7 commands)"
-    else
-      mkdir -p "$HOME/.claude/commands"
-      cp "$SRC_ROOT"/commands/pm-*.md "$HOME/.claude/commands/"
-      echo "   ✅ Claude Code Commands → $HOME/.claude/commands (7 commands)"
+    CMD_FILES=()
+    for f in "$SRC_ROOT"/commands/pm-*.md; do
+      [ -f "$f" ] && CMD_FILES+=("$f")
+    done
+    if [ "${#CMD_FILES[@]}" -gt 0 ]; then
+      if [ "$DRY_RUN" = true ]; then
+        echo "   [dry-run] Claude Code Commands → $HOME/.claude/commands (${#CMD_FILES[@]} commands)"
+      else
+        mkdir -p "$HOME/.claude/commands"
+        cp "${CMD_FILES[@]}" "$HOME/.claude/commands/"
+        echo "   ✅ Claude Code Commands → $HOME/.claude/commands (${#CMD_FILES[@]} commands)"
+      fi
     fi
   fi
   if [ -d "$SRC_ROOT/agents" ]; then
-    if [ "$DRY_RUN" = true ]; then
-      echo "   [dry-run] Claude Code Subagents → $HOME/.claude/agents (6 reviewers)"
-    else
-      mkdir -p "$HOME/.claude/agents"
-      cp "$SRC_ROOT"/agents/*.md "$HOME/.claude/agents/"
-      echo "   ✅ Claude Code Subagents → $HOME/.claude/agents (6 reviewers)"
+    AGENT_FILES=()
+    for f in "$SRC_ROOT"/agents/*.md; do
+      [ -f "$f" ] && AGENT_FILES+=("$f")
+    done
+    if [ "${#AGENT_FILES[@]}" -gt 0 ]; then
+      if [ "$DRY_RUN" = true ]; then
+        echo "   [dry-run] Claude Code Subagents → $HOME/.claude/agents (${#AGENT_FILES[@]} reviewers)"
+      else
+        mkdir -p "$HOME/.claude/agents"
+        cp "${AGENT_FILES[@]}" "$HOME/.claude/agents/"
+        echo "   ✅ Claude Code Subagents → $HOME/.claude/agents (${#AGENT_FILES[@]} reviewers)"
+      fi
     fi
   fi
 fi

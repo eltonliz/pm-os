@@ -20,20 +20,42 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 from yaml_lite import dumps_yaml, loads_yaml
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 RENDER_PRD_SCRIPT = SKILL_DIR.parent / "pm-handoff" / "scripts" / "render_prd.py"
 
 
+def _pascal_ident(raw: str, default: str = "Item") -> str:
+    parts = [p for p in re.split(r"[^a-zA-Z0-9]+", str(raw or "")) if p]
+    name = "".join(p[0].upper() + p[1:] if len(p) > 1 else p.upper() for p in parts) or default
+    if name[0].isdigit():
+        name = f"I{name}"
+    return name
+
+
+def _md_cell(val: Any) -> str:
+    s = str(val if val is not None else "")
+    return s.replace("|", "\\|").replace("\r\n", "<br/>").replace("\n", "<br/>")
+
+
+def _er_type(raw: str) -> str:
+    base = re.split(r"[\s(]+", str(raw or "string").strip())[0]
+    cleaned = re.sub(r"[^a-zA-Z0-9_]", "", base)
+    return cleaned or "string"
+
+
 def _ts_type(raw: str) -> str:
-    low = raw.lower()
-    if low in ("int", "bigint", "number", "decimal", "float"):
+    low = re.split(r"[\s(]+", str(raw or "string").strip().lower())[0]
+    if low in ("int", "integer", "int32", "int64", "bigint", "number", "decimal", "float", "double", "float32", "float64"):
         return "number"
     if low in ("bool", "boolean"):
         return "boolean"
@@ -41,12 +63,12 @@ def _ts_type(raw: str) -> str:
 
 
 def _oa_type(raw: str) -> Dict[str, str]:
-    low = raw.lower()
-    if low == "bigint":
+    low = re.split(r"[\s(]+", str(raw or "string").strip().lower())[0]
+    if low in ("bigint", "int64"):
         return {"type": "integer", "format": "int64"}
-    if low in ("int", "integer"):
+    if low in ("int", "integer", "int32"):
         return {"type": "integer", "format": "int32"}
-    if low in ("decimal", "number", "float", "double"):
+    if low in ("decimal", "number", "float", "double", "float32", "float64"):
         return {"type": "number"}
     if low in ("bool", "boolean"):
         return {"type": "boolean"}
@@ -54,7 +76,7 @@ def _oa_type(raw: str) -> Dict[str, str]:
 
 
 def compile_markdown(spec: Dict[str, Any]) -> str:
-    meta = spec.get("meta") or {}
+    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     title = meta.get("title", "未命名需求")
     version = meta.get("version", "v1.0")
     tier = str(meta.get("tier", "standard")).capitalize()
@@ -69,13 +91,20 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
     if status:
         meta_extra += f" ｜ 状态：`{status}`"
 
+    sec_no = 0
+
+    def next_h2(heading: str) -> str:
+        nonlocal sec_no
+        sec_no += 1
+        return f"## {sec_no}. {heading}"
+
     out: List[str] = [
         f"# {title} 产品需求文档（{tier} PRD）",
         "",
         f"> Spec ID：`{meta.get('id', '-')}` ｜ 版本：`{version}` ｜ 档位：`{tier}` ｜ 生成日期：`{today}`{meta_extra}  ",
         f"> **命中领域底座**：`{domains}`（由 `spec_to_prd.py` 从单一事实源确定性编译）",
         "",
-        "## 1. 背景、方案选型与核心指标",
+        next_h2("背景、方案选型与核心指标"),
         f"- **业务背景**：{meta.get('background', '-')}",
         f"- **核心目标**：{meta.get('objective', '-')}",
         "",
@@ -87,7 +116,9 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
         out.append("| 术语 | 定义与口径 |")
         out.append("| :--- | :--- |")
         for g in glossary:
-            out.append(f"| `{g.get('term', '')}` | {g.get('definition', '')} |")
+            if not isinstance(g, dict):
+                continue
+            out.append(f"| `{_md_cell(g.get('term', ''))}` | {_md_cell(g.get('definition', ''))} |")
         out.append("")
 
     decisions = meta.get("decision_options") or []
@@ -96,22 +127,37 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
         out.append("| 候选方案 | 核心优点 | 成本 / 风险 | 结论 |")
         out.append("| :--- | :--- | :--- | :---: |")
         for d in decisions:
-            out.append(f"| {d.get('option', '')} | {d.get('pros', '')} | {d.get('cons', '')} | **{d.get('decision', '')}** |")
+            if not isinstance(d, dict):
+                continue
+            out.append(
+                f"| {_md_cell(d.get('option', ''))} | {_md_cell(d.get('pros', ''))} | "
+                f"{_md_cell(d.get('cons', ''))} | **{_md_cell(d.get('decision', ''))}** |"
+            )
         out.append("")
 
     metrics = meta.get("metrics") or []
     if metrics:
-        has_window = any(m.get("window") for m in metrics)
+        has_window = any(isinstance(m, dict) and m.get("window") for m in metrics)
         if has_window:
             out.append("| 指标类型 | 指标名称 | 计算口径 | 目标值 | 观察周期 |")
             out.append("| :--- | :--- | :--- | :--- | :--- |")
             for m in metrics:
-                out.append(f"| {m.get('type', '')} | {m.get('name', '')} | {m.get('formula', '')} | {m.get('target', '')} | {m.get('window') or '-'} |")
+                if not isinstance(m, dict):
+                    continue
+                out.append(
+                    f"| {_md_cell(m.get('type', ''))} | {_md_cell(m.get('name', ''))} | "
+                    f"{_md_cell(m.get('formula', ''))} | {_md_cell(m.get('target', ''))} | {_md_cell(m.get('window') or '-')} |"
+                )
         else:
             out.append("| 指标类型 | 指标名称 | 计算口径 | 目标值 |")
             out.append("| :--- | :--- | :--- | :--- |")
             for m in metrics:
-                out.append(f"| {m.get('type', '')} | {m.get('name', '')} | {m.get('formula', '')} | {m.get('target', '')} |")
+                if not isinstance(m, dict):
+                    continue
+                out.append(
+                    f"| {_md_cell(m.get('type', ''))} | {_md_cell(m.get('name', ''))} | "
+                    f"{_md_cell(m.get('formula', ''))} | {_md_cell(m.get('target', ''))} |"
+                )
         out.append("")
 
     oos = meta.get("out_of_scope") or []
@@ -138,48 +184,69 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
         out.append("| 依赖 / 风险项 | 关联团队 | 最晚需要时间 | 延期 / 降级预案 |")
         out.append("| :--- | :--- | :--- | :--- |")
         for dep in deps:
-            out.append(f"| {dep.get('item', '')} | {dep.get('owner_team', '-')} | {dep.get('due_date', '-')} | {dep.get('fallback', '-')} |")
+            if not isinstance(dep, dict):
+                continue
+            out.append(
+                f"| {_md_cell(dep.get('item', ''))} | {_md_cell(dep.get('owner_team', '-'))} | "
+                f"{_md_cell(dep.get('due_date', '-'))} | {_md_cell(dep.get('fallback', '-'))} |"
+            )
         out.append("")
 
     ai_spec = spec.get("ai_spec") or {}
     if isinstance(ai_spec, dict) and ai_spec:
-        out.append("## AI 工程规格：模型路由、RAG 权限、Agent 工具与评测门禁")
+        out.append(next_h2("AI 工程规格：模型路由、RAG 权限、Agent 工具与评测门禁"))
         out.append(f"- **交互范式**：`{ai_spec.get('interaction_paradigm', '-')}`")
         if ai_spec.get("ai_necessity"):
             out.append(f"- **AI 必要性与确定性边界**：{ai_spec['ai_necessity']}")
 
         mr = ai_spec.get("model_routing") or {}
         if isinstance(mr, dict) and mr:
-            out.append("### 模型路由与流式降级")
-            out.append("| 主模型 | 备选降级模型 | 单次超时 | 温度/采样 | 流式策略 |")
-            out.append("| :--- | :--- | :--- | :---: | :--- |")
-            out.append(
-                f"| `{mr.get('primary_model', '-')}` | `{mr.get('fallback_model', '-')}` | "
-                f"`{mr.get('timeout_ms', '-')}` ms | `{mr.get('temperature', '-')}` | {mr.get('streaming', '-')} |"
-            )
+            out.append("### 模型路由与降级策略")
+            cols = ["主模型", "备选降级模型", "单次超时"]
+            vals = [
+                f"`{_md_cell(mr.get('primary_model', '-'))}`",
+                f"`{_md_cell(mr.get('fallback_model', '-'))}`",
+                f"`{_md_cell(mr.get('timeout_ms', '-'))}` ms",
+            ]
+            if mr.get("temperature") is not None:
+                cols.append("温度/采样")
+                vals.append(f"`{_md_cell(mr.get('temperature'))}`")
+            if mr.get("streaming") is not None:
+                cols.append("流式策略")
+                vals.append(_md_cell(mr.get("streaming")))
+            out.append("| " + " | ".join(cols) + " |")
+            out.append("| " + " | ".join([":---"] * len(cols)) + " |")
+            out.append("| " + " | ".join(vals) + " |")
             out.append("")
 
         rc = ai_spec.get("rag_config") or {}
         if isinstance(rc, dict) and rc:
             out.append("### RAG 检索与权限隔离（Pre-filtering ACL）")
             out.append(f"- **检索前权限过滤（ACL）**：{rc.get('acl_filter', '-')}")
-            out.append(f"- **切片与检索策略**：{rc.get('chunk_strategy', '-')} ｜ 混合检索：{rc.get('hybrid_search', '-')}")
-            out.append(f"- **低分拒答阈值与溯源**：最低分 `{rc.get('min_score_threshold', '-')}` ｜ 强制引用：`{rc.get('citation_required', False)}` ｜ 拒答兜底：{rc.get('no_answer_fallback', '-')}")
+            chunk_line = f"- **切片与检索策略**：{rc.get('chunk_strategy', '-')}"
+            if rc.get("hybrid_search") is not None:
+                chunk_line += f" ｜ 混合检索：{rc.get('hybrid_search')}"
+            out.append(chunk_line)
+            score_line = f"- **低分拒答阈值与溯源**：最低分 `{rc.get('min_score_threshold', '-')}` ｜ 强制引用：`{rc.get('citation_required', False)}`"
+            if rc.get("no_answer_fallback"):
+                score_line += f" ｜ 拒答兜底：{rc.get('no_answer_fallback')}"
+            out.append(score_line)
             out.append("")
 
         tools = ai_spec.get("agent_tools") or []
         if tools:
             out.append("### Agent 工具注册与 Human-in-the-loop 门禁")
-            out.append("| 工具名 | 读写属性 | 二次确认 | 最大步数 | 幂等键 / 回滚策略 |")
-            out.append("| :--- | :---: | :---: | :---: | :--- |")
+            out.append("| 工具名 | 用途说明 | 读写属性 | 二次确认 | 最大步数 | 幂等键 / 回滚策略 |")
+            out.append("| :--- | :--- | :---: | :---: | :---: | :--- |")
             for t in tools:
                 if not isinstance(t, dict):
                     continue
                 confirm = "是" if t.get("require_human_confirm") else "否"
-                idem_rb = f"`{t.get('idempotency_key', '-')}` / {t.get('rollback_policy', '-')}"
+                idem_rb = f"`{_md_cell(t.get('idempotency_key', '-'))}` / {_md_cell(t.get('rollback_policy', '-'))}"
                 out.append(
-                    f"| `{t.get('name', '-')}` | `{t.get('access', '-')}` | {confirm} | "
-                    f"`{t.get('max_steps', '-')}` | {idem_rb} |"
+                    f"| `{_md_cell(t.get('name', '-'))}` | {_md_cell(t.get('purpose', '-'))} | "
+                    f"`{_md_cell(t.get('access', '-'))}` | {confirm} | "
+                    f"`{_md_cell(t.get('max_steps', '-'))}` | {idem_rb} |"
                 )
             out.append("")
 
@@ -226,144 +293,218 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
 
     roles = spec.get("roles") or []
     if roles:
-        out.append("## 2. 角色权限矩阵（RBAC 四维）")
+        out.append(next_h2("角色权限矩阵（RBAC 四维）"))
         out.append("| 角色 ID | 角色名称 | 功能权限 | 数据隔离范围 | 敏感字段脱敏 | 审批分离要求 |")
         out.append("| :--- | :--- | :--- | :--- | :--- | :--- |")
         for r in roles:
-            perms = "、".join(r.get("permissions") or [])
+            if not isinstance(r, dict):
+                continue
+            perms = "、".join(str(x) for x in (r.get("permissions") or []))
             out.append(
-                f"| `{r.get('id')}` | {r.get('name')} | {perms} | {r.get('data_scope', '-')} | "
-                f"{r.get('sensitive_masking', '-')} | {r.get('approval_separation', '-')} |"
+                f"| `{_md_cell(r.get('id'))}` | {_md_cell(r.get('name'))} | {_md_cell(perms)} | "
+                f"{_md_cell(r.get('data_scope', '-'))} | {_md_cell(r.get('sensitive_masking', '-'))} | "
+                f"{_md_cell(r.get('approval_separation', '-'))} |"
             )
         out.append("")
 
     entities = spec.get("entities") or []
     if entities:
-        out.append("## 3. 核心数据实体与约束（ENT）")
+        out.append(next_h2("核心数据实体与约束（ENT）"))
         out.append("```mermaid")
         out.append("erDiagram")
         for ent in entities:
+            if not isinstance(ent, dict):
+                continue
             eid = str(ent.get("id", "ENTITY"))
             out.append(f"  {eid} {{")
-            for f in ent.get("fields") or []:
-                pk = " PK" if f.get("unique") else ""
-                out.append(f"    {f.get('type', 'string')} {f.get('name')}{pk}")
+            fields_list = [f for f in (ent.get("fields") or []) if isinstance(f, dict) and f.get("name")]
+            has_id_pk = any(
+                f.get("unique") and (str(f.get("name")) == "id" or str(f.get("name")).endswith("_id"))
+                for f in fields_list
+            )
+            pk_assigned = False
+            for f in fields_list:
+                fname = str(f.get("name"))
+                key_tag = ""
+                if f.get("unique"):
+                    if not pk_assigned and (not has_id_pk or fname == "id" or fname.endswith("_id")):
+                        key_tag = " PK"
+                        pk_assigned = True
+                    else:
+                        key_tag = " UK"
+                out.append(f"    {_er_type(str(f.get('type', 'string')))} {fname}{key_tag}")
             out.append("  }")
         out.append("```")
         out.append("")
         out.append("| 实体 | 幂等键 | 字段名 | 类型 / 精度 | 必填 | 说明 |")
         out.append("| :--- | :--- | :--- | :--- | :---: | :--- |")
         for ent in entities:
+            if not isinstance(ent, dict):
+                continue
             eid = ent.get("id")
             idem = ent.get("idempotency_key") or "-"
             for f in ent.get("fields") or []:
-                tp = f.get("type", "")
+                if not isinstance(f, dict):
+                    continue
+                tp = str(f.get("type", ""))
                 if f.get("precision"):
                     tp = f"{tp} ({f['precision']})"
                 req = "是" if f.get("required") else "否"
-                out.append(f"| `{eid}` | `{idem}` | `{f.get('name')}` | `{tp}` | {req} | {f.get('description', '')} |")
+                out.append(
+                    f"| `{_md_cell(eid)}` | `{_md_cell(idem)}` | `{_md_cell(f.get('name'))}` | "
+                    f"`{_md_cell(tp)}` | {req} | {_md_cell(f.get('description', ''))} |"
+                )
         out.append("")
 
     sms = spec.get("state_machines") or []
     if sms:
-        out.append("## 4. 状态机与时间驱动规则")
+        out.append(next_h2("状态机与时间驱动规则"))
         for sm in sms:
+            if not isinstance(sm, dict):
+                continue
             out.append(f"### `{sm.get('id')}` {sm.get('name')}（关联实体：`{sm.get('entity')}`）")
+            terms_ordered: List[str] = []
+            for term in sm.get("terminals") or []:
+                if term and str(term) not in terms_ordered:
+                    terms_ordered.append(str(term))
+            for st in sm.get("states") or []:
+                if isinstance(st, dict) and st.get("type") == "terminal" and st.get("id"):
+                    sid = str(st["id"])
+                    if sid not in terms_ordered:
+                        terms_ordered.append(sid)
+
             out.append("```mermaid")
             out.append("stateDiagram-v2")
             out.append(f"  [*] --> {sm.get('initial')}")
             for tr in sm.get("transitions") or []:
-                out.append(f"  {tr.get('from')} --> {tr.get('to')} : {tr.get('trigger')}")
-            for term in sm.get("terminals") or []:
+                if not isinstance(tr, dict):
+                    continue
+                trig = str(tr.get("trigger") or "").replace("\n", " ").replace(":", "：").strip() or "transition"
+                out.append(f"  {tr.get('from')} --> {tr.get('to')} : {trig}")
+            for term in terms_ordered:
                 out.append(f"  {term} --> [*]")
             out.append("```")
             out.append("")
 
-            timed = [st for st in (sm.get("states") or []) if st.get("timeout_rule")]
+            timed = [st for st in (sm.get("states") or []) if isinstance(st, dict) and st.get("timeout_rule")]
             if timed:
                 out.append("| 状态 | 类型 | 超时 / 转换前预警规则 |")
                 out.append("| :--- | :---: | :--- |")
                 for st in timed:
-                    out.append(f"| `{st.get('id')}`（{st.get('label', '')}） | `{st.get('type')}` | {st.get('timeout_rule')} |")
+                    out.append(
+                        f"| `{_md_cell(st.get('id'))}`（{_md_cell(st.get('label', ''))}） | "
+                        f"`{_md_cell(st.get('type'))}` | {_md_cell(st.get('timeout_rule'))} |"
+                    )
                 out.append("")
 
             out.append("| 源状态 | 目标状态 | 触发事件 | 前置 Guard | 后置动作与回滚 |")
             out.append("| :--- | :--- | :--- | :--- | :--- |")
             for tr in sm.get("transitions") or []:
-                effects = "；".join(tr.get("side_effects") or [])
+                if not isinstance(tr, dict):
+                    continue
+                effects = "；".join(str(x) for x in (tr.get("side_effects") or []))
                 rb = tr.get("rollback") or "-"
-                out.append(f"| `{tr.get('from')}` | `{tr.get('to')}` | {tr.get('trigger')} | {tr.get('guard', '-')} | {effects}；回滚：{rb} |")
+                out.append(
+                    f"| `{_md_cell(tr.get('from'))}` | `{_md_cell(tr.get('to'))}` | "
+                    f"{_md_cell(tr.get('trigger'))} | {_md_cell(tr.get('guard', '-'))} | "
+                    f"{_md_cell(effects)}；回滚：{_md_cell(rb)} |"
+                )
             out.append("")
 
     events = spec.get("events") or []
     if events:
-        out.append("## 5. 生命周期事件目录与正逆联动")
-        has_delivery = any(ev.get("delivery_mode") or ev.get("idempotency_key") or ev.get("retry_policy") for ev in events)
+        out.append(next_h2("生命周期事件目录与正逆联动"))
+        has_delivery = any(isinstance(ev, dict) and (ev.get("delivery_mode") or ev.get("idempotency_key") or ev.get("retry_policy")) for ev in events)
         if has_delivery:
-            out.append("| 事件 ID | 方向 | 配对事件 | 投递模式 / 幂等键 | 事件名称与触发时机 | 重试与补偿兜底 | 通知策略 |")
-            out.append("| :--- | :---: | :--- | :--- | :--- | :--- | :--- |")
+            out.append("| 事件 ID | 方向 | 配对事件 | 状态机 / 关联规则 | 投递模式 / 幂等键 | 事件名称与触发时机 | 重试与补偿兜底 | 通知与指标 |")
+            out.append("| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :--- |")
             for ev in events:
+                if not isinstance(ev, dict):
+                    continue
                 mode = ev.get("delivery_mode") or "-"
                 ikey = ev.get("idempotency_key") or "-"
                 retry = ev.get("retry_policy")
                 comp = ev.get("compensation", "-")
                 comp_full = f"{retry}；{comp}" if retry else comp
+                sm_rules = ", ".join([str(ev.get("state_machine") or "-")] + [str(r) for r in (ev.get("rules") or [])])
+                metrics_txt = "；".join(str(m) for m in (ev.get("metrics") or []))
+                notif = str(ev.get("notification", "-"))
+                notif_full = f"{notif}（指标：{metrics_txt}）" if metrics_txt else notif
                 out.append(
-                    f"| `{ev.get('id')}` | `{ev.get('direction')}` | `{ev.get('paired_event') or '-'}` | "
-                    f"`{mode}` / `{ikey}` | {ev.get('name')}（{ev.get('trigger')}） | {comp_full} | {ev.get('notification', '-')} |"
+                    f"| `{_md_cell(ev.get('id'))}` | `{_md_cell(ev.get('direction'))}` | "
+                    f"`{_md_cell(ev.get('paired_event') or '-')}` | `{_md_cell(sm_rules)}` | "
+                    f"`{_md_cell(mode)}` / `{_md_cell(ikey)}` | "
+                    f"{_md_cell(ev.get('name'))}（{_md_cell(ev.get('trigger'))}） | "
+                    f"{_md_cell(comp_full)} | {_md_cell(notif_full)} |"
                 )
         else:
-            out.append("| 事件 ID | 方向 | 配对事件 | 事件名称 | 触发时机 | 补偿与兜底 | 通知策略 |")
-            out.append("| :--- | :---: | :--- | :--- | :--- | :--- | :--- |")
+            out.append("| 事件 ID | 方向 | 配对事件 | 关联状态机/规则 | 事件名称 | 触发时机 | 补偿与兜底 | 通知策略 |")
+            out.append("| :--- | :---: | :--- | :--- | :--- | :--- | :--- | :--- |")
             for ev in events:
+                if not isinstance(ev, dict):
+                    continue
+                sm_rules = ", ".join([str(ev.get("state_machine") or "-")] + [str(r) for r in (ev.get("rules") or [])])
                 out.append(
-                    f"| `{ev.get('id')}` | `{ev.get('direction')}` | `{ev.get('paired_event') or '-'}` | "
-                    f"{ev.get('name')} | {ev.get('trigger')} | {ev.get('compensation', '-')} | {ev.get('notification', '-')} |"
+                    f"| `{_md_cell(ev.get('id'))}` | `{_md_cell(ev.get('direction'))}` | "
+                    f"`{_md_cell(ev.get('paired_event') or '-')}` | `{_md_cell(sm_rules)}` | "
+                    f"{_md_cell(ev.get('name'))} | {_md_cell(ev.get('trigger'))} | "
+                    f"{_md_cell(ev.get('compensation', '-'))} | {_md_cell(ev.get('notification', '-'))} |"
                 )
         out.append("")
 
     dms = spec.get("decision_matrices") or []
     if dms:
-        out.append("## 6. 二维交叉决策矩阵")
+        out.append(next_h2("二维交叉决策矩阵"))
         for dm in dms:
+            if not isinstance(dm, dict):
+                continue
             out.append(f"### `{dm.get('id')}` {dm.get('name')}")
             xs = [str(x) for x in (dm.get("x_values") or [])]
             ys = [str(y) for y in (dm.get("y_values") or [])]
             cells = dm.get("cells") or {}
-            header = f"| {dm.get('y_axis', 'Y')} \\\\ {dm.get('x_axis', 'X')} | " + " | ".join(xs) + " |"
+            header = f"| {_md_cell(dm.get('y_axis', 'Y'))} \\\\ {_md_cell(dm.get('x_axis', 'X'))} | " + " | ".join(_md_cell(x) for x in xs) + " |"
             sep = "| :--- | " + " | ".join([":---"] * len(xs)) + " |"
             out.extend([header, sep])
             for y in ys:
-                vals = [str(cells.get(f"{y}|{x}", "-")) for x in xs]
-                out.append(f"| **{y}** | " + " | ".join(vals) + " |")
+                vals = [_md_cell(cells.get(f"{y}|{x}", "-")) for x in xs]
+                out.append(f"| **{_md_cell(y)}** | " + " | ".join(vals) + " |")
             out.append("")
 
     brs = spec.get("business_rules") or []
     if brs:
-        out.append("## 7. 核心业务规则与精度口径（BR）")
-        has_rounding = any(b.get("rounding_policy") for b in brs)
+        out.append(next_h2("核心业务规则与精度口径（BR）"))
+        has_rounding = any(isinstance(b, dict) and b.get("rounding_policy") for b in brs)
         if has_rounding:
             out.append("| 规则 ID | 级别 | 规则名称 | 公式 / 约束口径 | 舍入与尾差策略 |")
             out.append("| :--- | :---: | :--- | :--- | :--- |")
             for b in brs:
+                if not isinstance(b, dict):
+                    continue
                 out.append(
-                    f"| `{b.get('id')}` | {b.get('severity', 'P0')} | {b.get('title')} | "
-                    f"{b.get('formula_or_constraint')} | {b.get('rounding_policy') or '-'} |"
+                    f"| `{_md_cell(b.get('id'))}` | {_md_cell(b.get('severity', 'P0'))} | {_md_cell(b.get('title'))} | "
+                    f"{_md_cell(b.get('formula_or_constraint'))} | {_md_cell(b.get('rounding_policy') or '-')} |"
                 )
         else:
             out.append("| 规则 ID | 级别 | 规则名称 | 公式 / 约束口径 |")
             out.append("| :--- | :---: | :--- | :--- |")
             for b in brs:
-                out.append(f"| `{b.get('id')}` | {b.get('severity', 'P0')} | {b.get('title')} | {b.get('formula_or_constraint')} |")
+                if not isinstance(b, dict):
+                    continue
+                out.append(
+                    f"| `{_md_cell(b.get('id'))}` | {_md_cell(b.get('severity', 'P0'))} | "
+                    f"{_md_cell(b.get('title'))} | {_md_cell(b.get('formula_or_constraint'))} |"
+                )
         out.append("")
 
     ucs = spec.get("use_cases") or []
     if ucs:
-        out.append("## 8. 结构化用例详细说明（UC）")
+        out.append(next_h2("结构化用例详细说明（UC）"))
         for uc in ucs:
+            if not isinstance(uc, dict):
+                continue
             out.append(f"### `{uc.get('id')}` {uc.get('title')}（{uc.get('priority', 'P1')}）")
             out.append(f"- **角色与终端**：`{uc.get('role')}` / {uc.get('terminal', '-')} ｜ **页面锚点**：`{uc.get('ui_target', '-')}`")
-            out.append(f"- **前置条件**：{'；'.join(uc.get('preconditions') or [])}")
+            out.append(f"- **前置条件**：{'；'.join(str(x) for x in (uc.get('preconditions') or []))}")
             out.append("- **基本流程**：")
             for idx, step in enumerate(uc.get("steps") or [], 1):
                 out.append(f"  {idx}. {step}")
@@ -374,32 +515,39 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
                 out.append("  | 字段名 | 类型 | 必填 | 默认值 | 校验规则 | 异常提示 |")
                 out.append("  | :--- | :--- | :---: | :--- | :--- | :--- |")
                 for fld in in_fields:
+                    if not isinstance(fld, dict):
+                        continue
                     req = "是" if fld.get("required") else "否"
                     out.append(
-                        f"  | `{fld.get('name', '')}` | `{fld.get('type', '')}` | {req} | "
-                        f"{fld.get('default', '-')} | {fld.get('rule', '-')} | {fld.get('error_tip', '-')} |"
+                        f"  | `{_md_cell(fld.get('name', ''))}` | `{_md_cell(fld.get('type', ''))}` | {req} | "
+                        f"{_md_cell(fld.get('default', '-'))} | {_md_cell(fld.get('rule', '-'))} | {_md_cell(fld.get('error_tip', '-'))} |"
                     )
                 out.append("")
             if uc.get("interaction_notes"):
                 out.append(f"- **关键交互边界**：{uc['interaction_notes']}")
             excs = uc.get("exceptions") or []
-            has_code = any(ex.get("error_code") or ex.get("user_message") for ex in excs)
+            has_code = any(isinstance(ex, dict) and (ex.get("error_code") or ex.get("user_message")) for ex in excs)
             if has_code:
                 out.append("- **异常兜底四元组**：")
                 out.append("")
                 out.append("  | 类别 | 异常场景 | 错误码 | 前端人话提示 | 后端处理与回滚 |")
                 out.append("  | :--- | :--- | :--- | :--- | :--- |")
                 for ex in excs:
+                    if not isinstance(ex, dict):
+                        continue
                     out.append(
-                        f"  | `{ex.get('category')}` | {ex.get('scenario', '-')} | "
-                        f"`{ex.get('error_code') or '-'}` | {ex.get('user_message') or '-'} | {ex.get('handling', '-')} |"
+                        f"  | `{_md_cell(ex.get('category'))}` | {_md_cell(ex.get('scenario', '-'))} | "
+                        f"`{_md_cell(ex.get('error_code') or '-')}` | {_md_cell(ex.get('user_message') or '-')} | "
+                        f"{_md_cell(ex.get('handling', '-'))} |"
                     )
                 out.append("")
             else:
                 out.append("- **备选与异常分支**：")
                 for ex in excs:
+                    if not isinstance(ex, dict):
+                        continue
                     out.append(f"  - **`{ex.get('category')}`**（{ex.get('scenario')}）：{ex.get('handling')}")
-            out.append(f"- **后置状态**：{'；'.join(uc.get('postconditions') or [])}")
+            out.append(f"- **后置状态**：{'；'.join(str(x) for x in (uc.get('postconditions') or []))}")
             acs = uc.get("acceptance_criteria") or []
             if acs:
                 out.append("- **验收标准（AC）**：")
@@ -416,7 +564,7 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
 
 def compile_openapi(spec: Dict[str, Any]) -> Dict[str, Any]:
     """编译 OpenAPI 3.0.3 接口契约草案，直接供后端研发、Swagger 与前端 Mock 共享。"""
-    meta = spec.get("meta") or {}
+    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     schemas: Dict[str, Any] = {
         "ErrorResponse": {
             "type": "object",
@@ -430,11 +578,15 @@ def compile_openapi(spec: Dict[str, Any]) -> Dict[str, Any]:
     paths: Dict[str, Any] = {}
 
     for ent in spec.get("entities") or []:
+        if not isinstance(ent, dict):
+            continue
         eid = str(ent.get("id", "ENT_ITEM"))
         slug = eid.removeprefix("ENT_").lower().replace("_", "-")
         props: Dict[str, Any] = {}
         req: List[str] = []
         for f in ent.get("fields") or []:
+            if not isinstance(f, dict) or not f.get("name"):
+                continue
             fname = str(f.get("name"))
             fobj: Dict[str, Any] = _oa_type(str(f.get("type", "string")))
             if f.get("description"):
@@ -491,15 +643,33 @@ def compile_openapi(spec: Dict[str, Any]) -> Dict[str, Any]:
             },
         }
 
-    for sm in spec.get("state_machines") or []:
+    sms = [s for s in (spec.get("state_machines") or []) if isinstance(s, dict)]
+    ent_sm_counts: Dict[str, int] = {}
+    for sm in sms:
+        ent_id = str(sm.get("entity", "ENT_ITEM"))
+        ent_sm_counts[ent_id] = ent_sm_counts.get(ent_id, 0) + 1
+
+    for sm in sms:
         ent_id = str(sm.get("entity", "ENT_ITEM"))
         slug = ent_id.removeprefix("ENT_").lower().replace("_", "-")
-        targets = sorted({str(tr["to"]) for tr in (sm.get("transitions") or []) if tr.get("to")})
+        sm_slug = str(sm.get("id", "sm")).lower().replace("_", "-")
+        multi_sm = ent_sm_counts.get(ent_id, 1) > 1
+        targets = sorted({str(tr["to"]) for tr in (sm.get("transitions") or []) if isinstance(tr, dict) and tr.get("to")})
         for dst in targets:
-            paths[f"/api/v1/{slug}/{{id}}/transitions/{dst}"] = {
+            path_key = (
+                f"/api/v1/{slug}/{{id}}/{sm_slug}/transitions/{dst}"
+                if multi_sm
+                else f"/api/v1/{slug}/{{id}}/transitions/{dst}"
+            )
+            op_id = (
+                f"transition_{slug.replace('-', '_')}_{sm_slug.replace('-', '_')}_to_{dst}"
+                if multi_sm
+                else f"transition_{slug.replace('-', '_')}_to_{dst}"
+            )
+            paths[path_key] = {
                 "post": {
                     "summary": f"状态机 {sm.get('id')} 推进至 {dst}",
-                    "operationId": f"transition_{slug.replace('-', '_')}_to_{dst}",
+                    "operationId": op_id,
                     "parameters": [
                         {"name": "id", "in": "path", "required": True, "schema": {"type": "string"}},
                         {"$ref": "#/components/parameters/IdempotencyKey"},
@@ -536,35 +706,45 @@ def compile_openapi(spec: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def compile_typescript(spec: Dict[str, Any]) -> str:
-    meta = spec.get("meta") or {}
+    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     lines: List[str] = [
         f"// Auto-generated by PM-OS spec_to_prd.py from {meta.get('id', 'SPEC')} ({meta.get('version', 'v1.0')})",
         "// Do not edit manually; update *.spec.yaml and re-compile.",
         "",
     ]
     for ent in spec.get("entities") or []:
-        name = "".join(p.capitalize() for p in str(ent.get("id", "Entity")).split("_"))
+        if not isinstance(ent, dict):
+            continue
+        name = _pascal_ident(str(ent.get("id", "Entity")), "Entity")
         lines.append(f"export interface {name} {{")
         for f in ent.get("fields") or []:
+            if not isinstance(f, dict) or not f.get("name"):
+                continue
+            raw_fname = str(f.get("name"))
+            ts_fname = raw_fname if re.match(r"^[A-Za-z_$][A-Za-z0-9_$]*$", raw_fname) else json.dumps(raw_fname, ensure_ascii=False)
             opt = "" if f.get("required") else "?"
-            lines.append(f"  {f.get('name')}{opt}: {_ts_type(str(f.get('type', 'string')))};")
+            lines.append(f"  {ts_fname}{opt}: {_ts_type(str(f.get('type', 'string')))};")
         lines.append("}")
         lines.append("")
 
     for sm in spec.get("state_machines") or []:
-        sm_name = "".join(p.capitalize() for p in str(sm.get("id", "Sm")).split("_"))
-        states = [str(st.get("id")) for st in (sm.get("states") or [])]
-        union = " | ".join(f"'{s}'" for s in states)
+        if not isinstance(sm, dict):
+            continue
+        sm_name = _pascal_ident(str(sm.get("id", "Sm")), "Sm")
+        states = [str(st.get("id")) for st in (sm.get("states") or []) if isinstance(st, dict) and st.get("id")]
+        union = " | ".join(json.dumps(s, ensure_ascii=False) for s in states) if states else "never"
         lines.append(f"export type {sm_name}State = {union};")
         trans_map: Dict[str, List[str]] = {s: [] for s in states}
         for tr in sm.get("transitions") or []:
-            src, dst = str(tr.get("from")), str(tr.get("to"))
-            if src in trans_map and dst not in trans_map[src]:
+            if not isinstance(tr, dict):
+                continue
+            src, dst = str(tr.get("from", "")), str(tr.get("to", ""))
+            if src in trans_map and dst in trans_map and dst not in trans_map[src]:
                 trans_map[src].append(dst)
         lines.append(f"export const {sm_name}Transitions: Record<{sm_name}State, {sm_name}State[]> = {{")
         for s, dsts in trans_map.items():
-            arr = ", ".join(f"'{d}'" for d in dsts)
-            lines.append(f"  '{s}': [{arr}],")
+            arr = ", ".join(json.dumps(d, ensure_ascii=False) for d in dsts)
+            lines.append(f"  {json.dumps(s, ensure_ascii=False)}: [{arr}],")
         lines.append("};")
         lines.append(
             f"export function canTransition{sm_name}(from: {sm_name}State, to: {sm_name}State): boolean {{"
@@ -579,6 +759,8 @@ def compile_typescript(spec: Dict[str, Any]) -> str:
 def compile_test_cases(spec: Dict[str, Any]) -> Dict[str, Any]:
     cases: List[Dict[str, Any]] = []
     for uc in spec.get("use_cases") or []:
+        if not isinstance(uc, dict):
+            continue
         uc_id = uc.get("id")
         cases.append(
             {
@@ -589,11 +771,15 @@ def compile_test_cases(spec: Dict[str, Any]) -> Dict[str, Any]:
                 "role": uc.get("role"),
                 "ui_target": uc.get("ui_target", ""),
                 "preconditions": uc.get("preconditions") or [],
+                "input_fields": uc.get("input_fields") or [],
                 "steps": uc.get("steps") or [],
                 "expected": uc.get("postconditions") or [],
+                "acceptance_criteria": uc.get("acceptance_criteria") or [],
             }
         )
         for idx, ex in enumerate(uc.get("exceptions") or [], 1):
+            if not isinstance(ex, dict):
+                continue
             cases.append(
                 {
                     "case_id": f"TC-{uc_id}-EXC-{idx:02d}",
@@ -602,12 +788,15 @@ def compile_test_cases(spec: Dict[str, Any]) -> Dict[str, Any]:
                     "type": f"exception:{ex.get('category', 'unknown')}",
                     "role": uc.get("role"),
                     "ui_target": uc.get("ui_target", ""),
+                    "error_code": ex.get("error_code", ""),
+                    "user_message": ex.get("user_message", ""),
                     "scenario": ex.get("scenario", ""),
                     "expected": ex.get("handling", ""),
                 }
             )
+    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     return {
-        "spec_id": (spec.get("meta") or {}).get("id", ""),
+        "spec_id": meta.get("id", ""),
         "total_cases": len(cases),
         "cases": cases,
     }
@@ -629,6 +818,10 @@ def main() -> int:
         return 1
 
     spec = loads_yaml(spec_path.read_text(encoding="utf-8"))
+    if not isinstance(spec, dict):
+        print(f"❌ Spec 根节点必须是映射对象 (dict): {spec_path}", file=sys.stderr)
+        return 1
+
     md_out = Path(args.output).resolve()
     md_out.parent.mkdir(parents=True, exist_ok=True)
     md_out.write_text(compile_markdown(spec), encoding="utf-8")
@@ -637,9 +830,9 @@ def main() -> int:
     if args.html:
         html_out = Path(args.html).resolve()
         if RENDER_PRD_SCRIPT.exists():
-            subprocess.run(["python3", str(RENDER_PRD_SCRIPT), str(md_out), "-o", str(html_out)], check=True)
+            subprocess.run([sys.executable, str(RENDER_PRD_SCRIPT), str(md_out), "-o", str(html_out)], check=True)
         else:
-            print(f"⚠️ 未找到渲染器 {RENDER_PRD_SCRIPT}，跳过 HTML 编译", file=sys.stderr)
+            print(f"⚠️ 未找到渲染器 {RENDER_PRD_SCRIPT}（需安装 pm-handoff 技能或完整插件），跳过 HTML 编译", file=sys.stderr)
 
     if args.openapi_out:
         oa_path = Path(args.openapi_out).resolve()

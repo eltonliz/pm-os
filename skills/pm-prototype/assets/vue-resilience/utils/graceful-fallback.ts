@@ -13,7 +13,7 @@
 //   gracefulFallback.applyFallback('product', fallbackData)
 // =====================================================
 
-import { ref, type Ref } from 'vue'
+import { getCurrentScope, onScopeDispose, ref } from 'vue'
 
 // =====================================================
 // 类型定义
@@ -106,8 +106,16 @@ class GracefulFallback {
    * 渲染黄色提示条在页面顶部
    */
   showStaleDataWarning(moduleName: string): void {
+    const existing = document.querySelectorAll('.stale-data-warning')
+    existing.forEach((el) => {
+      if ((el as HTMLElement).dataset.module === moduleName) {
+        el.remove()
+      }
+    })
+
     const warningEl = document.createElement('div')
     warningEl.className = 'stale-data-warning'
+    warningEl.dataset.module = moduleName
     warningEl.innerHTML = `
       <div class="stale-data-warning__content">
         <span class="stale-data-warning__icon">⚠️</span>
@@ -339,15 +347,19 @@ export const gracefulFallback = new GracefulFallback()
 export function useFallbackStatus(moduleName: string) {
   const isActive = ref(gracefulFallback.isFallbackActive(moduleName))
 
-  // 定期检查降级状态（简单轮询方式）
-  // 生产环境可升级为事件驱动
+  // 定期检查降级状态（在响应式作用域销毁时自动清理定时器）
   const checkInterval = setInterval(() => {
     isActive.value = gracefulFallback.isFallbackActive(moduleName)
   }, 1000)
 
+  const cleanup = () => clearInterval(checkInterval)
+  if (getCurrentScope()) {
+    onScopeDispose(cleanup)
+  }
+
   return {
     isActive,
-    cleanup: () => clearInterval(checkInterval),
+    cleanup,
   }
 }
 

@@ -10,8 +10,8 @@ description: 独立视角红队对抗审查、跨角色联合评审（架构/UX/
 ## 1. 确定性预检 + 4 视角攻防剧本
 
 1. **确定性静态扫描**：若存在 `*.spec.yaml`，先运行 `../pm-prd/scripts/spec_lint.py` 暴露状态机死锁/孤岛、中间态无超时、行业红线违例。
-2. **行业盲区核对**：按需查阅 `references/expert-checklists.yml`（18 专家 × 21 常见盲区）补充垂直行业攻击面。
-3. **4 常驻 + 2 按需只读隔离审查**（多代理环境并行调用 `redteam-breaker` / `redteam-bypasser` / `arch-reviewer` / `ux-reviewer` 四个常驻只读 Subagent；若为 AI 需求再按需拉起 `ai-eval-reviewer`，若命中金融/医疗/政务/跨境/业财税票等强监管领域再按需拉起 `compliance-reviewer`；单会话环境分节严格隔离角色输出）：
+2. **行业盲区核对**：按需查阅 `references/expert-checklists.yml`（20 专家 × 21 常见盲区）补充垂直行业攻击面。
+3. **4 常驻 + 2 按需只读隔离审查**（多代理环境并行调用 `redteam-breaker` / `redteam-bypasser` / `arch-reviewer` / `ux-reviewer` 四个常驻只读 Subagent；若为 AI 需求再按需拉起 `ai-eval-reviewer`，若命中金融/医疗/政务/跨境/业财税票/教培预收款/隐私数据等强监管领域再按需拉起 `compliance-reviewer`；单会话环境分节严格隔离角色输出）：
    - **`Red-Breaker`（破坏者剧本）**：
      - 并发双点/双端同时提交（同单重复退款、同时扣减同一库存/优惠券）。
      - 异步回调乱序或重复到达（如“取消订单”与“支付成功回调”同时到达）。
@@ -33,7 +33,7 @@ description: 独立视角红队对抗审查、跨角色联合评审（架构/UX/
 ## 2. 强制缺陷报告格式（禁止空洞点评）
 
 每一条发现必须包含以下 5 项，缺项视为无效评审：
-- **编号与级别**：`RT-001`｜`P0（上线即资损/死锁/越权，必须阻断）` / `P1（重要缺口，建议本期修）` / `P2（体验优化）`
+- **编号与级别**：按角色前缀统一编号（`RT-BRK-01` 破坏者 / `RT-BYP-01` 绕过者 / `RT-ARCH-01` 架构 / `RT-UX-01` 体验 / `RT-AI-01` AI 评测 / `RT-COMP-01` 合规）｜`P0（上线即资损/死锁/越权，必须阻断）` / `P1（重要缺口，建议本期修）` / `P2（体验优化）`
 - **攻击/复现路径**：`前置条件 → Step 1 → Step 2 → 触发点`（必须具体到接口、字段或操作时序）
 - **破坏结果/风险量化**：会造成什么具体错误（如“重复退款 2 次导致资损”或“订单永久卡死在退款中”）
 - **命中锚点**：对应 `*.spec.yaml` 或 PRD 的具体章节 / `SM_*` / `UC-*` / `BR-*`
@@ -41,7 +41,7 @@ description: 独立视角红队对抗审查、跨角色联合评审（架构/UX/
 
 ### Bad vs Good 评审对照
 - ❌ **无效点评**：“建议考虑并发退款情况，增强系统安全性。”
-- ✅ **合格红队缺陷**：“`RT-001 [P0]`｜路径：订单 `paid` 状态下，用户在 App 与小程序同时发起全额退款（2 个请求并发进入）→ 若仅靠 `SELECT` 校验可退余额而无 `(order_id, refund_req_no)` 唯一约束与行级乐观锁，两次校验均通过导致重复打款｜锚点：`UC-001`、`ENT_REFUND`｜修复：为 `ENT_REFUND` 增加幂等键 `refund_req_no` 与订单表 `refundable_amount_fen` 乐观锁扣减（`WHERE refundable_amount_fen >= ?`）。”
+- ✅ **合格红队缺陷**：“`[RT-BRK-01][P0]`｜路径：订单 `paid` 状态下，用户在 App 与小程序同时发起全额退款（2 个请求并发进入）→ 若仅靠 `SELECT` 校验可退余额而无 `(order_id, refund_req_no)` 唯一约束与行级乐观锁，两次校验均通过导致重复打款｜锚点：`UC-001`、`ENT_REFUND`｜修复：为 `ENT_REFUND` 增加幂等键 `refund_req_no` 与订单表 `refundable_amount_fen` 乐观锁扣减（`WHERE refundable_amount_fen >= ?`）。”
 
 ## 3. 生成可执行对抗测试套件（从“写报告”到“真攻击”）
 
@@ -55,4 +55,4 @@ python3 <本Skill目录>/scripts/gen_attack_tests.py docs/02-prd/<需求名>.spe
 ## 4. 分级输出与闭环回写
 
 - 输出 `docs/03-redteam/红队评审报告-v1.0.md`。
-- 将所有 `P0` 问题逐条交由 PM 拍板；确认后回写 `*.spec.yaml`（或 PRD），重新运行 `spec_lint.py` 与 `spec_to_prd.py` 验证 0 P0 阻断项。
+- 将所有 `P0` 问题逐条交由 PM 拍板；确认后回写 `*.spec.yaml`（或 PRD），重新运行 `spec_lint.py`、`spec_to_prd.py` 与 `gen_attack_tests.py` 验证 0 P0 阻断项并刷新攻击测试套件。

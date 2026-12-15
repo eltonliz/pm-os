@@ -1,6 +1,6 @@
 # PM-OS 3.0 产品经理保姆级使用手册
 
-> 面向产品经理与业务负责人（**无需编程基础**）：用自然语言驱动 AI 完成对抗脑暴、VCU 切片、Spec-IR 确定性建模与可编码 PRD、独立只读评审团（4 常驻 + 2 按需）与攻击测试、UX 规范、高保真仿真原型与研发交接包。
+> 面向技术型产品经理、AI 辅助产品团队与业务负责人：用自然语言驱动 AI 完成对抗脑暴、VCU 切片、Spec-IR 确定性建模与可编码 PRD、独立只读评审团（4 常驻 + 2 按需）与攻击测试、UX 规范、高保真仿真原型与研发交接包（运行本地原型/Playwright/全栈后端需本机具备 Node.js 与 Python 环境）。
 
 ---
 
@@ -16,7 +16,7 @@
 | **Cursor / Windsurf** | `npx skills add eltonliz/pm-os` 或运行下方一键脚本 | 在聊天框直接说中文需求自动触发 |
 | **字节 Trae / 腾讯 CodeBuddy / 阿里 Qoder** | macOS/Linux 运行：<br>`curl -fsSL https://raw.githubusercontent.com/eltonliz/pm-os/main/install.sh \| bash`<br>Windows PowerShell 运行：<br>`irm https://raw.githubusercontent.com/eltonliz/pm-os/main/install.ps1 \| iex` | 打开任意文件夹直接说“帮我写份 PRD / 跑完整产品流程” |
 
-> **零依赖提示**：全部 6 大内置引擎（领域检索、Spec 图论/红线校验、PRD/OpenAPI/TS 编译器、Brownfield 基线提取与 Diff、攻击测试生成、HTML PRD 渲染）均内置纯标准库 `yaml_lite.py`，仅需系统自带 Python 3，**无需安装 PyYAML 或任何第三方包**。
+> **零依赖提示**：全部内置 Python 核心引擎脚本（领域检索、Spec 图论/红线校验、PRD/OpenAPI/TS 编译器、Brownfield 基线提取与 Diff、攻击测试生成、HTML PRD 渲染、研发交接编译）均内置纯标准库 `yaml_lite.py`，仅需系统自带 Python 3；若需运行本地交互原型、Playwright 浏览器验收或 Deep 档 FastAPI 后端，则需本机安装 Node.js 与 `fastapi`/`uvicorn`/`pytest`。
 
 ---
 
@@ -60,9 +60,9 @@ AI 会按 6 阶段推进并显示进度条：
 
 ---
 
-## 四、内置 27 份实战行业领域知识库（22 大领域）速查
+## 四、内置 27 份实战行业领域知识库（23 类活跃领域）速查
 
-触发 `pm-prd` 或 `/pm-run` 时，AI 会自动通过 `domain_match.py` 命中对应行业底座，并用 `domain-assertions.yml` 中的 14 条可执行红线（含 `DOM-AI-01~05`）做自动校验：
+触发 `pm-prd` 或 `/pm-run` 时，AI 会自动通过 `domain_match.py` 命中对应行业底座，并用 `domain-assertions.yml` 中的 19 条可执行红线（含 `DOM-AI-01~05` 及金融/财税/医疗/政务/教培合规断言）做自动校验：
 
 | 行业领域 | 内置核心能力与典型红线 |
 | :--- | :--- |

@@ -120,3 +120,44 @@ assertions:
     check_type: "require_ai_fallback_and_budget"
     description: "AI 产品应定义主备模型降级链路（fallback_model）与单次/租户 Token 预算熔断（cost_sla），防止超时雪崩或异常刷爆账单。"
     fix_hint: "在 ai_spec.model_routing 补充 fallback_model 与 timeout_ms，在 ai_spec.cost_sla 补充 max_tokens_per_run。"
+
+  # ===== 强监管 B 端新行业红线断言 =====
+  - id: "DOM-FIN-01"
+    domain: "fintech"
+    severity: "P0"
+    trigger_keywords: ["授信", "借据", "放款", "还款冲销", "apr", "irr"]
+    check_type: "require_fintech_idempotency_and_repay_order"
+    description: "金融信贷放款/还款场景必须声明幂等键（idempotency_key）与明确还款冲账顺序或利率精度规则。"
+    fix_hint: "在借据/放款实体定义 idempotency_key，并在 business_rules 中明确冲账顺序与精度口径。"
+
+  - id: "DOM-TAX-01"
+    domain: "finance"
+    severity: "P0"
+    trigger_keywords: ["数电票", "会计凭证", "关账", "红字冲销"]
+    check_type: "require_reverse_event_for_erp"
+    description: "业财税票开票与会计凭证场景必须定义红冲逆向事件（direction: reverse），严禁物理删除或直接覆盖已记账凭证。"
+    fix_hint: "在 events 中定义红冲逆向事件及不可变账本约束。"
+
+  - id: "DOM-MED-01"
+    domain: "healthcare"
+    severity: "P0"
+    trigger_keywords: ["电子处方", "审方", "双ca", "医保结算"]
+    check_type: "require_dual_role_review"
+    description: "医疗电子处方与审方场景必须配置至少 2 个独立角色（如医师开方与药师审方）或明确审批分离要求。"
+    fix_hint: "在 roles 中拆分医师与药师角色并标注 approval_separation。"
+
+  - id: "DOM-GOV-01"
+    domain: "gov"
+    severity: "P0"
+    trigger_keywords: ["政务办件", "承诺办结", "补正告知", "特别程序"]
+    check_type: "require_gov_sla_pause_rule"
+    description: "政务审批件必须明确补正或特别程序期间的计时暂停规则与三员分立要求。"
+    fix_hint: "在 state_machines 或 business_rules 中补充计时暂停/恢复规则。"
+
+  - id: "DOM-EDU-01"
+    domain: "education"
+    severity: "P0"
+    trigger_keywords: ["课时包", "消课", "递延收入", "赠课"]
+    check_type: "require_reverse_event_for_erp"
+    description: "教培预收款与课消场景必须定义退费逆向冻结/扣减事件，防止退费期间继续消课造成资损。"
+    fix_hint: "在 events 中定义退费逆向冻结/扣减事件。"

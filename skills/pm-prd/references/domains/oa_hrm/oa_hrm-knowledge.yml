@@ -43,6 +43,8 @@ domain:
           - "4. 终审通过后幂等触发下游业务回调（如请假通过扣减年假额度、报销通过推送财务付款）"
     state_machines:
       - entity: "审批流程实例（ENT_BPM_INSTANCE）"
+        initial: "draft"
+        terminals: ["approved", "rejected", "withdrawn", "terminated"]
         states: ["draft", "running", "returned", "approved", "rejected", "withdrawn", "terminated"]
         transitions:
           - from: "draft"
@@ -55,6 +57,9 @@ domain:
           - from: "returned"
             to: "running"
             trigger: "发起人修改后重提"
+          - from: "returned"
+            to: "withdrawn"
+            trigger: "发起人放弃重提并撤回申请"
           - from: "running"
             to: "approved"
             trigger: "最后一个审批节点全部通过"
@@ -66,6 +71,10 @@ domain:
           - from: "running"
             to: "withdrawn"
             trigger: "发起人在审批结束前撤回"
+          - from: "running"
+            to: "terminated"
+            trigger: "管理员强制终止或发起人离职自动中止"
+            postaction: "释放占用资源并记录系统终止审计日志"
 
   part5_solution:
     description: "OA/HRM 最佳实践与常见深坑"

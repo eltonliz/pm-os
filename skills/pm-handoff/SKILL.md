@@ -7,9 +7,14 @@ description: 一键将 Markdown PRD 渲染为精美交互式单文件 HTML PRD�
 
 > 核心目标：不是把一堆零散文件打包甩给研发，而是交付一套**打开即看、契约零歧义、研发可直接拆 Task、测试可直接写用例**的完整交接包。
 
-## 1. 交付前完整性核查（缺项必须显式标注原因）
+## 1. 交付前完整性核查与一键编译交接包
 
-整理交付包前，先清点以下核心产物是否齐全且版本一致：
+整理交付包前，先清点并可运行 `scripts/build_handoff.py`（自动校验齐套性并从 `*.spec.yaml` 提取研发/测试速查表生成 `docs/06-handoff/研发交接说明-v1.0.md`）：
+```bash
+python3 <本Skill目录>/scripts/build_handoff.py docs/02-prd/<需求名>.spec.yaml \
+  -o docs/06-handoff/研发交接说明-v1.0.md [--project-root <项目根目录>]
+```
+核查清单（缺项必须显式标注原因）：
 - [ ] **单一事实源**：`docs/02-prd/<需求名>.spec.yaml`（已通过 `spec_lint.py` 0 P0 报错）
 - [ ] **可读与可分享 PRD**：Markdown PRD + 单文件交互式 HTML PRD（`docs/06-handoff/*.html`）
 - [ ] **接口与类型契约**：OpenAPI 3.0.3（`openapi.yaml`）与 TypeScript 状态机 Guard（`spec-generated.ts`）
@@ -26,7 +31,7 @@ python3 <本Skill目录>/scripts/render_prd.py <PRD文件路径.md> -o docs/06-h
 
 ## 3. 编写《研发与测试交接说明》（直接对标技术评审会）
 
-输出至 `docs/06-handoff/研发交接说明-v1.0.md`，**必须包含以下 5 个硬核板块**（禁止写空洞背景复述）：
+输出至 `docs/06-handoff/研发交接说明-v1.0.md`（模板见 `assets/handoff-template.md`），**必须包含以下 5 个硬核板块**（禁止写空洞背景复述）：
 1. **交付物路径与本地启动速查**：列出 HTML PRD、OpenAPI 契约、原型启动命令及默认测试角色。
 2. **后端架构师必读清单**：
    - 关键表唯一索引与幂等键清单（`Idempotency-Key` / `uk_*`）。

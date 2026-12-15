@@ -1,6 +1,6 @@
 # ============================================
 # DOMAIN-REGISTRY.yml — PM-OS 3.0 领域知识注册中心
-# 版本：2.0.0
+# 版本：3.0.0
 #
 # 设计哲学：
 #   Agent 不应“凭空思考”，而应优先检索并引用实战行业经验；
@@ -10,12 +10,13 @@
 
 registry:
   version: "3.0.0"
-  description: "PM-OS 3.0 业务领域知识注册中心——22 大已落盘核心领域（27 份实战知识库 YAML）+ 2 个规划中扩展类目"
+  description: "PM-OS 3.0 业务领域知识注册中心——23 类已落盘活跃领域（27 份实战知识库 YAML）+ 2 个规划中扩展类目"
 
   categories:
     - id: "ecommerce"
       name: "电商零售"
       path: "./ecommerce/"
+      depth: "deep"
       knowledge_file: "ecommerce-knowledge.yml"
       keywords: ["商品", "订单", "购物车", "支付", "退款", "评价", "优惠券", "促销", "会员", "积分"]
       sub_domains:
@@ -56,6 +57,7 @@ registry:
     - id: "member"
       name: "会员体系"
       path: "./member/"
+      depth: "deep"
       knowledge_file: "member-knowledge.yml"
       keywords: ["会员", "等级", "积分", "权益", "成长值", "保级", "降级", "活跃度", "流失", "召回"]
       sub_domains:
@@ -69,6 +71,7 @@ registry:
     - id: "live_ecommerce"
       name: "直播电商"
       path: "./live_ecommerce/"
+      depth: "deep"
       knowledge_file: "live_ecommerce-knowledge.yml"
       keywords: ["直播间", "主播", "带货", "直播下单", "秒杀", "连麦", "打赏", "PK"]
       sub_domains:
@@ -100,6 +103,7 @@ registry:
     - id: "oms"
       name: "订单管理系统(OMS)"
       path: "./oms/"
+      depth: "deep"
       knowledge_file: "oms-knowledge.yml"
       keywords: ["订单中心", "库存", "履约", "波次", "逆向", "物流调度"]
       sub_domains:
@@ -144,6 +148,7 @@ registry:
     - id: "erp"
       name: "ERP进销存与MRP核心"
       path: "./erp/"
+      depth: "deep"
       knowledge_file: "erp-knowledge.yml"
       keywords: ["ERP", "进销存", "MRP", "物料齐套", "以销定采", "虚拟仓", "库存调拨", "盘点"]
       sub_domains:
@@ -174,6 +179,7 @@ registry:
     - id: "live"
       name: "直播(非电商)"
       path: "./live/"
+      depth: "deep"
       knowledge_file: "live-knowledge.yml"
       keywords: ["推流", "拉流", "弹幕", "礼物", "连麦", "PK", "公会"]
       sub_domains:
@@ -225,6 +231,7 @@ registry:
     - id: "saas"
       name: "SaaS平台"
       path: "./saas/"
+      depth: "deep"
       knowledge_file: "saas-knowledge.yml"
       keywords: ["多租户", "订阅", "计费", "权限", "API限流", "用量"]
       sub_domains:
@@ -253,6 +260,7 @@ registry:
     - id: "scrm"
       name: "SCRM客户管理"
       path: "./scrm/"
+      depth: "deep"
       knowledge_file: "scrm-knowledge.yml"
       keywords: ["客户", "跟进", "标签", "画像", "触达", "私域"]
       sub_domains:
@@ -280,6 +288,7 @@ registry:
     - id: "payment"
       name: "支付"
       path: "./payment/"
+      depth: "deep"
       knowledge_file: "payment-knowledge.yml"
       keywords: ["支付", "退款", "对账", "清算", "结算"]
       sub_domains:
@@ -336,6 +345,7 @@ registry:
     - id: "marketing"
       name: "营销"
       path: "./marketing/"
+      depth: "deep"
       knowledge_file: "marketing-knowledge.yml"
       keywords: ["活动", "优惠券", "满减", "秒杀", "拼团", "裂变"]
       sub_domains:
@@ -359,6 +369,7 @@ registry:
     - id: "finance"
       name: "业财税票一体化（财务）"
       path: "./finance/"
+      depth: "seed"
       knowledge_file: "finance-knowledge.yml"
       keywords: ["账单", "发票", "数电票", "红冲", "对账", "总账", "凭证", "关账", "月结", "资金池", "银企直连", "费控", "报销"]
       sub_domains:
@@ -378,6 +389,7 @@ registry:
     - id: "thirdparty"
       name: "第三方集成"
       path: "./thirdparty/"
+      depth: "seed"
       keywords: ["微信", "支付宝", "抖音", "京东", "淘宝", "企业微信", "快递100"]
       sub_domains:
         - id: "kuaidi100"
@@ -423,6 +435,7 @@ registry:
     - id: "fintech"
       name: "金融科技与信贷风控"
       path: "./fintech/"
+      depth: "seed"
       knowledge_file: "fintech-knowledge.yml"
       keywords: ["金融", "信贷", "授信", "用信", "放款", "还款", "风控", "反欺诈", "反洗钱", "AML", "KYC", "征信", "催收", "助贷", "理赔"]
       sub_domains:
@@ -441,6 +454,7 @@ registry:
     - id: "cross_border"
       name: "跨境电商与外贸"
       path: "./cross_border/"
+      depth: "seed"
       knowledge_file: "cross_border-knowledge.yml"
       keywords: ["跨境", "出海", "外贸", "多币种", "汇率", "清关", "报关", "三单对碰", "海外仓", "FBA", "VAT", "IOSS", "跨境结算"]
       sub_domains:
@@ -458,6 +472,7 @@ registry:
     - id: "supply_chain"
       name: "供应链与SRM/WMS/TMS"
       path: "./supply_chain/"
+      depth: "seed"
       knowledge_file: "supply_chain-knowledge.yml"
       keywords: ["供应链", "SRM", "供应商", "招投标", "寻源", "WMS", "TMS", "批次", "效期", "FEFO", "三单匹配", "承运商", "回单"]
       sub_domains:
@@ -475,6 +490,7 @@ registry:
     - id: "b2b_distribution"
       name: "B2B分销与订货渠道"
       path: "./b2b_distribution/"
+      depth: "seed"
       knowledge_file: "b2b_distribution-knowledge.yml"
       keywords: ["B2B", "经销商", "分销", "订货", "一客一价", "阶梯价", "信用额度", "账期", "返利", "控价", "窜货", "代客下单"]
       sub_domains:
@@ -492,6 +508,7 @@ registry:
     - id: "oa_hrm"
       name: "OA审批与HRM人事"
       path: "./oa_hrm/"
+      depth: "seed"
       knowledge_file: "oa_hrm-knowledge.yml"
       keywords: ["OA", "BPM", "工作流", "审批", "会签", "或签", "组织架构", "HRM", "考勤", "排班", "假期", "薪酬", "算薪", "绩效"]
       sub_domains:
@@ -509,6 +526,7 @@ registry:
     - id: "data_bi"
       name: "数据平台与商业智能(BI)"
       path: "./data_bi/"
+      depth: "seed"
       knowledge_file: "data_bi-knowledge.yml"
       keywords: ["BI", "数据看板", "指标", "数仓", "ETL", "血缘", "数据质量", "DQC", "行级权限", "脱敏导出", "异步导出", "标签画像"]
       sub_domains:
@@ -526,6 +544,7 @@ registry:
     - id: "healthcare"
       name: "医疗健康与HIS"
       path: "./healthcare/"
+      depth: "seed"
       knowledge_file: "healthcare-knowledge.yml"
       keywords: ["医疗", "医院", "HIS", "EMR", "电子病历", "处方", "审方", "医保", "挂号", "分诊", "互联网医院", "PHI", "CA签名"]
       sub_domains:
@@ -543,6 +562,7 @@ registry:
     - id: "industrial"
       name: "工业制造与MES"
       path: "./industrial/"
+      depth: "seed"
       knowledge_file: "industrial-knowledge.yml"
       keywords: ["MES", "BOM", "工艺路线", "工单", "排产", "APS", "报工", "追溯", "序列号", "SN", "质检", "MRB", "不良品", "设备OEE"]
       sub_domains:
@@ -560,6 +580,7 @@ registry:
     - id: "education"
       name: "教育培训与教务"
       path: "./education/"
+      depth: "seed"
       knowledge_file: "education-knowledge.yml"
       keywords: ["教育", "教培", "排课", "消课", "课消", "教室冲突", "预收款", "递延收入", "退费", "赠课", "转班", "教务"]
       sub_domains:
@@ -577,6 +598,7 @@ registry:
     - id: "gov"
       name: "政务服务与信创"
       path: "./gov/"
+      depth: "seed"
       knowledge_file: "gov-knowledge.yml"
       keywords: ["政务", "一网通办", "审批大厅", "承诺办结", "工作日", "补正", "特殊程序", "信创", "国密", "SM2", "SM3", "SM4", "OFD", "三员分立"]
       sub_domains:
@@ -594,6 +616,7 @@ registry:
     - id: "ai_product"
       name: "AI产品与大模型应用(LLM/RAG/Agent)"
       path: "./ai_product/"
+      depth: "seed"
       knowledge_file: "ai_product-knowledge.yml"
       keywords: ["AI", "大模型", "LLM", "RAG", "Agent", "智能体", "Copilot", "Workflow", "Prompt", "知识库问答", "评测", "Eval", "幻觉", "Token", "护栏", "Human-in-the-loop"]
       sub_domains:

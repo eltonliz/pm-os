@@ -2,21 +2,18 @@
   "mcpServers": {
     "playwright": {
       "command": "npx",
-      "args": ["-y", "@playwright/mcp@latest"],
-      "description": "自动打开高保真原型做真实点击走查、多角色闭环验收与自动截图"
+      "args": ["-y", "@playwright/mcp@latest"]
     },
     "context7": {
       "command": "npx",
-      "args": ["-y", "@upstash/context7-mcp@latest"],
-      "description": "查询 React/Vue/Tailwind/FastAPI 等最新框架文档，降低原型生成报错"
+      "args": ["-y", "@upstash/context7-mcp@latest"]
     },
     "github": {
       "command": "npx",
       "args": ["-y", "@modelcontextprotocol/server-github"],
       "env": {
         "GITHUB_PERSONAL_ACCESS_TOKEN": "<YOUR_GITHUB_TOKEN>"
-      },
-      "description": "联动 Issue / PR / 需求看板（按需填写 Token 启用）"
+      }
     }
   }
 }

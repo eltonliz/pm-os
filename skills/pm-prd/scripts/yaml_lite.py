@@ -11,6 +11,25 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+_BLOCK_STYLES = ("|", "|-", "|+", ">", ">-", ">+")
+
+
+def _is_escaped(s: str, idx: int) -> bool:
+    """判断 s[idx] 前方是否存在奇数个连续反斜杠。"""
+    bs = 0
+    j = idx - 1
+    while j >= 0 and s[j] == "\\":
+        bs += 1
+        j -= 1
+    return (bs % 2) == 1
+
+
+def _can_open_sq(s: str, idx: int) -> bool:
+    if idx == 0:
+        return True
+    prev = s[idx - 1]
+    return prev.isspace() or prev in (":", ",", "[", "{", "-")
+
 
 def _strip_inline_comment(s: str) -> str:
     in_sq = False
@@ -19,13 +38,41 @@ def _strip_inline_comment(s: str) -> str:
     while i < len(s):
         ch = s[i]
         if ch == "'" and not in_dq:
-            in_sq = not in_sq
-        elif ch == '"' and not in_sq and (i == 0 or s[i - 1] != "\\"):
+            if not in_sq:
+                if _can_open_sq(s, i):
+                    in_sq = True
+            else:
+                if i + 1 < len(s) and s[i + 1] == "'":
+                    i += 2
+                    continue
+                in_sq = False
+        elif ch == '"' and not in_sq and not _is_escaped(s, i):
             in_dq = not in_dq
         elif ch == "#" and not in_sq and not in_dq and (i == 0 or s[i - 1].isspace()):
             return s[:i].rstrip()
         i += 1
     return s.rstrip()
+
+
+def _find_matching_quote(s: str) -> bool:
+    """检查首尾引号是否真正包裹了整个标量，而非 `'a' or 'b'`。"""
+    if len(s) < 2:
+        return False
+    quote = s[0]
+    if quote not in ('"', "'") or s[-1] != quote:
+        return False
+    i = 1
+    while i < len(s):
+        if s[i] == quote:
+            if quote == "'" and i + 1 < len(s) and s[i + 1] == "'":
+                i += 2
+                continue
+            if quote == '"' and _is_escaped(s, i):
+                i += 1
+                continue
+            return i == len(s) - 1
+        i += 1
+    return False
 
 
 def _parse_scalar(raw: str) -> Any:
@@ -36,7 +83,7 @@ def _parse_scalar(raw: str) -> Any:
         return True
     if s in ("false", "False", "FALSE"):
         return False
-    if (s.startswith('"') and s.endswith('"')) or (s.startswith("'") and s.endswith("'")):
+    if _find_matching_quote(s):
         if s.startswith('"'):
             try:
                 return json.loads(s)
@@ -54,9 +101,10 @@ def _parse_scalar(raw: str) -> Any:
             return {}
         obj: Dict[str, Any] = {}
         for part in _split_flow(inner):
-            if ":" in part:
-                k, v = part.split(":", 1)
-                obj[str(_parse_scalar(k))] = _parse_scalar(v)
+            kv = _split_key_val(part, allow_compact_colon=True)
+            if kv is not None:
+                k, v = kv
+                obj[k] = _parse_scalar(v)
         return obj
     if re.match(r"^-?\d+$", s):
         try:
@@ -77,34 +125,55 @@ def _split_flow(s: str) -> List[str]:
     in_sq = False
     in_dq = False
     depth = 0
-    for i, ch in enumerate(s):
+    i = 0
+    while i < len(s):
+        ch = s[i]
         if ch == "'" and not in_dq:
-            in_sq = not in_sq
-        elif ch == '"' and not in_sq and (i == 0 or s[i - 1] != "\\"):
+            if not in_sq:
+                if _can_open_sq(s, i):
+                    in_sq = True
+            else:
+                if i + 1 < len(s) and s[i + 1] == "'":
+                    buf.append("''")
+                    i += 2
+                    continue
+                in_sq = False
+        elif ch == '"' and not in_sq and not _is_escaped(s, i):
             in_dq = not in_dq
         elif not in_sq and not in_dq:
             if ch in "[{":
                 depth += 1
             elif ch in "]}":
-                depth -= 1
+                depth = max(0, depth - 1)
             elif ch == "," and depth == 0:
                 parts.append("".join(buf).strip())
                 buf = []
+                i += 1
                 continue
         buf.append(ch)
+        i += 1
     if buf:
         parts.append("".join(buf).strip())
     return [p for p in parts if p]
 
 
-def _split_key_val(text: str) -> Optional[Tuple[str, str]]:
+def _split_key_val(text: str, allow_compact_colon: bool = False) -> Optional[Tuple[str, str]]:
     in_sq = False
     in_dq = False
     depth = 0
-    for i, ch in enumerate(text):
+    i = 0
+    while i < len(text):
+        ch = text[i]
         if ch == "'" and not in_dq:
-            in_sq = not in_sq
-        elif ch == '"' and not in_sq and (i == 0 or text[i - 1] != "\\"):
+            if not in_sq:
+                if _can_open_sq(text, i):
+                    in_sq = True
+            else:
+                if i + 1 < len(text) and text[i + 1] == "'":
+                    i += 2
+                    continue
+                in_sq = False
+        elif ch == '"' and not in_sq and not _is_escaped(text, i):
             in_dq = not in_dq
         elif not in_sq and not in_dq:
             if ch in "[{":
@@ -112,12 +181,19 @@ def _split_key_val(text: str) -> Optional[Tuple[str, str]]:
             elif ch in "]}":
                 depth = max(0, depth - 1)
             elif ch == ":" and depth == 0:
-                if i + 1 == len(text) or text[i + 1].isspace():
+                if allow_compact_colon or i + 1 == len(text) or text[i + 1].isspace():
                     k = text[:i].strip()
-                    if (k.startswith('"') and k.endswith('"')) or (k.startswith("'") and k.endswith("'")):
-                        k = k[1:-1]
+                    if _find_matching_quote(k):
+                        if k.startswith('"'):
+                            try:
+                                k = str(json.loads(k))
+                            except Exception:
+                                k = k[1:-1]
+                        else:
+                            k = k[1:-1].replace("''", "'")
                     v = text[i + 1 :].strip()
                     return k, v
+        i += 1
     return None
 
 
@@ -125,10 +201,13 @@ def _tokenize_lines(text: str) -> List[Tuple[int, str, str, int]]:
     tokens: List[Tuple[int, str, str, int]] = []
     for line_no, raw in enumerate(text.splitlines()):
         cleaned = _strip_inline_comment(raw)
-        if not cleaned.strip():
+        stripped = cleaned.strip()
+        if not stripped:
+            continue
+        if stripped in ("---", "..."):
             continue
         indent = len(cleaned) - len(cleaned.lstrip(" "))
-        tokens.append((indent, cleaned.strip(), raw, line_no))
+        tokens.append((indent, stripped, raw, line_no))
     return tokens
 
 
@@ -157,15 +236,19 @@ def _parse_block_scalar(
             block_indent = ind
         lines.append(raw[block_indent:].rstrip())
         cur += 1
-    while lines and lines[-1] == "":
-        lines.pop()
+    if not style.endswith("+"):
+        while lines and lines[-1] == "":
+            lines.pop()
     while idx < len(tokens) and tokens[idx][3] < cur:
         idx += 1
     sep = "\n" if style.startswith("|") else " "
-    return sep.join(lines), idx
+    out = sep.join(lines)
+    if style.endswith("+") and lines:
+        out += "\n"
+    return out, idx
 
 
-def _parse_node(tokens: List[Tuple[int, str, str, int]], idx: int, expected_indent: int, raw_lines: List[str]) -> Tuple[Any, int]:
+def _parse_node(tokens: List[Tuple[int, str, str, int]], idx: int, raw_lines: List[str]) -> Tuple[Any, int]:
     if idx >= len(tokens):
         return None, idx
     ind, content, _, _ = tokens[idx]
@@ -178,9 +261,7 @@ def _parse_list(tokens: List[Tuple[int, str, str, int]], idx: int, list_indent: 
     arr: List[Any] = []
     while idx < len(tokens):
         ind, content, _, _ = tokens[idx]
-        if ind < list_indent:
-            break
-        if ind > list_indent:
+        if ind != list_indent:
             break
         if not (content.startswith("- ") or content == "-"):
             break
@@ -188,10 +269,16 @@ def _parse_list(tokens: List[Tuple[int, str, str, int]], idx: int, list_indent: 
         if not rest:
             idx += 1
             if idx < len(tokens) and tokens[idx][0] > list_indent:
-                val, idx = _parse_node(tokens, idx, tokens[idx][0], raw_lines)
+                val, idx = _parse_node(tokens, idx, raw_lines)
                 arr.append(val)
             else:
                 arr.append(None)
+            continue
+
+        if rest in _BLOCK_STYLES:
+            idx += 1
+            val, idx = _parse_block_scalar(tokens, idx, list_indent, rest, raw_lines)
+            arr.append(val)
             continue
 
         if (rest.startswith("{") and rest.endswith("}")) or (rest.startswith("[") and rest.endswith("]")):
@@ -201,18 +288,19 @@ def _parse_list(tokens: List[Tuple[int, str, str, int]], idx: int, list_indent: 
 
         kv = _split_key_val(rest)
         if kv is not None:
-            item_indent = list_indent + 2
+            raw_line = tokens[idx][2]
+            dash_pos = len(raw_line) - len(raw_line.lstrip(" "))
+            after_dash = raw_line[dash_pos + 1 :]
+            item_indent = dash_pos + 1 + (len(after_dash) - len(after_dash.lstrip(" ")))
             k, v = kv
             obj: Dict[str, Any] = {}
             idx += 1
-            if v in ("|", "|-", ">", ">-"):
-                obj[k], idx = _parse_block_scalar(tokens, idx, list_indent, v, raw_lines)
+            if v in _BLOCK_STYLES:
+                obj[k], idx = _parse_block_scalar(tokens, idx, item_indent, v, raw_lines)
             elif v == "":
-                if idx < len(tokens) and tokens[idx][0] >= item_indent and not (
-                    tokens[idx][0] == list_indent and tokens[idx][1].startswith("-")
-                ):
-                    if tokens[idx][0] > item_indent or tokens[idx][1].startswith("- "):
-                        obj[k], idx = _parse_node(tokens, idx, tokens[idx][0], raw_lines)
+                if idx < len(tokens) and tokens[idx][0] >= item_indent:
+                    if tokens[idx][0] > item_indent or tokens[idx][1].startswith("- ") or tokens[idx][1] == "-":
+                        obj[k], idx = _parse_node(tokens, idx, raw_lines)
                     else:
                         obj[k] = None
                 else:
@@ -220,9 +308,7 @@ def _parse_list(tokens: List[Tuple[int, str, str, int]], idx: int, list_indent: 
             else:
                 obj[k] = _parse_scalar(v)
 
-            if idx < len(tokens) and tokens[idx][0] > list_indent and not (
-                tokens[idx][0] == list_indent and tokens[idx][1].startswith("-")
-            ):
+            if idx < len(tokens) and tokens[idx][0] > list_indent:
                 more, idx = _parse_dict(tokens, idx, tokens[idx][0], raw_lines)
                 obj.update(more)
             arr.append(obj)
@@ -236,9 +322,7 @@ def _parse_dict(tokens: List[Tuple[int, str, str, int]], idx: int, dict_indent: 
     obj: Dict[str, Any] = {}
     while idx < len(tokens):
         ind, content, _, _ = tokens[idx]
-        if ind < dict_indent:
-            break
-        if ind > dict_indent:
+        if ind != dict_indent:
             break
         if content.startswith("- ") or content == "-":
             break
@@ -248,14 +332,14 @@ def _parse_dict(tokens: List[Tuple[int, str, str, int]], idx: int, dict_indent: 
             continue
         k, v = kv
         idx += 1
-        if v in ("|", "|-", ">", ">-"):
+        if v in _BLOCK_STYLES:
             obj[k], idx = _parse_block_scalar(tokens, idx, dict_indent, v, raw_lines)
         elif v == "":
             if idx < len(tokens) and (
                 tokens[idx][0] > dict_indent
                 or (tokens[idx][0] == dict_indent and (tokens[idx][1].startswith("- ") or tokens[idx][1] == "-"))
             ):
-                obj[k], idx = _parse_node(tokens, idx, tokens[idx][0], raw_lines)
+                obj[k], idx = _parse_node(tokens, idx, raw_lines)
             else:
                 obj[k] = None
         else:
@@ -266,14 +350,16 @@ def _parse_dict(tokens: List[Tuple[int, str, str, int]], idx: int, dict_indent: 
 def loads_yaml(text: str) -> Any:
     try:
         import yaml  # type: ignore
+    except ImportError:
+        yaml = None  # type: ignore
+    if yaml is not None:
         return yaml.safe_load(text)
-    except Exception:
-        pass
+
     raw_lines = text.splitlines()
     tokens = _tokenize_lines(text)
     if not tokens:
         return None
-    val, _ = _parse_node(tokens, 0, tokens[0][0], raw_lines)
+    val, _ = _parse_node(tokens, 0, raw_lines)
     return val
 
 
@@ -285,7 +371,16 @@ def _dump_scalar(val: Any) -> str:
     if isinstance(val, (int, float)):
         return str(val)
     s = str(val)
-    if s == "" or any(c in s for c in ":#{}[]&*!|>'\"%@`\n") or s.strip() != s or s.lower() in ("true", "false", "null", "~"):
+    looks_numeric = bool(re.match(r"^-?\d+(?:\.\d+)?$", s))
+    if (
+        s == ""
+        or looks_numeric
+        or s.startswith("- ")
+        or s == "-"
+        or any(c in s for c in ":#{}[]&*!|>'\"%@`\n")
+        or s.strip() != s
+        or s.lower() in ("true", "false", "null", "~")
+    ):
         return json.dumps(s, ensure_ascii=False)
     return s
 
@@ -330,6 +425,8 @@ def _dump_lines(obj: Any, indent: int = 0) -> List[str]:
 def dumps_yaml(obj: Any) -> str:
     try:
         import yaml  # type: ignore
+    except ImportError:
+        yaml = None  # type: ignore
+    if yaml is not None:
         return yaml.safe_dump(obj, allow_unicode=True, sort_keys=False)
-    except Exception:
-        return "\n".join(_dump_lines(obj, 0)) + "\n"
+    return "\n".join(_dump_lines(obj, 0)) + "\n"

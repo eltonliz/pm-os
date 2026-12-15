@@ -17,7 +17,11 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / 'pm-prd' / 'scripts'))
+_SELF_DIR = Path(__file__).resolve().parent
+if (_SELF_DIR / "yaml_lite.py").exists():
+    sys.path.insert(0, str(_SELF_DIR))
+else:
+    sys.path.insert(0, str(_SELF_DIR.parent.parent / "pm-prd" / "scripts"))
 from yaml_lite import dumps_yaml, loads_yaml
 
 IGNORE_DIRS = {"node_modules", ".git", "dist", "build", "__pycache__", "venv", ".venv", ".next"}
@@ -27,11 +31,38 @@ HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 def _iter_files(root: Path, suffixes: tuple[str, ...]) -> List[Path]:
     out: List[Path] = []
     for p in sorted(root.rglob("*")):
-        if p.is_dir() or any(part in IGNORE_DIRS for part in p.parts):
+        if p.is_dir():
             continue
-        if p.suffix.lower() in suffixes or p.name == "schema.prisma":
+        try:
+            rel_parts = p.relative_to(root).parts
+        except ValueError:
+            continue
+        if any(part in IGNORE_DIRS for part in rel_parts):
+            continue
+        if p.suffix.lower() in suffixes or (".prisma" in suffixes and p.name == "schema.prisma"):
             out.append(p)
     return out
+
+
+def _pascal_to_ent_id(name: str) -> str:
+    if name.startswith("ENT_"):
+        return name.upper()
+    snake = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).upper()
+    if snake.startswith("ENT_"):
+        return snake
+    return f"ENT_{snake}"
+
+
+def _openapi_field_type(fdef: Dict[str, Any]) -> str:
+    fmt = str(fdef.get("format") or "").lower()
+    tp = str(fdef.get("type") or "string").lower()
+    if tp == "integer":
+        if fmt == "int64":
+            return "bigint"
+        if fmt == "int32":
+            return "int"
+        return "int"
+    return fmt or tp or "string"
 
 
 def extract_openapi(root: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -61,7 +92,7 @@ def extract_openapi(root: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, An
                 props = sdef.get("properties") or {}
                 if not isinstance(props, dict) or not props:
                     continue
-                eid = sname if sname.startswith("ENT_") else f"ENT_{sname.upper()}"
+                eid = sname if sname.startswith("ENT_") else _pascal_to_ent_id(sname)
                 if eid in seen_ents:
                     continue
                 seen_ents.add(eid)
@@ -70,7 +101,7 @@ def extract_openapi(root: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, An
                 for fname, fdef in props.items():
                     if not isinstance(fdef, dict):
                         continue
-                    ftype = str(fdef.get("format") or fdef.get("type") or "string")
+                    ftype = _openapi_field_type(fdef)
                     fld: Dict[str, Any] = {
                         "name": fname,
                         "type": ftype,
@@ -110,30 +141,88 @@ def extract_openapi(root: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, An
     return entities, routes
 
 
+def _extract_balanced_blocks(text: str, header_re: re.Pattern[str], open_ch: str = "(", close_ch: str = ")") -> List[Tuple[str, str]]:
+    """使用括号深度扫描准确提取 CREATE TABLE(...) 或 interface {...} 块，不被内部括号截断。"""
+    results: List[Tuple[str, str]] = []
+    for m in header_re.finditer(text):
+        name = m.group(1)
+        start = m.end() - 1
+        depth = 0
+        in_sq = False
+        in_dq = False
+        i = start
+        end = -1
+        while i < len(text):
+            ch = text[i]
+            if ch == "'" and not in_dq and (i == 0 or text[i - 1] != "\\"):
+                in_sq = not in_sq
+            elif ch == '"' and not in_sq and (i == 0 or text[i - 1] != "\\"):
+                in_dq = not in_dq
+            elif not in_sq and not in_dq:
+                if ch == open_ch:
+                    depth += 1
+                elif ch == close_ch:
+                    depth -= 1
+                    if depth == 0:
+                        end = i
+                        break
+            i += 1
+        if end > start:
+            results.append((name, text[start + 1 : end]))
+    return results
+
+
+def _split_top_level_commas(body: str) -> List[str]:
+    """按顶层逗号切分 SQL 字段定义，忽略 DECIMAL(12,2) 等括号内逗号。"""
+    items: List[str] = []
+    buf: List[str] = []
+    depth = 0
+    in_sq = False
+    in_dq = False
+    for ch in body:
+        if ch == "'" and not in_dq:
+            in_sq = not in_sq
+        elif ch == '"' and not in_sq:
+            in_dq = not in_dq
+        elif not in_sq and not in_dq:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth = max(0, depth - 1)
+            elif ch == "," and depth == 0:
+                items.append("".join(buf).strip())
+                buf = []
+                continue
+        buf.append(ch)
+    if buf:
+        items.append("".join(buf).strip())
+    return [x for x in items if x]
+
+
 def extract_sql_entities(root: Path) -> List[Dict[str, Any]]:
     entities: List[Dict[str, Any]] = []
     seen: Set[str] = set()
-    table_re = re.compile(
-        r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`\"']?([A-Za-z0-9_]+)[`\"']?\s*\((.*?)\)",
-        re.IGNORECASE | re.DOTALL,
+    header_re = re.compile(
+        r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:[`\"']?[A-Za-z0-9_]+[`\"']?\.)?[`\"']?([A-Za-z0-9_]+)[`\"']?\s*\(",
+        re.IGNORECASE,
     )
     for fp in _iter_files(root, (".sql", ".py")):
         txt = fp.read_text(encoding="utf-8", errors="ignore")
-        for m in table_re.finditer(txt):
-            tname = m.group(1)
+        for tname, body in _extract_balanced_blocks(txt, header_re, "(", ")"):
             eid = f"ENT_{tname.upper()}"
             if eid in seen:
                 continue
             seen.add(eid)
-            body = m.group(2)
             fields: List[Dict[str, Any]] = []
-            for raw_line in body.splitlines():
-                line = raw_line.strip().rstrip(",")
-                if not line or line.upper().startswith(("PRIMARY", "FOREIGN", "UNIQUE", "KEY", "INDEX", "CONSTRAINT", "--")):
+            for raw_item in _split_top_level_commas(body):
+                # 去掉单行注释
+                clean_lines = [ln for ln in raw_item.splitlines() if not ln.strip().startswith("--")]
+                line = " ".join(x.strip() for x in clean_lines).strip()
+                if not line or line.upper().startswith(("PRIMARY", "FOREIGN", "UNIQUE", "KEY", "INDEX", "CONSTRAINT", "CHECK")):
                     continue
-                fm = re.match(r"^[`\"']?([A-Za-z0-9_]+)[`\"']?\s+([A-Za-z0-9_()]+)(.*)$", line)
+                fm = re.match(r"^[`\"']?([A-Za-z0-9_]+)[`\"']?\s+([A-Za-z0-9_]+(?:\s*\([^)]*\))?)(.*)$", line)
                 if fm:
-                    fname, ftype, rest = fm.group(1), fm.group(2).lower(), fm.group(3).upper()
+                    fname, ftype, rest = fm.group(1), re.sub(r"\s+", "", fm.group(2).lower()), fm.group(3).upper()
                     fields.append(
                         {
                             "name": fname,
@@ -173,28 +262,29 @@ def extract_prisma_entities(root: Path) -> List[Dict[str, Any]]:
                         }
                     )
             if fields:
-                entities.append({"id": f"ENT_{mname.upper()}", "name": mname, "source": str(fp.relative_to(root)), "fields": fields})
+                entities.append({"id": _pascal_to_ent_id(mname), "name": mname, "source": str(fp.relative_to(root)), "fields": fields})
     return entities
 
 
 def extract_ts_interfaces(root: Path) -> List[Dict[str, Any]]:
     entities: List[Dict[str, Any]] = []
     seen: Set[str] = set()
-    iface_re = re.compile(r"export\s+interface\s+([A-Za-z0-9_]+)\s*\{([^}]+)\}", re.DOTALL)
+    iface_re = re.compile(r"export\s+interface\s+([A-Za-z0-9_]+)(?:\s+extends\s+[A-Za-z0-9_,\s<>]+)?\s*\{")
     for fp in _iter_files(root, (".ts", ".tsx")):
         txt = fp.read_text(encoding="utf-8", errors="ignore")
-        for m in iface_re.finditer(txt):
-            iname = m.group(1)
+        for iname, body in _extract_balanced_blocks(txt, iface_re, "{", "}"):
             if iname.endswith("Props") or iname in ("State",):
                 continue
-            eid = f"ENT_{iname.upper()}"
+            eid = _pascal_to_ent_id(iname)
             if eid in seen:
                 continue
             seen.add(eid)
             fields: List[Dict[str, Any]] = []
-            for raw in m.group(2).splitlines():
-                line = raw.strip().rstrip(";")
-                fm = re.match(r"^([A-Za-z0-9_]+)(\?)?\s*:\s*([^;]+)$", line)
+            for raw in body.splitlines():
+                line = re.sub(r"//.*$", "", raw).strip().rstrip(";,")
+                if not line or line.startswith(("/*", "*")):
+                    continue
+                fm = re.match(r"^(?:readonly\s+)?([A-Za-z0-9_]+)(\?)?\s*:\s*(.+)$", line)
                 if fm:
                     fields.append(
                         {
@@ -215,7 +305,7 @@ def extract_api_routes(root: Path) -> List[Dict[str, Any]]:
     js_route_re = re.compile(r"(?:app|router)\.(get|post|put|patch|delete)\(\s*[\"']([^\"']+)[\"']", re.IGNORECASE)
     for fp in _iter_files(root, (".py", ".ts", ".js")):
         txt = fp.read_text(encoding="utf-8", errors="ignore")
-        pat = py_route_re if fp.suffix == ".py" else js_route_re
+        pat = py_route_re if fp.suffix.lower() == ".py" else js_route_re
         for m in pat.finditer(txt):
             routes.append(
                 {
@@ -229,15 +319,15 @@ def extract_api_routes(root: Path) -> List[Dict[str, Any]]:
 
 def extract_uc_anchors(root: Path) -> Dict[str, List[str]]:
     anchors: Dict[str, List[str]] = {}
+    uc_re = re.compile(r"""(?:data-uc|ucId|uc-id)\s*(?:=|:)\s*(?:\{\s*)?["']+(UC-[A-Za-z0-9_-]+)["']+""")
     for fp in _iter_files(root, (".tsx", ".jsx", ".vue", ".ts", ".js", ".html")):
         txt = fp.read_text(encoding="utf-8", errors="ignore")
-        for uc in re.findall(r'(?:data-uc|ucId|uc-id)\s*=\s*["\'](UC-[A-Za-z0-9_-]+)["\']', txt):
+        for uc in uc_re.findall(txt):
             anchors.setdefault(uc, []).append(str(fp.relative_to(root)))
     return {k: sorted(set(v)) for k, v in sorted(anchors.items())}
 
 
 def extract_baseline(project_dir: Path) -> Dict[str, Any]:
-    # 优先提取 OpenAPI/Swagger（跨语言准确度最高），再补充 SQL / Prisma / TS
     oa_entities, oa_routes = extract_openapi(project_dir)
     entities = list(oa_entities)
     existing_ids = {e["id"] for e in entities}

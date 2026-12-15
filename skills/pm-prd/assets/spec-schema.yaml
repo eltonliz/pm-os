@@ -198,8 +198,8 @@ events:
     retry_policy: "指数退避 1m/5m/15m/1h 重试 4 次，仍失败进死信表并告警"
     rules: ["BR-002"]
     compensation: "账户可用积分不足时允许记负分并冻结后续兑换，同步发送扣减明细通知"
-    notification: "短信+站内信告知积分扣回明细"
-    metrics: ["退款积分回收率"]
+    notification: "短信+站内信告知积分扣回与账户负分预警明细"
+    metrics: ["退款积分核扣率"]
 
 decision_matrices:
   - id: "DM-001"

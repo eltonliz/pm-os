@@ -25,8 +25,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { translateError, type BusinessError } from '@/utils/error-translator'
+import { ref, computed, onMounted, onUnmounted, onErrorCaptured } from 'vue'
+import { translateError, type BusinessError } from '../utils/error-translator'
 
 // =====================================================
 // ErrorBoundary.vue — 原型韧性全局错误边界
@@ -56,11 +56,14 @@ const props = withDefaults(
     showRetry?: boolean
     /** 自动重试次数 */
     autoRetryCount?: number
+    /** 是否捕获全局未处理 Promise 异常（多区块页面建议保持 false，避免击穿兄弟组件） */
+    captureGlobalRejection?: boolean
   }>(),
   {
     fallbackTitle: '',
     showRetry: true,
     autoRetryCount: 3,
+    captureGlobalRejection: false,
   }
 )
 
@@ -80,7 +83,7 @@ const autoRetryTimer = ref<ReturnType<typeof setTimeout> | null>(null)
 // 计算属性
 // =====================================================
 const displayTitle = computed(() => {
-  return props.fallbackTitle || error.value?.message || '该区域暂时无法加载'
+  return props.fallbackTitle || '该区域暂时无法加载'
 })
 
 const manualRetryVisible = computed(() => {
@@ -177,33 +180,38 @@ function reset(): void {
 // Vue 生命周期错误捕获
 // =====================================================
 onMounted(() => {
-  // 注册全局错误处理器（仅当前组件）
   window.addEventListener('error', onWindowError)
-  window.addEventListener('unhandledrejection', onUnhandledRejection)
+  if (props.captureGlobalRejection) {
+    window.addEventListener('unhandledrejection', onUnhandledRejection)
+  }
 })
 
 onUnmounted(() => {
   window.removeEventListener('error', onWindowError)
-  window.removeEventListener('unhandledrejection', onUnhandledRejection)
+  if (props.captureGlobalRejection) {
+    window.removeEventListener('unhandledrejection', onUnhandledRejection)
+  }
   if (autoRetryTimer.value) {
     clearTimeout(autoRetryTimer.value)
   }
 })
 
 /**
- * 全局 JS 错误捕获
+ * 全局 JS/资源错误捕获（仅响应归属当前模块 DOM 树内的元素错误）
  */
 function onWindowError(event: ErrorEvent): void {
-  // 只处理当前组件树内的错误
-  const target = event.target as HTMLElement | null
-  if (target && target.closest('[data-module]')?.getAttribute('data-module') === props.moduleName) {
+  const target = event.target
+  if (
+    target instanceof HTMLElement &&
+    target.closest('[data-module]')?.getAttribute('data-module') === props.moduleName
+  ) {
     event.preventDefault()
     handleError(event.error || event.message)
   }
 }
 
 /**
- * 未处理的 Promise 拒绝
+ * 未处理的 Promise 拒绝（仅在显式开启 captureGlobalRejection 时生效）
  */
 function onUnhandledRejection(event: PromiseRejectionEvent): void {
   event.preventDefault()
@@ -215,6 +223,7 @@ function onUnhandledRejection(event: PromiseRejectionEvent): void {
 // =====================================================
 defineExpose({
   reset,
+  handleError,
   hasError: computed(() => error.value !== null),
   currentError: error,
 })
@@ -222,19 +231,10 @@ defineExpose({
 // =====================================================
 // Vue 错误捕获（组件渲染错误）
 // =====================================================
-// 注意：Vue 的 onErrorCaptured 钩子会自动捕获子组件渲染错误
-</script>
-
-<script lang="ts">
-export default {
-  name: 'ErrorBoundary',
-  errorCaptured(err: unknown, instance: any, info: string): boolean | void {
-    // 捕获子组件渲染错误
-    ;(this as any).handleError(err)
-    // 返回 false 阻止错误继续向上传播
-    return false
-  },
-}
+onErrorCaptured((err: unknown): boolean => {
+  handleError(err)
+  return false
+})
 </script>
 
 <style scoped>

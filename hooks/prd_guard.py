@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PM-OS 3.2 无感 PRD & Spec-IR 质量护栏（非阻塞提醒，绝不卡死工作流）
+PM-OS 3.0 无感 PRD & Spec-IR 质量护栏（非阻塞提醒，绝不卡死工作流）
 自动兼容：
   - Claude Code PostToolUse（检测刚写入/编辑的 PRD Markdown 或 *.spec.yaml）
   - Antigravity PreInvocation（带防抖状态，仅在 PRD / Spec 刚变更且存在隐患时温和提醒一次）
@@ -15,18 +15,21 @@ PM-OS 3.2 无感 PRD & Spec-IR 质量护栏（非阻塞提醒，绝不卡死工�
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 EN_PLACEHOLDER_RE = re.compile(r"\b(TODO|TBD|FIXME)\b")
 ZH_PLACEHOLDERS = ("待补充", "待完善", "详见独立产物", "详见单独文件")
 META_NEGATION_RE = re.compile(
-    r"(?:严禁|禁止|不得|避免|不允许|无|零|清理|移除|不含|剔除).{0,20}(?:TODO|TBD|FIXME|待补充|待完善|占位符)"
+    r"(?:严禁|禁止|不得|避免|不允许|零|清理|移除|不含|剔除|不要保留|请勿保留)[^。\n]{0,30}(?:TODO|TBD|FIXME|待补充|待完善|占位符)"
 )
+IGNORE_DIRS = {".git", "node_modules", "__pycache__", "dist", "build", ".next", ".venv", "venv"}
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 SPEC_LINT_PATH = PLUGIN_ROOT / "skills" / "pm-prd" / "scripts" / "spec_lint.py"
@@ -48,16 +51,21 @@ def strip_code_for_placeholder_scan(text: str) -> str:
     """移除围栏代码块与行内代码，避免示例代码注释触发占位符误报。"""
     lines = text.splitlines()
     out_lines: List[str] = []
-    in_fence = False
+    fence_len = 0
     for line in lines:
-        if re.match(r"^\s*```", line):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
-        if META_NEGATION_RE.search(line):
+        m = re.match(r"^\s*(`{3,})", line)
+        if m:
+            ticks = len(m.group(1))
+            if fence_len == 0:
+                fence_len = ticks
+                continue
+            elif ticks >= fence_len and not line.strip()[ticks:].strip():
+                fence_len = 0
+                continue
+        if fence_len > 0:
             continue
         cleaned = re.sub(r"`[^`]*`", "", line)
+        cleaned = META_NEGATION_RE.sub("", cleaned)
         out_lines.append(cleaned)
     return "\n".join(out_lines)
 
@@ -80,9 +88,17 @@ def inspect_prd(path: Path) -> List[str]:
     if found_ph:
         warnings.append(f"发现未清理占位符：{', '.join(found_ph)}")
 
-    fences = len(re.findall(r"^\s*```", text, flags=re.MULTILINE))
-    if fences % 2 != 0:
-        warnings.append("检测到未闭合的 Markdown/Mermaid 代码块围栏（``` 数量为奇数）")
+    open_fence = 0
+    for line in text.splitlines():
+        m = re.match(r"^\s*(`{3,})", line)
+        if m:
+            ticks = len(m.group(1))
+            if open_fence == 0:
+                open_fence = ticks
+            elif ticks >= open_fence and not line.strip()[ticks:].strip():
+                open_fence = 0
+    if open_fence != 0:
+        warnings.append("检测到未闭合的 Markdown/Mermaid 代码块围栏")
     return warnings
 
 
@@ -102,7 +118,9 @@ def inspect_spec(path: Path) -> List[str]:
         top = (p0s or report.findings)[:5]
         summary = [f"[{f['code']}][{f['severity']}] {f['location']}: {f['message']}" for f in top]
         extra = f"（共 {report.p0_count} 个 P0 / {report.p1_count} 个 P1）"
-        return [f"Spec 静态校验未通过 {extra}：" + " | ".join(summary)]
+        if report.p0_count > 0:
+            return [f"Spec 静态校验未通过 {extra}：" + " | ".join(summary)]
+        return [f"Spec 存在 P1 优化建议 {extra}：" + " | ".join(summary)]
     except Exception as exc:
         return [f"Spec YAML 解析或校验异常：{exc}"]
 
@@ -116,11 +134,17 @@ def inspect_target(path: Path) -> List[str]:
 
 
 def handle_claude_code(payload: Dict[str, Any]) -> Dict[str, Any]:
-    tool_input = payload.get("tool_input") or {}
+    tool_input = payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return {}
     raw_path = tool_input.get("file_path") or tool_input.get("path") or ""
-    if not raw_path:
+    if not raw_path or not isinstance(raw_path, str):
         return {}
     p = Path(raw_path)
+    if not p.is_absolute():
+        cwd = payload.get("cwd") or ""
+        if cwd:
+            p = Path(cwd) / p
     warns = inspect_target(p)
     if not warns:
         return {}
@@ -137,54 +161,86 @@ def handle_claude_code(payload: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _get_state_file(payload: Dict[str, Any], cwd_path: Path) -> Path:
+    art_dir = payload.get("artifactDirectoryPath")
+    if art_dir:
+        return Path(art_dir) / "scratch" / ".pm_os_prd_guard.json"
+    digest = hashlib.sha256(str(cwd_path.resolve()).encode("utf-8")).hexdigest()[:12]
+    return Path(tempfile.gettempdir()) / f"pm_os_prd_guard_{digest}.json"
+
+
 def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
     cwd = payload.get("cwd") or ""
     if not cwd:
         return {}
     cwd_path = Path(cwd)
+    if not cwd_path.exists() or not cwd_path.is_dir():
+        return {}
+
     candidates: List[Path] = []
     prd_dir = cwd_path / "docs" / "02-prd"
-    if prd_dir.exists():
-        candidates.extend(prd_dir.glob("*.md"))
-        candidates.extend(prd_dir.glob("*.spec.yaml"))
-        candidates.extend(prd_dir.glob("*.spec.yml"))
+    if prd_dir.is_dir():
+        for f in prd_dir.rglob("*"):
+            if f.is_file():
+                try:
+                    rel_parts = f.relative_to(prd_dir).parts
+                except ValueError:
+                    continue
+                if any(part in IGNORE_DIRS for part in rel_parts):
+                    continue
+                if is_prd_file(f) or is_spec_file(f):
+                    candidates.append(f)
+    docs_dir = cwd_path / "docs"
+    if docs_dir.is_dir():
+        for df in docs_dir.iterdir():
+            if df.is_file() and (is_prd_file(df) or is_spec_file(df)):
+                candidates.append(df)
     for root_file in cwd_path.iterdir():
         if root_file.is_file() and (is_prd_file(root_file) or is_spec_file(root_file)):
             candidates.append(root_file)
     if not candidates:
         return {}
-    ordered = sorted(set(candidates), key=lambda x: x.stat().st_mtime, reverse=True)
-    latest = ordered[0]
-    sig = f"{latest}:{latest.stat().st_mtime_ns}"
 
-    art_dir = payload.get("artifactDirectoryPath")
-    state_file: Optional[Path] = None
-    if art_dir:
-        state_file = Path(art_dir) / "scratch" / ".pm_os_prd_guard.json"
-        if state_file.exists():
-            try:
-                prev = json.loads(state_file.read_text(encoding="utf-8"))
-                if prev.get("last_sig") == sig:
-                    return {}
-            except Exception:
-                pass
-
-    warns = inspect_target(latest)
-    if state_file:
+    valid_files: List[tuple] = []
+    for cand in set(candidates):
         try:
-            state_file.parent.mkdir(parents=True, exist_ok=True)
-            state_file.write_text(json.dumps({"last_sig": sig}), encoding="utf-8")
+            st = cand.stat()
+            valid_files.append((st.st_mtime_ns, cand))
+        except OSError:
+            continue
+    if not valid_files:
+        return {}
+
+    valid_files.sort(key=lambda item: item[0], reverse=True)
+    # 取最近更新的最多 5 个 PRD/Spec 文件联合计算签名，避免写完 Spec 后立刻生成 PRD.md 导致 Spec P0 被掩盖
+    targets = valid_files[:5]
+    sig = "|".join(f"{f}:{mtime}" for mtime, f in targets)
+
+    state_file = _get_state_file(payload, cwd_path)
+    if state_file.exists():
+        try:
+            prev = json.loads(state_file.read_text(encoding="utf-8"))
+            if prev.get("last_sig") == sig:
+                return {}
         except Exception:
             pass
 
-    if not warns:
+    all_warns: List[str] = []
+    for _, target in targets:
+        warns = inspect_target(target)
+        if warns:
+            all_warns.append(f"{target.name}: " + "；".join(warns))
+
+    try:
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        state_file.write_text(json.dumps({"last_sig": sig}), encoding="utf-8")
+    except Exception:
+        pass
+
+    if not all_warns:
         return {}
 
-    msg = (
-        f"[PM-OS 质量护栏自动检测] 检测到 {latest.name} 存在待修复项："
-        + "；".join(warns)
-        + "。（非阻塞提示）"
-    )
+    msg = "[PM-OS 质量护栏自动检测] 存在待修复项：" + " || ".join(all_warns) + "。（非阻塞提示）"
     return {
         "injectSteps": [
             {
@@ -205,11 +261,14 @@ def main() -> int:
         print("{}")
         return 0
 
-    if "hookEventName" in payload:
-        out = handle_antigravity(payload)
-    elif "tool_input" in payload or "hook_event_name" in payload:
-        out = handle_claude_code(payload)
-    else:
+    out: Dict[str, Any] = {}
+    try:
+        if isinstance(payload, dict):
+            if "tool_input" in payload or "hook_event_name" in payload:
+                out = handle_claude_code(payload)
+            elif "hookEventName" in payload:
+                out = handle_antigravity(payload)
+    except Exception:
         out = {}
 
     print(json.dumps(out, ensure_ascii=False))

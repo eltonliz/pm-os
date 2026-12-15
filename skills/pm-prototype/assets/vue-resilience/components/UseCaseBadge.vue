@@ -1,5 +1,5 @@
 <template>
-  <span v-if="enabled" class="uc-badge-wrap" :data-uc="ucId">
+  <span v-if="enabled" class="uc-badge-wrap" :data-uc="ucId" data-uc-badge="visible">
     <button
       type="button"
       class="uc-badge-trigger"
@@ -29,14 +29,16 @@
       </div>
     </div>
   </span>
+  <span v-else :data-uc="ucId" data-uc-badge="hidden" hidden />
 </template>
 
 <script setup lang="ts">
-import { inject, ref, type Ref } from 'vue'
+import { computed, inject, ref, type Ref } from 'vue'
 
 /**
  * 页面元素旁的 [?] PRD 用例验收卡（Vue 3 版，与 React UseCaseBadge.tsx 对齐）
- * 在根组件中通过 provide('pmOsUcInspection', ref(false)) 控制全局开关。
+ * 在根组件中通过 provide('pmOsUcInspection', ref(false)) 控制全局开关；
+ * 支持 URL 参数 ?pm_qa=1 自动开启，关闭状态下保留隐藏 data-uc 锚点供 E2E 定位。
  */
 withDefaults(
   defineProps<{
@@ -52,7 +54,11 @@ withDefaults(
   }
 )
 
-const enabled = inject<Ref<boolean>>('pmOsUcInspection', ref(true))
+const qaFromUrl =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('pm_qa') === '1'
+const injected = inject<Ref<boolean> | null>('pmOsUcInspection', null)
+const enabled = computed(() => (injected ? injected.value : false) || qaFromUrl)
 const open = ref(false)
 </script>
 

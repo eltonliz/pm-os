@@ -53,11 +53,13 @@ stateDiagram-v2
   guard_checking --> blocked : 命中注入/敏感词
   guard_checking --> retrieving : 输入校验通过
   retrieving --> reasoning : 权限过滤召回完成
+  reasoning --> streaming : 纯知识问答或摘要（无需调用高危工具）
   reasoning --> awaiting_confirm : 命中高危写操作工具
   awaiting_confirm --> tool_executing : 用户点击确认
   awaiting_confirm --> completed : 用户取消或10m超时
   reasoning --> fallback_degraded : 主模型超时/429
   tool_executing --> streaming : 工具返回继续生成
+  tool_executing --> fallback_degraded : 工具调用失败/超时降级
   fallback_degraded --> streaming : 备用模型/规则兜底
   streaming --> completed : 通过输出护栏并记Trace
 ```

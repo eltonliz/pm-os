@@ -1,4 +1,4 @@
-# PM-OS 3.0 Windows 一键安装脚本（PowerShell）
+﻿# PM-OS 3.0 Windows 一键安装脚本（PowerShell）
 # 用法：
 #   irm https://raw.githubusercontent.com/eltonliz/pm-os/main/install.ps1 | iex
 #   .\install.ps1 [-All] [-DryRun] [-Uninstall]
@@ -13,15 +13,55 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+} catch {
+    # PowerShell Core / 受限策略下忽略
+}
+
+$PmOsSkills = @(
+    "pm-change",
+    "pm-demo-qa",
+    "pm-discover",
+    "pm-domain-learn",
+    "pm-handoff",
+    "pm-memory",
+    "pm-plan",
+    "pm-prd",
+    "pm-prototype",
+    "pm-redteam",
+    "pm-ux",
+    "pm-workflow"
+)
+$PmOsCommands = @(
+    "pm-brainstorm.md",
+    "pm-change.md",
+    "pm-handoff.md",
+    "pm-prd.md",
+    "pm-prototype.md",
+    "pm-qa.md",
+    "pm-redteam.md",
+    "pm-run.md",
+    "pm-save.md"
+)
+$PmOsAgents = @(
+    "ai-eval-reviewer.md",
+    "arch-reviewer.md",
+    "compliance-reviewer.md",
+    "redteam-breaker.md",
+    "redteam-bypasser.md",
+    "ux-reviewer.md"
+)
+
 $Targets = @(
-    @{ Label = "Universal / Antigravity / Codex"; Path = (Join-Path $HOME ".agents\skills"); Always = $true },
-    @{ Label = "Claude Code";                     Path = (Join-Path $HOME ".claude\skills"); Always = $false },
-    @{ Label = "OpenAI Codex";                    Path = (Join-Path $HOME ".codex\skills"); Always = $false },
-    @{ Label = "Cursor";                          Path = (Join-Path $HOME ".cursor\skills"); Always = $false },
-    @{ Label = "Windsurf";                        Path = (Join-Path $HOME ".codeium\windsurf\skills"); Always = $false },
-    @{ Label = "Trae (字节)";                     Path = (Join-Path $HOME ".trae\skills"); Always = $false },
-    @{ Label = "CodeBuddy (腾讯)";                Path = (Join-Path $HOME ".codebuddy\skills"); Always = $false },
-    @{ Label = "Qoder (阿里)";                    Path = (Join-Path $HOME ".qoder\skills"); Always = $false }
+    @{ Label = "Universal / Antigravity / Codex"; Path = (Join-Path (Join-Path $HOME ".agents") "skills"); Always = $true },
+    @{ Label = "Claude Code";                     Path = (Join-Path (Join-Path $HOME ".claude") "skills"); Always = $false },
+    @{ Label = "OpenAI Codex";                    Path = (Join-Path (Join-Path $HOME ".codex") "skills"); Always = $false },
+    @{ Label = "Cursor";                          Path = (Join-Path (Join-Path $HOME ".cursor") "skills"); Always = $false },
+    @{ Label = "Windsurf";                        Path = (Join-Path (Join-Path (Join-Path $HOME ".codeium") "windsurf") "skills"); Always = $false },
+    @{ Label = "Trae (字节)";                     Path = (Join-Path (Join-Path $HOME ".trae") "skills"); Always = $false },
+    @{ Label = "CodeBuddy (腾讯)";                Path = (Join-Path (Join-Path $HOME ".codebuddy") "skills"); Always = $false },
+    @{ Label = "Qoder (阿里)";                    Path = (Join-Path (Join-Path $HOME ".qoder") "skills"); Always = $false }
 )
 
 if ($Uninstall) {
@@ -29,23 +69,25 @@ if ($Uninstall) {
     foreach ($t in $Targets) {
         if (Test-Path $t.Path) {
             if ($DryRun) {
-                Write-Host "   [dry-run] 将清理 $($t.Label) ($($t.Path)\pm-*)"
+                Write-Host "   [dry-run] 将清理 $($t.Label) ($($t.Path) 下的 PM-OS $($PmOsSkills.Count) 个技能)"
             } else {
-                Get-ChildItem -Path $t.Path -Directory -Filter "pm-*" | Remove-Item -Recurse -Force
+                foreach ($skillName in $PmOsSkills) {
+                    $SkillDst = Join-Path $t.Path $skillName
+                    if (Test-Path $SkillDst) {
+                        Remove-Item -Path $SkillDst -Recurse -Force
+                    }
+                }
                 Write-Host "   ✅ 已清理 $($t.Label) -> $($t.Path)"
             }
         }
     }
-    $ExtraPaths = @(
-        (Join-Path $HOME ".claude\commands\pm-*.md"),
-        (Join-Path $HOME ".claude\agents\arch-reviewer.md"),
-        (Join-Path $HOME ".claude\agents\redteam-breaker.md"),
-        (Join-Path $HOME ".claude\agents\redteam-bypasser.md"),
-        (Join-Path $HOME ".claude\agents\ux-reviewer.md"),
-        (Join-Path $HOME ".claude\agents\ai-eval-reviewer.md"),
-        (Join-Path $HOME ".claude\agents\compliance-reviewer.md"),
-        (Join-Path $HOME ".agents\pm-os-rules.md")
-    )
+    $ExtraPaths = @((Join-Path (Join-Path $HOME ".agents") "pm-os-rules.md"))
+    foreach ($cmdFile in $PmOsCommands) {
+        $ExtraPaths += (Join-Path (Join-Path (Join-Path $HOME ".claude") "commands") $cmdFile)
+    }
+    foreach ($agFile in $PmOsAgents) {
+        $ExtraPaths += (Join-Path (Join-Path (Join-Path $HOME ".claude") "agents") $agFile)
+    }
     foreach ($ep in $ExtraPaths) {
         if (Test-Path $ep) {
             if ($DryRun) {
@@ -63,7 +105,7 @@ $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("pm-os-" + [Guid]::NewGu
 
 try {
     $LocalSkills = if ($PSScriptRoot) { Join-Path $PSScriptRoot "skills" } else { "" }
-    if ($PSScriptRoot -and (Test-Path (Join-Path $LocalSkills "pm-prd\SKILL.md"))) {
+    if ($PSScriptRoot -and (Test-Path (Join-Path (Join-Path $LocalSkills "pm-prd") "SKILL.md"))) {
         $SrcRoot = $PSScriptRoot
         $SrcSkills = $LocalSkills
         Write-Host "📦 检测到本地 PM-OS 源码：$SrcRoot"
@@ -72,16 +114,27 @@ try {
         $ZipPath = Join-Path $TempDir "pm-os.zip"
         $ZipUrl = "https://github.com/$Repo/archive/refs/heads/$Branch.zip"
         Write-Host "⬇️  正在从 GitHub 下载 PM-OS ($Repo@$Branch)..."
-        Invoke-WebRequest -Uri $ZipUrl -OutFile $ZipPath
+        Invoke-WebRequest -Uri $ZipUrl -OutFile $ZipPath -UseBasicParsing
         Expand-Archive -Path $ZipPath -DestinationPath $TempDir -Force
-        $SkillsFolder = Get-ChildItem -Path $TempDir -Directory -Recurse -Filter "skills" | Select-Object -First 1
+        $SkillsFolder = Get-ChildItem -Path $TempDir -Directory |
+            ForEach-Object { Join-Path $_.FullName "skills" } |
+            Where-Object { Test-Path $_ } |
+            Select-Object -First 1
+        if (-not $SkillsFolder) {
+            if (Test-Path (Join-Path $TempDir "skills")) {
+                $SkillsFolder = Join-Path $TempDir "skills"
+            }
+        }
         if (-not $SkillsFolder) { throw "未在压缩包中找到 skills 目录" }
-        $SrcSkills = $SkillsFolder.FullName
+        $SrcSkills = $SkillsFolder
         $SrcRoot = Split-Path -Parent $SrcSkills
     }
 
-    $SkillDirs = Get-ChildItem -Path $SrcSkills -Directory -Filter "pm-*" | Where-Object {
+    $SkillDirs = @(Get-ChildItem -Path $SrcSkills -Directory | Where-Object {
         Test-Path (Join-Path $_.FullName "SKILL.md")
+    })
+    if ($SkillDirs.Count -eq 0) {
+        throw "未在 $SrcSkills 中找到任何 pm-* Skill"
     }
 
     Write-Host "`n🚀 正在安装 PM-OS 3.0 跨端核心套件 ($($SkillDirs.Count) Skills；Claude Code 同步 Commands + Subagents)..."
@@ -100,13 +153,15 @@ try {
             $Dst = Join-Path $t.Path $sd.Name
             if (Test-Path $Dst) { Remove-Item -Recurse -Force $Dst }
             Copy-Item -Recurse -Force $sd.FullName $Dst
+            Get-ChildItem -Path $Dst -Recurse -Force -Include ".DS_Store","__pycache__" -ErrorAction SilentlyContinue |
+                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         }
-        Write-Host "   ✅ $($t.Label) -> $($t.Path)"
+        Write-Host "   ✅ $($t.Label) -> $($t.Path) ($($SkillDirs.Count) skills)"
     }
 
-    $SrcRules = Join-Path $SrcRoot "rules\AGENTS.md"
+    $SrcRules = Join-Path (Join-Path $SrcRoot "rules") "AGENTS.md"
     if (Test-Path $SrcRules) {
-        $DstRules = Join-Path $HOME ".agents\pm-os-rules.md"
+        $DstRules = Join-Path (Join-Path $HOME ".agents") "pm-os-rules.md"
         if ($DryRun) {
             Write-Host "   [dry-run] 协作规则参考 -> $DstRules"
         } else {
@@ -121,28 +176,36 @@ try {
         $SrcCmds = Join-Path $SrcRoot "commands"
         $SrcAgents = Join-Path $SrcRoot "agents"
         if (Test-Path $SrcCmds) {
+            $CmdFiles = @(Get-ChildItem -Path $SrcCmds -Filter "pm-*.md" -File)
             $DstCmds = Join-Path $ClaudeHome "commands"
-            if ($DryRun) {
-                Write-Host "   [dry-run] Claude Code Commands -> $DstCmds"
-            } else {
-                New-Item -ItemType Directory -Path $DstCmds -Force | Out-Null
-                Copy-Item -Force (Join-Path $SrcCmds "pm-*.md") $DstCmds
-                Write-Host "   ✅ Claude Code Commands -> $DstCmds"
+            if ($CmdFiles.Count -gt 0) {
+                if ($DryRun) {
+                    Write-Host "   [dry-run] Claude Code Commands -> $DstCmds ($($CmdFiles.Count) commands)"
+                } else {
+                    New-Item -ItemType Directory -Path $DstCmds -Force | Out-Null
+                    foreach ($cf in $CmdFiles) { Copy-Item -Force $cf.FullName $DstCmds }
+                    Write-Host "   ✅ Claude Code Commands -> $DstCmds ($($CmdFiles.Count) commands)"
+                }
             }
         }
         if (Test-Path $SrcAgents) {
+            $AgentFiles = @(Get-ChildItem -Path $SrcAgents -Filter "*.md" -File)
             $DstAgents = Join-Path $ClaudeHome "agents"
-            if ($DryRun) {
-                Write-Host "   [dry-run] Claude Code Subagents -> $DstAgents"
-            } else {
-                New-Item -ItemType Directory -Path $DstAgents -Force | Out-Null
-                Copy-Item -Force (Join-Path $SrcAgents "*.md") $DstAgents
-                Write-Host "   ✅ Claude Code Subagents -> $DstAgents"
+            if ($AgentFiles.Count -gt 0) {
+                if ($DryRun) {
+                    Write-Host "   [dry-run] Claude Code Subagents -> $DstAgents ($($AgentFiles.Count) reviewers)"
+                } else {
+                    New-Item -ItemType Directory -Path $DstAgents -Force | Out-Null
+                    foreach ($af in $AgentFiles) { Copy-Item -Force $af.FullName $DstAgents }
+                    Write-Host "   ✅ Claude Code Subagents -> $DstAgents ($($AgentFiles.Count) reviewers)"
+                }
             }
         }
     }
 
-    Write-Host "`n💡 如需完整 5 层原生插件（含 Hooks + Playwright/Context7 MCP），请使用 /plugin install pm-os 或 agy plugin install。"
+    Write-Host "`n💡 如需完整 5 层原生插件（含 Hooks + Playwright/Context7 MCP）："
+    Write-Host "   - Claude Code : /plugin marketplace add $Repo && /plugin install pm-os"
+    Write-Host "   - Antigravity : agy plugin install https://github.com/$Repo"
     Write-Host "🎉 安装完成！打开任意文件夹即可用 /pm-run 或自然语言直接调用 PM-OS 工作流。"
 } finally {
     if (Test-Path $TempDir) { Remove-Item -Recurse -Force $TempDir }

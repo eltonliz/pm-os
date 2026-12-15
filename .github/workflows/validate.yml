@@ -11,20 +11,53 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check install.sh shell syntax & strict YAML parsing
+      - name: Check install.sh, install.ps1, py_compile & strict YAML parsing
         run: |
           bash -n install.sh
+          rm -rf /tmp/pm-os-home-test
+          HOME=/tmp/pm-os-home-test bash install.sh --all >/dev/null
+          test -f /tmp/pm-os-home-test/.agents/skills/pm-memory/SKILL.md
+          test -x /tmp/pm-os-home-test/.agents/skills/pm-handoff/scripts/build_handoff.py
+          test -f /tmp/pm-os-home-test/.claude/commands/pm-run.md
+          test -f /tmp/pm-os-home-test/.claude/agents/compliance-reviewer.md
+          HOME=/tmp/pm-os-home-test bash install.sh --uninstall >/dev/null
+          test ! -e /tmp/pm-os-home-test/.agents/skills/pm-memory
+          test ! -e /tmp/pm-os-home-test/.claude/commands/pm-run.md
+          test ! -e /tmp/pm-os-home-test/.claude/agents/compliance-reviewer.md
+          rm -rf /tmp/pm-os-home-test
+          if command -v pwsh >/dev/null 2>&1; then
+            pwsh -NoProfile -Command '
+              $tokens = $null; $errors = $null
+              [System.Management.Automation.Language.Parser]::ParseFile("install.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+              if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
+              Write-Host "install.ps1 AST syntax valid!"
+            '
+          else
+            echo "::warning::pwsh not installed; skipped PowerShell AST check"
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import py_compile
+          ps1 = Path("install.ps1").read_bytes()
+          assert ps1.startswith(b"\xef\xbb\xbf"), "install.ps1 must have UTF-8 BOM for PowerShell 5.1"
+          py_files = sorted(p for p in Path(".").rglob("*.py") if ".git" not in p.parts)
+          for pf in py_files:
+              py_compile.compile(str(pf), doraise=True)
+          print(f"All {len(py_files)} Python files compiled cleanly!")
+          PY
           ruby -ryaml -rdate -e '
             files = (Dir.glob("**/*.yml") + Dir.glob("**/*.yaml") + [".github/workflows/validate.yml"]).uniq.sort
             files.each { |f| YAML.safe_load(File.read(f), permitted_classes: [Date, Time], aliases: true) }
             puts "All #{files.size} YAML files strictly valid!"
           '
 
-      - name: Validate 5-layer manifests, agents, skills, shared-file sync & domain registry
+      - name: Validate 5-layer manifests, commands, agents, skills, shared-file sync & domain registry
         run: |
           python3 - <<'PY'
-          import hashlib, json, re, yaml
+          import hashlib, json, re, sys
           from pathlib import Path
+          sys.path.insert(0, "skills/pm-prd/scripts")
+          from yaml_lite import loads_yaml
 
           root = Path(".")
           for jf in [
@@ -40,30 +73,69 @@ jobs:
               json.loads((root / jf).read_text(encoding="utf-8"))
               print(f"JSON OK: {jf}")
 
+          # Manifest version, name consistency & path existence check
+          p_root = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+          p_claude = json.loads((root / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+          p_mkt = json.loads((root / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+          assert p_root["version"] == p_claude["version"] == p_mkt["plugins"][0]["version"], "Manifest version drift!"
+          assert p_root["name"] == p_claude["name"] == p_mkt["plugins"][0]["name"], "Manifest name drift!"
+          assert (root / p_root["logo"]).exists(), f"Missing logo: {p_root['logo']}"
+          for k in ("commands", "agents", "skills", "hooks", "mcpServers"):
+              rel = p_claude.get(k)
+              if isinstance(rel, str):
+                  assert (root / rel).exists(), f"Missing .claude-plugin path {k}: {rel}"
+          for hk_file in ("hooks.json", "hooks/hooks.json"):
+              hk_txt = (root / hk_file).read_text(encoding="utf-8")
+              for m in re.findall(r"(hooks/[a-zA-Z0-9_]+\.py)", hk_txt):
+                  assert (root / m).exists(), f"Missing hook script {m} in {hk_file}"
+
+          # Verify install.sh & install.ps1 uninstall lists match actual repo directories
+          sh_txt = (root / "install.sh").read_text(encoding="utf-8")
+          ps_txt = (root / "install.ps1").read_text(encoding="utf-8")
+          actual_skills = {p.parent.name for p in (root / "skills").glob("pm-*/SKILL.md")}
+          actual_cmds = {p.name for p in (root / "commands").glob("pm-*.md")}
+          actual_agents = {p.name for p in (root / "agents").glob("*.md")}
+          for item in actual_skills | actual_cmds | actual_agents:
+              assert f'"{item}"' in sh_txt, f"install.sh missing {item}"
+              assert f'"{item}"' in ps_txt, f"install.ps1 missing {item}"
+
           # Shared dual-platform / self-contained file sync check
           for a, b in [
               (".mcp.json", "mcp_config.json"),
               ("skills/pm-prd/references/domains/_TEMPLATE.yml", "skills/pm-domain-learn/references/domain-template.yml"),
               ("skills/pm-discover/references/value-assessment-standards.yml", "skills/pm-plan/references/value-assessment-standards.yml"),
+              ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-change/scripts/yaml_lite.py"),
+              ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-redteam/scripts/yaml_lite.py"),
+              ("skills/pm-workflow/assets/memory-template.md", "skills/pm-memory/assets/memory-template.md"),
+              ("skills/pm-prototype/assets/react-kit/UseCaseBadge.tsx", "skills/pm-prototype/assets/react-starter/src/components/UseCaseBadge.tsx"),
+              ("skills/pm-prototype/assets/react-kit/ErrorBoundary.tsx", "skills/pm-prototype/assets/react-starter/src/components/ErrorBoundary.tsx"),
           ]:
               ha = hashlib.sha256((root / a).read_bytes()).hexdigest()
               hb = hashlib.sha256((root / b).read_bytes()).hexdigest()
               assert ha == hb, f"Shared file drift detected: {a} != {b}"
 
           cmds = sorted((root / "commands").glob("pm-*.md"))
-          assert len(cmds) == 7, f"Expected 7 commands, found {len(cmds)}"
+          assert len(cmds) == 9, f"Expected 9 commands, found {len(cmds)}"
+          for cmd in cmds:
+              txt = cmd.read_text(encoding="utf-8")
+              assert txt.startswith("---\n"), f"Missing frontmatter in {cmd}"
+              fm_data = loads_yaml(txt.split("---", 2)[1])
+              assert isinstance(fm_data.get("description"), str), f"description must be string in {cmd}"
+              assert isinstance(fm_data.get("argument-hint"), str), f"argument-hint must be string (not array) in {cmd}"
 
           agents = sorted((root / "agents").glob("*.md"))
           assert len(agents) == 6, f"Expected 6 agents, found {len(agents)}"
           for ag in agents:
               txt = ag.read_text(encoding="utf-8")
               assert re.match(r"^---\nname: [a-z-]+\ndescription: .+", txt), f"Invalid agent frontmatter: {ag}"
-              fm = txt.split("---", 2)[1]
-              assert "run_command" not in fm, f"Reviewer agent must be read-only (found run_command): {ag}"
-              assert "tools: Read, Grep, Glob" in fm, f"Reviewer agent must declare read-only tools: {ag}"
+              fm_data = loads_yaml(txt.split("---", 2)[1])
+              tools_val = [x.strip() for x in str(fm_data.get("tools", "")).split(",") if x.strip()]
+              assert set(tools_val) == {"Read", "Grep", "Glob"}, f"Reviewer agent must be strictly read-only: {ag} -> {tools_val}"
+              disallowed = [x.strip() for x in str(fm_data.get("disallowedTools", "")).split(",") if x.strip()]
+              assert {"Write", "Edit", "Bash"}.issubset(set(disallowed)), f"Reviewer agent missing disallowedTools: {ag}"
 
           skills = sorted((root / "skills").glob("pm-*/SKILL.md"))
-          assert len(skills) == 11, f"Expected 11 skills, found {len(skills)}"
+          assert len(skills) == 12, f"Expected 12 skills, found {len(skills)}"
           for sm in skills:
               txt = sm.read_text(encoding="utf-8")
               assert re.match(r"^---\nname: pm-[a-z-]+\ndescription: .+\n---", txt), f"Invalid frontmatter: {sm}"
@@ -72,7 +144,7 @@ jobs:
 
           # Validate DOMAIN-REGISTRY.yml references and coverage
           domains_dir = root / "skills/pm-prd/references/domains"
-          reg = yaml.safe_load((domains_dir / "DOMAIN-REGISTRY.yml").read_text(encoding="utf-8"))
+          reg = loads_yaml((domains_dir / "DOMAIN-REGISTRY.yml").read_text(encoding="utf-8"))
           referenced = set()
           def check_sub(base: Path, sub: dict):
               kf = sub.get("knowledge_file")
@@ -101,12 +173,29 @@ jobs:
           print(f"All 5 layers validated: {len(cmds)} commands, {len(agents)} agents, {len(skills)} skills, {len(actual)} domain files!")
           PY
 
-      - name: Regression test scripts & non-blocking hooks
+      - name: Regression test zero-dependency yaml_lite, Spec Engine, Brownfield Diff, RedTeam & Hooks
         run: |
+          python3 - <<'PY'
+          import sys
+          sys.modules["yaml"] = None  # Force pure stdlib fallback path
+          sys.path.insert(0, "skills/pm-prd/scripts")
+          import yaml_lite
+          from pathlib import Path
+          # Test list block scalar edge case + full repo YAML compatibility in zero-dep mode
+          parsed = yaml_lite.loads_yaml("- desc: |\n    line 1\n  other: val\n")
+          assert parsed == [{"desc": "line 1", "other": "val"}], parsed
+          for yf in sorted(list(Path("skills").rglob("*.yml")) + list(Path("skills").rglob("*.yaml"))):
+              res = yaml_lite.loads_yaml(yf.read_text(encoding="utf-8"))
+              assert res is not None, f"Empty/failed stdlib parse: {yf}"
+          print("Zero-dependency yaml_lite fallback verified across all skill YAML files!")
+          PY
+
           python3 skills/pm-prd/scripts/domain_match.py "会员降级 积分 退款 逆分账 直播秒杀" --json > /tmp/dm.json
           python3 -c 'import json; d=json.load(open("/tmp/dm.json")); assert len(d["matches"]) >= 2, d'
           python3 skills/pm-prd/scripts/domain_match.py "微信小程序 登录" --json > /tmp/dm_mp.json
           python3 -c 'import json; d=json.load(open("/tmp/dm_mp.json")); files=[f for m in d["matches"] for f in m["recommended_files"]]; assert not any("kuaidi100" in f for f in files), files'
+          python3 skills/pm-prd/scripts/domain_match.py "email billing mobile paid" --json > /tmp/dm_en.json
+          python3 -c 'import json; d=json.load(open("/tmp/dm_en.json")); ids=[m["category_id"] for m in d["matches"]]; assert "ai_product" not in ids and "data_bi" not in ids, ids'
 
           python3 skills/pm-handoff/scripts/render_prd.py skills/pm-prd/assets/prd-deep-template.md -o /tmp/test-prd.html
           test -s /tmp/test-prd.html
@@ -114,27 +203,54 @@ jobs:
           import sys
           sys.path.insert(0, "skills/pm-handoff/scripts")
           import render_prd
-          md = "Code: `a * b * c` and `P0` and [doc](https://example.com/P0/UC-001) and [bad](javascript:alert(1))\n##### H5\n- A\n  - B\n"
+          md = "Formula: a * b * c | `UC-001` | [rel](readme.md#sec) | [proto](//evil.com/x) | [bad](javascript:alert(1))\n##### H5\n- A\n  - B\n"
           out, _ = render_prd.markdown_to_html(md)
-          assert "<code>a * b * c</code>" in out, out
-          assert 'href="https://example.com/P0/UC-001"' in out, out
-          assert "javascript:" not in out, out
-          assert "<h5 " in out, out
-          assert "<ul><li>A</li><ul><li>B</li></ul></ul>" in out, out
+          assert "<em>" not in out and "a * b * c" in out, out
+          assert 'badge-id">UC-001</code>' in out, out
+          assert 'href="readme.md#sec"' in out, out
+          assert "//evil.com" not in out and "javascript:" not in out, out
+          assert "<h5 " in out and "<ul><li>A</li><ul><li>B</li></ul></ul>" in out, out
           PY
 
-          mkdir -p /tmp/hook-test/docs/02-prd
-          printf "# PRD\nTODO 待补充\n" > /tmp/hook-test/docs/02-prd/PRD-demo.md
+          rm -rf /tmp/hook-test /tmp/non-pm-repo
+          mkdir -p /tmp/hook-test/docs/02-prd /tmp/non-pm-repo/docs
+          printf "# PRD\n暂无方案，待补充\n" > /tmp/hook-test/docs/02-prd/PRD-demo.md
           echo '{"tool_input":{"file_path":"/tmp/hook-test/docs/02-prd/PRD-demo.md"}}' | python3 hooks/prd_guard.py | grep -q "additionalContext"
           echo '{"hookEventName":"PreInvocation","cwd":"/tmp/hook-test"}' | python3 hooks/prd_guard.py | grep -q "injectSteps"
-          printf "# PRD\n严禁出现 TODO 或待补充占位符。\n```\n# TODO inside code\n```\n" > /tmp/hook-test/docs/02-prd/PRD-clean.md
+          printf "# PRD\n严禁保留 TODO 或待补充占位符。\n```\n# TODO inside code\n```\n" > /tmp/hook-test/docs/02-prd/PRD-clean.md
           test "$(echo '{"tool_input":{"file_path":"/tmp/hook-test/docs/02-prd/PRD-clean.md"}}' | python3 hooks/prd_guard.py)" = "{}"
+          # Test Spec-IR hook branch + memory_sync CLI/PostInvocation/mtime dedupe
+          printf "meta:\n  title: Bad\nstate_machines:\n  - id: SM1\n    initial: A\n    states:\n      - {id: A, type: initial}\n" > /tmp/hook-test/docs/bad.spec.yaml
+          echo '{"tool_input":{"file_path":"/tmp/hook-test/docs/bad.spec.yaml"}}' | python3 hooks/prd_guard.py | grep -q "Spec 静态校验未通过"
+          test "$(echo '{"hook_event_name":"SessionEnd","cwd":"/tmp/hook-test"}' | python3 hooks/memory_sync.py)" = "{}"
+          test -s /tmp/hook-test/docs/99-memory/MEMORY.md && ls /tmp/hook-test/docs/99-memory/daily/*.md >/dev/null
+          python3 hooks/memory_sync.py --cwd /tmp/hook-test --trigger ci | grep -q '"changed": false'
+          echo '{"hookEventName":"PostInvocation","cwd":"/tmp/hook-test"}' | python3 hooks/memory_sync.py >/dev/null
+          # Non-PM repo with plain docs/ must NEVER be polluted
+          printf "# Repo README\n" > /tmp/non-pm-repo/docs/guide.md
+          echo '{"hook_event_name":"SessionEnd","cwd":"/tmp/non-pm-repo"}' | python3 hooks/memory_sync.py >/dev/null
+          test ! -e /tmp/non-pm-repo/docs/99-memory
+
           python3 skills/pm-prd/scripts/spec_lint.py skills/pm-prd/assets/example-order-refund-points.spec.yaml
           python3 skills/pm-prd/scripts/spec_lint.py skills/pm-prd/assets/example-ai-enterprise-rag-agent.spec.yaml
+          python3 skills/pm-prd/scripts/spec_lint.py skills/pm-prd/assets/spec-schema.yaml
+          python3 - <<'PY'
+          import sys, tempfile
+          from pathlib import Path
+          sys.path.insert(0, "skills/pm-prd/scripts")
+          import spec_lint
+          with tempfile.TemporaryDirectory() as td:
+              bad = Path(td) / "bad.spec.yaml"
+              bad.write_text("meta:\n  id: SPEC-BAD\n  title: Bad\n  out_of_scope:\n    - 本期不做分账\nentities:\n  - id: ENT_F\n    name: File\n    fields:\n      - name: storage_mb\n        type: int\n      - name: access_token\n        type: string\n", encoding="utf-8")
+              rep = spec_lint.lint_spec(bad)
+              assert rep.p0_count == 0, rep.findings
+          PY
+
           python3 skills/pm-prd/scripts/spec_to_prd.py skills/pm-prd/assets/example-order-refund-points.spec.yaml -o /tmp/spec-prd.md --html /tmp/spec-prd.html --openapi-out /tmp/openapi.yaml --ts-out /tmp/spec.ts --tests-out /tmp/spec-tests.json
           python3 skills/pm-prd/scripts/spec_to_prd.py skills/pm-prd/assets/example-ai-enterprise-rag-agent.spec.yaml -o /tmp/ai-spec-prd.md --html /tmp/ai-spec-prd.html
           python3 skills/pm-handoff/scripts/render_prd.py skills/pm-prd/assets/prd-ai-template.md -o /tmp/test-ai-prd.html
-          test -s /tmp/spec-prd.md && test -s /tmp/spec-prd.html && test -s /tmp/openapi.yaml && test -s /tmp/spec.ts && test -s /tmp/spec-tests.json && test -s /tmp/ai-spec-prd.md && test -s /tmp/test-ai-prd.html
+          python3 skills/pm-handoff/scripts/build_handoff.py skills/pm-prd/assets/example-order-refund-points.spec.yaml -o /tmp/handoff-test.md
+          test -s /tmp/spec-prd.md && test -s /tmp/spec-prd.html && test -s /tmp/openapi.yaml && test -s /tmp/spec.ts && test -s /tmp/spec-tests.json && test -s /tmp/ai-spec-prd.md && test -s /tmp/ai-spec-prd.html && test -s /tmp/test-ai-prd.html && test -s /tmp/handoff-test.md
           python3 skills/pm-change/scripts/baseline_extract.py skills/pm-prototype/assets -o /tmp/baseline.spec.yaml
           python3 skills/pm-change/scripts/spec_diff.py /tmp/baseline.spec.yaml skills/pm-prd/assets/example-order-refund-points.spec.yaml -o /tmp/delta.md
           python3 skills/pm-redteam/scripts/gen_attack_tests.py skills/pm-prd/assets/example-order-refund-points.spec.yaml --playwright-out /tmp/rt.spec.ts --pytest-out /tmp/test_rt.py

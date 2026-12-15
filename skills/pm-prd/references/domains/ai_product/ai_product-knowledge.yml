@@ -51,6 +51,8 @@ domain:
           - "4. 单次任务达到 max_steps（如 8 步）或 Token 上限强制优雅终止并返回已收集的中间结论"
     state_machines:
       - entity: "AI 任务执行会话（ENT_AI_RUN）"
+        initial: "guard_checking"
+        terminals: ["completed", "blocked", "failed"]
         states: ["guard_checking", "retrieving", "reasoning", "awaiting_confirm", "tool_executing", "streaming", "fallback_degraded", "completed", "blocked", "failed"]
         transitions:
           - from: "guard_checking"
@@ -63,6 +65,9 @@ domain:
           - from: "retrieving"
             to: "reasoning"
             trigger: "权限过滤后召回上下文完成"
+          - from: "reasoning"
+            to: "streaming"
+            trigger: "纯知识问答或摘要（无需调用高危工具）"
           - from: "reasoning"
             to: "awaiting_confirm"
             trigger: "命中高危写操作工具调用"
@@ -77,9 +82,18 @@ domain:
             to: "fallback_degraded"
             trigger: "主模型超时(>15s)/限流/返回非法 JSON"
             postaction: "自动切换备用小模型或传统规则模板兜底"
+          - from: "fallback_degraded"
+            to: "streaming"
+            trigger: "备用模型或传统规则兜底生成回答"
+          - from: "fallback_degraded"
+            to: "failed"
+            trigger: "主备模型与规则兜底均失败"
           - from: "tool_executing"
             to: "streaming"
             trigger: "工具返回结果继续生成总结"
+          - from: "tool_executing"
+            to: "failed"
+            trigger: "工具执行异常或超 10s 中止（保留幂等防脏写）"
           - from: "streaming"
             to: "completed"
             trigger: "输出完整通过 Output Guard，写入 Trace 日志"

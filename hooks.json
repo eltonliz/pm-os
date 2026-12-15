@@ -8,5 +8,15 @@
         "timeout": 10
       }
     ]
+  },
+  "pm-os-memory-sync": {
+    "enabled": true,
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "python3 \"${PLUGIN_ROOT}/hooks/memory_sync.py\"",
+        "timeout": 10
+      }
+    ]
   }
 }

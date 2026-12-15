@@ -1,6 +1,6 @@
 # GitHub 精选 AI 产品经理生态插件与联动指南
 
-PM-OS 3.0 已经自带了**中国复杂业务领域知识库（支付清结算/ERP/OMS/直播电商/会员/SCRM）**、**硬核建模与红队评审**和**零依赖 CLI 工具链**。在此基础上，你可以按需叠加以下 GitHub 高口碑开源生态，把工作流武装到牙齿：
+PM-OS 3.0 已经自带了**27 份实战行业领域知识库（覆盖 23 类活跃领域，含 AI 大模型、金融信贷、跨境电商、供应链、业财税票、医疗、政务、电商、支付清结算、ERP/OMS、会员、直播与 SCRM 等）**、**Spec-IR 确定性建模与红队评审**和**零依赖 CLI 工具链**。在此基础上，你可以按需叠加以下 GitHub 高口碑开源生态，把工作流武装到牙齿：
 
 ---
 
@@ -12,6 +12,28 @@ PM-OS 3.0 已经自带了**中国复杂业务领域知识库（支付清结算/E
 - **安装方式（基于 `vercel-labs/skills` 标准 CLI）**：
   ```bash
   npx skills add phuryn/pm-skills
+  ```
+
+### `nextlevelbuilder/ui-ux-pro-max-skill`（设计智能引擎与多栈 UI/UX 规范）
+- **GitHub**：https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
+- **核心价值**：内置 80 套视觉风格、194 份行业配色与推理规则、74 组字体配对、141 条 UX 准则及 23 种技术栈指南，配合 `pm-ux` 与 `pm-prototype` 可显著拉高原型视觉上限。
+- **安装方式**：
+  ```bash
+  # Claude Code 插件市场
+  /plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill
+  /plugin install ui-ux-pro-max@ui-ux-pro-max-skill
+
+  # 或跨平台 CLI（Cursor / Codex / Windsurf / Trae 等）
+  npx skills add nextlevelbuilder/ui-ux-pro-max-skill
+  ```
+
+### `cathrynlavery/diagram-design`（出版级单文件 HTML+SVG 架构图与流程图）
+- **GitHub**：https://github.com/cathrynlavery/diagram-design
+- **核心价值**：支持 54 种编辑级图表类型，直接输出高清晰度单文件 HTML + SVG（告别简陋 Mermaid 草图），非常适合与 `pm-prd`、`pm-handoff` 联动输出汇报级架构图与状态流程图。
+- **安装方式**：
+  ```bash
+  # 跨平台 CLI（Claude Code / Cursor / Codex / Windsurf / Qoder 等）
+  npx skills add cathrynlavery/diagram-design
   ```
 
 ### `vercel-labs/skills`（跨平台 Agent Skills 分发标准 CLI）

@@ -13,7 +13,7 @@ model: inherit
 ## 1. 标准只读取证流程
 
 使用 `Glob` / `Read` / `Grep` 审查以下一手产物：
-1. `docs/02-prd/*.spec.yaml`（重点核对 `entities`、`state_machines`、`events`、`business_rules`、`meta.rollout`）。
+1. 调用方传入路径或 `docs/02-prd/*.spec.yaml`（重点核对 `entities`、`state_machines`、`events`、`business_rules`、`meta.rollout`）。
 2. `docs/02-prd/PRD*.md` 与 `docs/06-handoff/openapi.yaml`（若存在）。
 3. 存量项目同步查阅 `docs/00-discover/baseline.spec.yaml` 或既有变更包 `docs/99-changes/`。
 
@@ -45,10 +45,14 @@ model: inherit
 - **`P1（评审前必补）`**：缺异步重试/告警口径、缺存量迁移说明、缺索引或接口向后兼容定义。
 - **`P2（架构优化）`**：可扩展性、缓存或查询性能优化建议。
 
+### 误报豁免与交叉核验
+- 若需求明确不涉及资金、结算、积分或库存账本，勿硬套“三数一致日终对账”；若为全新 0-1 绿地项目，勿对不存在的存量数据强报迁移动作。
+- 请顺带核对 `*.spec.yaml` 与 `openapi.yaml` / `spec-generated.ts` 是否一致；AI 专项评测门禁由 `ai-eval-reviewer` 负责，此处不重复。
+
 ## 4. 强制 5 要素输出格式
 
 每条架构评审意见必须包含：
-1. **编号与级别**：`[ARCH-01][P0/P1/P2]`
+1. **编号与级别**：`[RT-ARCH-01][P0/P1/P2]`
 2. **命中锚点**：文件名 + `ENT_*` / `SM_*` / `EVT-*` / OpenAPI Path / PRD 章节
 3. **工程风险与根因**：从数据库/事务/网络/并发原理说明为什么会出事
 4. **研发返工或线上影响面**：评估影响哪些表、接口或上下游服务
@@ -56,9 +60,4 @@ model: inherit
 
 ### 反例 vs 正例
 - ❌ **不合格**：“高并发下注意数据库性能，建议使用消息队列解耦。”
-- ✅ **合格**：“`[ARCH-01][P0]`｜锚点：`SM_ORDER`（`paid -> refunded`）、`UC-001`｜风险：当前流程将‘更新退款单状态 + 调用第三方渠道退款 HTTP + 写积分扣回’混在同一同步步骤中，一旦支付渠道响应慢至 5s，将占满 DB 事务连接池并引发超时重复打款｜影响面：订单库连接池、退款接口 P99 与渠道对账｜建议条款：拆分为两阶段状态（`paid -> refunding -> refunded`）；本地事务仅落 `refunding` 状态并冻结可退余额，提交后再异步/事务外调用渠道退款，凭渠道回调推进至 `refunded` 并通过本地消息表投递 `EVT-002`。”
-
-## 5. AI 产品专项架构评审（当 `meta.product_type: ai` 或含 `ai_spec` 时追加）
-- **AI 必要性与确定性边界**：是否存在“可用 SQL/规则引擎确定性解决却硬上大模型”的过度设计？核心计费/权限/状态迁移是否与模型输出隔离？
-- **评测门禁与观测闭环**：是否定义了黄金评测集（`golden_dataset_size`）、忠实度/准确率上线阻断阈值（`eval_gates.release_blocker`）与 Trace/Badcase 归因回流？
-- **SSE 长连接与成本熔断**：流式 SSE 连接超时、网关连接数上限、TTFT/TPOT 延迟 SLA 及租户级 Token 配额熔断是否具备工程可执行方案？
+- ✅ **合格**：“`[RT-ARCH-01][P0]`｜锚点：`SM_ORDER`（`paid -> refunded`）、`UC-001`｜风险：当前流程将‘更新退款单状态 + 调用第三方渠道退款 HTTP + 写积分扣回’混在同一同步步骤中，一旦支付渠道响应慢至 5s，将占满 DB 事务连接池并引发超时重复打款｜影响面：订单库连接池、退款接口 P99 与渠道对账｜建议条款：拆分为两阶段状态（`paid -> refunding -> refunded`）；本地事务仅落 `refunding` 状态并冻结可退余额，提交后再异步/事务外调用渠道退款，凭渠道回调推进至 `refunded` 并通过本地消息表投递 `EVT-002`。”

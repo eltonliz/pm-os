@@ -76,7 +76,7 @@ const translationTable: TranslationEntry[] = [
     hasCacheFallback: true,
   },
   {
-    technicalPattern: /timeout|TIMED_OUT|408|504/i,
+    technicalPattern: /timeout|TIMED_OUT|\b408\b|\b504\b/i,
     errorCode: 'ERR-{MODULE}-NET-002',
     businessMessage: '请求超时，系统正在努力响应，请稍后重试',
     severity: 'error',
@@ -85,7 +85,7 @@ const translationTable: TranslationEntry[] = [
     hasCacheFallback: false,
   },
   {
-    technicalPattern: /404.*Not Found/,
+    technicalPattern: /\b404\b(?:\s*Not Found)?/i,
     errorCode: 'ERR-{MODULE}-NET-003',
     businessMessage: '您访问的页面或数据不存在，已自动返回上一页',
     severity: 'info',
@@ -95,7 +95,7 @@ const translationTable: TranslationEntry[] = [
     autoAction: 'redirect',
   },
   {
-    technicalPattern: /500.*Internal Server|502.*Bad Gateway|503.*Service Unavailable/i,
+    technicalPattern: /\b(?:500|502|503)\b(?:\s*(?:Internal Server|Bad Gateway|Service Unavailable))?/i,
     errorCode: 'ERR-{MODULE}-NET-004',
     businessMessage: '系统繁忙，请稍后重试',
     severity: 'error',
@@ -135,7 +135,7 @@ const translationTable: TranslationEntry[] = [
 
   // --- 数据类错误 ---
   {
-    technicalPattern: /Invalid|ValidationError|422/,
+    technicalPattern: /Invalid|ValidationError|\b422\b/i,
     errorCode: 'ERR-{MODULE}-DATA-001',
     businessMessage: '输入信息格式不正确，请检查后重试',
     severity: 'info',
@@ -155,7 +155,7 @@ const translationTable: TranslationEntry[] = [
 
   // --- 认证类错误 ---
   {
-    technicalPattern: /401.*Unauthorized|token.*expired|jwt.*expired/i,
+    technicalPattern: /\b401\b(?:\s*Unauthorized)?|token.*expired|jwt.*expired/i,
     errorCode: 'ERR-{MODULE}-AUTH-001',
     businessMessage: '登录已过期，请重新登录',
     severity: 'error',
@@ -165,7 +165,7 @@ const translationTable: TranslationEntry[] = [
     autoAction: 'redirect_to_login',
   },
   {
-    technicalPattern: /403.*Forbidden|permission denied/i,
+    technicalPattern: /\b403\b(?:\s*Forbidden)?|permission denied/i,
     errorCode: 'ERR-{MODULE}-AUTH-002',
     businessMessage: '您没有权限访问此功能',
     severity: 'info',
@@ -315,8 +315,8 @@ export function isBusinessError(err: unknown): err is BusinessError {
 export function getErrorSummary(err: BusinessError): string {
   const severityIcons: Record<ErrorSeverity, string> = {
     blocker: '🔴',
-    error: '🟡',
-    warning: '🟢',
+    error: '🟠',
+    warning: '🟡',
     info: 'ℹ️',
   }
   return `${severityIcons[err.severity]} ${err.message}`

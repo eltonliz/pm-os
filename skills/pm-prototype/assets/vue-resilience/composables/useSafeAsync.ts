@@ -16,8 +16,8 @@
 // =====================================================
 
 import { ref, type Ref } from 'vue'
-import { translateError, type BusinessError } from '@/utils/error-translator'
-import { gracefulFallback } from '@/utils/graceful-fallback'
+import { translateError, type BusinessError } from '../utils/error-translator'
+import { gracefulFallback } from '../utils/graceful-fallback'
 
 // =====================================================
 // 类型定义
@@ -98,24 +98,31 @@ export function useSafeAsync<T>(
   const loading = ref(false)
   const isFallback = ref(false)
   const retryCount = ref(0)
+  let activeRequestSeq = 0
 
   // =====================================================
   // 自动重试实现
   // =====================================================
 
   /**
-   * 带自动重试的异步执行
+   * 带自动重试的异步执行（至少执行 1 次，maxRetries 为失败后的额外重试次数）
    */
-  async function executeWithRetry(): Promise<T> {
+  async function executeWithRetry(requestSeq: number): Promise<T> {
     let lastError: unknown
+    const totalAttempts = 1 + Math.max(0, maxRetries)
 
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    for (let attempt = 0; attempt < totalAttempts; attempt++) {
+      if (requestSeq !== activeRequestSeq) {
+        throw new Error('Stale request superseded')
+      }
       try {
         const result = await fn()
         return result
       } catch (e) {
         lastError = e
-        retryCount.value = attempt
+        if (attempt > 0) {
+          retryCount.value = attempt
+        }
 
         // 翻译错误
         const businessError = translateError(e, module)
@@ -126,7 +133,7 @@ export function useSafeAsync<T>(
         }
 
         // 如果还有重试次数，等待后重试
-        if (attempt < maxRetries) {
+        if (attempt < totalAttempts - 1) {
           await delay(retryDelay)
         }
       }
@@ -137,16 +144,18 @@ export function useSafeAsync<T>(
   }
 
   /**
-   * 执行异步调用（带错误处理）
+   * 执行异步调用（带错误处理与 SWR 缓存兜底）
    */
   async function execute(): Promise<T | null> {
+    const requestSeq = ++activeRequestSeq
     loading.value = true
     error.value = null
     isFallback.value = false
+    retryCount.value = 0
 
     try {
-      // 执行带重试的异步调用
-      const result = await executeWithRetry()
+      const result = await executeWithRetry(requestSeq)
+      if (requestSeq !== activeRequestSeq) return null
 
       // 成功——设置数据 + 通知降级管理器清除降级状态
       data.value = result
@@ -155,32 +164,35 @@ export function useSafeAsync<T>(
 
       return result
     } catch (e: unknown) {
+      if (requestSeq !== activeRequestSeq) return null
+
       // 失败——翻译错误并应用降级策略
       const businessError = translateError(e, module)
-
       error.value = businessError
 
-      // 应用降级策略
-      if (fallback !== undefined) {
-        // 有降级值 → 使用降级值
+      // 优先读取 SWR 缓存，其次使用静态 fallback
+      const cached = gracefulFallback.getCachedData<T>(module)
+      if (cached !== null) {
+        data.value = cached
+        isFallback.value = true
+        if (!silent) {
+          gracefulFallback.showStaleDataWarning(module)
+        }
+      } else if (fallback !== undefined) {
         data.value = fallback
         isFallback.value = true
         gracefulFallback.applyFallback(module, fallback)
-
         if (!silent) {
           gracefulFallback.showStaleDataWarning(module)
         }
       } else {
-        // 无降级值 → 数据置空
         data.value = null
       }
 
-      // 触发错误回调
       if (!silent) {
         onError?.(businessError)
       }
 
-      // 结构化日志（仅开发模式）
       if (import.meta.env.DEV) {
         console.groupCollapsed(
           `[useSafeAsync] ${module} — ${businessError.code}`
@@ -194,7 +206,9 @@ export function useSafeAsync<T>(
 
       return null
     } finally {
-      loading.value = false
+      if (requestSeq === activeRequestSeq) {
+        loading.value = false
+      }
     }
   }
 
