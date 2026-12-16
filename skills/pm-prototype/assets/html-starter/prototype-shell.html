@@ -76,6 +76,9 @@
     </div>
 
     <div class="flex items-center gap-2 shrink-0">
+      <!-- 多系统 / 多终端切换（仅当 SYSTEMS >= 2 时自动显示，如 SaaS 运营后台 <-> 租户工作台） -->
+      <select id="hdr-system-select" class="hidden text-xs border border-blue-200 rounded-lg px-2 py-1.5 bg-blue-50 text-blue-800 font-semibold shrink-0" title="切换业务系统 / 终端"></select>
+
       <!-- 组织/仓店数据隔离切换 -->
       <select id="hdr-scope-select" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-slate-50 text-slate-700" title="数据隔离范围"></select>
 
@@ -127,19 +130,20 @@
     </main>
 
     <!-- 右侧停靠式实时联动 PRD 规格抽屉（四维完整文档：页面规则/字段字典/业务规则与状态机/权限与验收） -->
-    <aside id="prd-drawer" class="hidden border-l border-slate-200 bg-white flex-col shrink-0 z-20" style="width:440px;">
-      <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-        <div>
-          <div class="font-semibold text-sm text-slate-900">页面级 PRD 规格说明书</div>
-          <div class="text-[11px] text-slate-500">随当前页面自动切换 · 点击按钮高亮对应规则</div>
+    <aside id="prd-drawer" class="hidden border-l border-slate-200 bg-white flex-col shrink-0 z-20" style="width:410px;">
+      <div class="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <div class="font-semibold text-sm text-white truncate">页面级 PRD 规格说明书</div>
+          <div class="text-[11px] text-slate-300 truncate">随当前页面自动切换 · 点击按钮高亮</div>
         </div>
-        <div class="flex items-center gap-1.5">
-          <button id="btn-export-prd-md" class="px-2 py-1 text-[11px] rounded border border-slate-200 hover:bg-slate-50">导出完整 MD</button>
-          <button id="btn-close-prd" class="p-1 rounded hover:bg-slate-100 text-slate-500">✕</button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-prd-wide" class="px-2 py-1 text-[11px] rounded bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 shrink-0 whitespace-nowrap" title="切换宽屏阅读模式">宽屏</button>
+          <button id="btn-export-prd-md" class="px-2 py-1 text-[11px] rounded bg-blue-700 hover:bg-blue-600 text-white shrink-0 whitespace-nowrap">导出 MD</button>
+          <button id="btn-close-prd" class="p-1 rounded hover:bg-slate-800 text-slate-300 shrink-0">✕</button>
         </div>
       </div>
-      <div id="prd-drawer-tabs" class="px-3 pt-2 border-b border-slate-200 flex items-center gap-1 bg-slate-50/70 text-[11px]"></div>
-      <div id="prd-drawer-body" class="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs"></div>
+      <div id="prd-drawer-tabs" class="px-3 pt-2 border-b border-slate-200 flex items-center gap-1 bg-slate-50/70 text-[11px] shrink-0"></div>
+      <div id="prd-drawer-body" class="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs min-h-0"></div>
     </aside>
   </div>
 
@@ -173,7 +177,10 @@
     const STORAGE_KEY = '__STORAGE_KEY__';
     const PROJECT_TITLE = '__PROJECT_TITLE__';
 
-    // 1. 角色与四维 RBAC 配置（替换为你方 Spec-IR 的 roles）
+    // 1. 系统/终端与四维 RBAC 配置（多系统 SaaS 可在 SYSTEMS 配置多个端，单工作台保持 1 项即自动隐藏切换器）
+    const SYSTEMS = [
+      { id: 'SYS_MAIN', label: '主业务工作台 (PC)' },
+    ];
     const ROLES = [
       { id: 'ROLE_ADMIN', label: '系统管理员', scopeAccess: 'ALL', maskCost: false, allowedPages: ['ALL'] },
       { id: 'ROLE_OPS', label: '业务运营', scopeAccess: 'ALL', maskCost: true, allowedPages: ['ALL'] },
@@ -360,11 +367,13 @@
     // 5. 初始业务种子数据与持久化
     function buildInitialState() {
       return {
+        currentSystem: SYSTEMS[0].id,
         currentRole: ROLES[0].id,
         currentScope: SCOPES[0].id,
         activeTab: 'dashboard',
         openTabs: ['dashboard'],
         prdOpen: false,
+        prdWide: false,
         prdTab: 'page',
         activePrdId: null,
         tableState: {},
@@ -816,10 +825,14 @@
     function getAllNavItems() {
       const role = getRoleObj();
       const allowAll = role.allowedPages.includes('ALL');
+      const curSys = state.currentSystem || SYSTEMS[0].id;
       const items = [];
-      MENU_TREE.forEach(l1 => l1.groups.forEach(l2 => l2.items.forEach(l3 => {
-        if (allowAll || role.allowedPages.includes(l3.id)) items.push({ ...l3, l1: l1.label, l2: l2.label });
-      })));
+      MENU_TREE.forEach(l1 => {
+        if (l1.systemId && l1.systemId !== curSys) return;
+        l1.groups.forEach(l2 => l2.items.forEach(l3 => {
+          if (allowAll || role.allowedPages.includes(l3.id)) items.push({ ...l3, l1: l1.label, l2: l2.label });
+        }));
+      });
       return items;
     }
     window.navigateTo = (pageId) => {
@@ -866,6 +879,9 @@
       const drawer = document.getElementById('prd-drawer');
       drawer.classList.toggle('hidden', !state.prdOpen);
       drawer.classList.toggle('flex', Boolean(state.prdOpen));
+      drawer.style.width = state.prdWide ? '640px' : '410px';
+      const wideBtn = document.getElementById('btn-prd-wide');
+      if (wideBtn) wideBtn.textContent = state.prdWide ? '窄屏' : '宽屏';
       if (!state.prdOpen) return;
       const curTab = state.prdTab || 'page';
       const tabs = [
@@ -941,6 +957,14 @@
       saveState();
 
       // Header controls
+      const sysSel = document.getElementById('hdr-system-select');
+      if (sysSel) {
+        const showSys = SYSTEMS.length > 1;
+        sysSel.classList.toggle('hidden', !showSys);
+        if (showSys) {
+          sysSel.innerHTML = SYSTEMS.map(s => `<option value="${s.id}" ${s.id === (state.currentSystem || SYSTEMS[0].id) ? 'selected' : ''}>${esc(s.label)}</option>`).join('');
+        }
+      }
       const roleSel = document.getElementById('hdr-role-select');
       roleSel.innerHTML = ROLES.map(r => `<option value="${r.id}" ${r.id === state.currentRole ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
       const scopeSel = document.getElementById('hdr-scope-select');
@@ -982,10 +1006,13 @@
     }
 
     // 12. 全局事件绑定（Omnibox + 实时联动 PRD 捕获 + 角色/重置）
+    const sysSelEl = document.getElementById('hdr-system-select');
+    if (sysSelEl) sysSelEl.onchange = (e) => { state.currentSystem = e.target.value; state.openTabs = []; render(); };
     document.getElementById('hdr-role-select').onchange = (e) => { state.currentRole = e.target.value; render(); };
     document.getElementById('hdr-scope-select').onchange = (e) => { state.currentScope = e.target.value; render(); };
     document.getElementById('btn-todo-nav').onclick = () => navigateTo('todos');
     document.getElementById('btn-toggle-prd').onclick = () => { state.prdOpen = !state.prdOpen; render(); };
+    document.getElementById('btn-prd-wide').onclick = () => { state.prdWide = !state.prdWide; renderPrdDrawer(); };
     document.getElementById('btn-close-prd').onclick = () => { state.prdOpen = false; render(); };
     document.getElementById('btn-close-other-tabs').onclick = () => { state.openTabs = [state.activeTab]; render(); };
     document.getElementById('btn-mobile-menu').onclick = () => document.getElementById('sidebar').classList.toggle('hidden');

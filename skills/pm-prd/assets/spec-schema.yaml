@@ -15,6 +15,13 @@ meta:
   status: "评审中" # 可选：草稿 | 评审中 | 已定稿 | 开发中 | 已上线
   domains: ["ecommerce", "member", "payment"]
   custom_mode: "standard_plus_custom" # 可选：vertical_minimal（垂直极简定制）| standard_plus_custom（行业底座+局部定制）| benchmark_pick（先看标杆再勾选）
+  systems: # 可选：多系统 / 多终端架构声明（如双后台 SaaS：运营端 + 租户端 + 移动端 H5；单工作台可省略或只写 1 项）
+    - id: "SYS_TENANT"
+      name: "租户业务工作台"
+      terminal: "PC_WEB" # PC_WEB | H5 | MINIPROGRAM | API
+      route_prefix: "/tenant"
+      target_roles: ["ROLE_OPS", "ROLE_ADMIN"]
+      description: "面向租户日常业务作业的主工作台"
   user_custom_features: # 可选：用户原创或个性化差异化核心功能，下游 PRD 与原型必须优先落地
     - "<用户独创的业务流程或个性化特色能力>"
   excluded_standard_modules: # 可选：用户明确裁掉的通用行业模块，下游严禁擅自加回
@@ -287,19 +294,40 @@ use_cases:
 # ============================================
 # 以下为生产级 PRD 完整结构块（Standard / Deep 推荐按需补齐）
 # ============================================
-page_ledger: # 冻结的 L1/L2/L3 页面总账（对齐行业标杆产品菜单命名）
-  - l1: "工作台"
+page_ledger: # 冻结的 L1/L2/L3 页面总账（对齐行业标杆产品菜单命名，支持 system_id 多端隔离）
+  - system_id: "SYS_TENANT" # 可选：多系统项目绑定到 meta.systems[].id
+    l1: "工作台"
     l2: "经营概览"
     pages:
       - id: "dashboard"
         name: "经营驾驶舱"
         uc_refs: ["UC-001"]
-  - l1: "订单与交易"
+  - system_id: "SYS_TENANT"
+    l1: "订单与交易"
     l2: "售后管理"
     pages:
       - id: "refunds"
         name: "售后退款单"
         uc_refs: ["UC-001"]
+
+configs: # 可选：集中业务配置清单（CONFIG：阈值、开关、审批门槛等，严禁写死在代码里）
+  - key: "refund.auto_approve_max_cent"
+    name: "极速退款自动通过金额上限"
+    category: "风控与审批"
+    value_type: "int(分)"
+    default_value: "10000"
+    range_or_enum: "0 ~ 500000"
+    scope: "租户级"
+    effect: "低于该金额的常规退款自动过审，高于该值进入人工复核"
+
+metrics_catalog: # 可选：全站统计指标口径清单（METRIC：看板与报表统一分子/分母口径）
+  - id: "MET-001"
+    name: "退款率"
+    page_ref: "dashboard"
+    formula: "成功退款订单数 / 已支付订单总数 × 100%"
+    granularity: "按日 / 按店铺"
+    refresh_freq: "T+1 日终 + 准实时(5min)"
+    owner: "交易数据域"
 
 master_data: # 基础资料清单（SKU/SPU/条码/单位/仓区库位/供应商/客户/店铺/税率/费率卡等）
   - entity_ref: "ENT_ORDER"

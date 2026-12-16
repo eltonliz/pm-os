@@ -742,6 +742,35 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 "修复 <main>/<aside>/<div> 闭合嵌套，防止抽屉或侧栏塌陷到视口下方。",
             )
 
+    # 反向一致性校验：Spec page_ledger <-> 原型 MENU_TREE / 路由页面 ID
+    meta_obj = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+    excluded_mods = {str(x).strip() for x in (meta_obj.get("excluded_standard_modules") or []) if str(x).strip()}
+    ledger_page_ids: List[str] = []
+    for grp in spec.get("page_ledger") or []:
+        if not isinstance(grp, dict):
+            continue
+        for pg in grp.get("pages") or []:
+            if isinstance(pg, dict) and pg.get("id"):
+                pid = str(pg["id"]).strip()
+                if pid and pid not in excluded_mods:
+                    ledger_page_ids.append(pid)
+    if ledger_page_ids:
+        missing_pages = []
+        for pid in ledger_page_ids:
+            pat = re.compile(
+                rf"""(?:id\s*:\s*['"]{re.escape(pid)}['"]|['"]{re.escape(pid)}['"]\s*:\s*\(|path\s*:\s*['"][^'"]*{re.escape(pid)}['"]|\b{re.escape(pid)}\s*:\s*\()"""
+            )
+            if not pat.search(joined_proto):
+                missing_pages.append(pid)
+        if missing_pages:
+            report.add(
+                "PROTO-LEDGER-01",
+                "P1",
+                str(proto_dir),
+                f"反向一致性告警：Spec page_ledger 声明的 {len(missing_pages)} 个页面未在原型菜单或路由中实现：{', '.join(missing_pages[:10])}",
+                "在原型 MENU_TREE 与页面路由中补齐缺失页面，或将明确不做的页面移入 meta.excluded_standard_modules。",
+            )
+
     missing = [u for u in p0_ucs if u not in found_ucs]
     for m_uc in missing:
         report.add(
@@ -775,6 +804,28 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
     check_state_machines(spec, report)
     check_referential_integrity(spec, report)
     triggered = check_domain_assertions(spec, report)
+
+    # 校验集中配置表（configs）与全站统计指标口径表（metrics_catalog）
+    for idx, cfg in enumerate(spec.get("configs") or []):
+        if isinstance(cfg, dict):
+            if not str(cfg.get("key") or "").strip() or cfg.get("default_value") in (None, ""):
+                report.add(
+                    "CFG-01",
+                    "P1",
+                    f"configs[{idx}]",
+                    f"集中业务配置项缺少 key 或 default_value（name={cfg.get('name', '-')}）",
+                    "补全配置项的唯一 key、默认值与生效范围，避免研发硬编码。",
+                )
+    for idx, met in enumerate(spec.get("metrics_catalog") or []):
+        if isinstance(met, dict):
+            if not str(met.get("name") or "").strip() or not str(met.get("formula") or "").strip():
+                report.add(
+                    "MET-01",
+                    "P1",
+                    f"metrics_catalog[{idx}]",
+                    f"统计指标口径项缺少 name 或精确 formula（id={met.get('id', '-')}）",
+                    "明确每个看板/报表指标的分子分母计算公式与统计粒度，防止口径争议。",
+                )
 
     proto_cov = check_prototype_coverage(spec, proto_dir, report) if proto_dir is not None else None
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}

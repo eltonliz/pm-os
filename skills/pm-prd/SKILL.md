@@ -29,7 +29,7 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
 1. **严禁“标题承诺、正文落空”的业务断点检查**：
    - 凡在背景/目标或模块标题中承诺的核心能力（如拆合单、库位 WMS、盘点、智能采购、三单匹配、平台对账），**必须**在 Spec-IR 中落实对应的 `entities`（含主表+明细子表 `line_items`）、`master_data`、`state_machines`、`algorithms` / `accounting_rules` 与 `use_cases`，否则必须显式移入 `meta.out_of_scope`。
    - 每个核心单据的 `idempotency_key` 与唯一约束字段必须真实存在于该实体的 `fields` 定义中。
-   - **完整生产级结构**：严格参考 `assets/spec-schema.yaml`（推荐补齐 `page_ledger`、`master_data`、`algorithms`、`accounting_rules`、`nfr_sla`、`rollout` 及 8 维验收 AC）。写入 `docs/02-prd/<需求名>.spec.yaml`。
+   - **完整生产级结构**：严格参考 `assets/spec-schema.yaml`（推荐补齐 `meta.systems` 多端声明、`page_ledger`、`master_data`、`configs` 集中业务配置表、`metrics_catalog` 全站统计指标口径表、`algorithms`、`accounting_rules`、`nfr_sla`、`rollout` 及 8 维验收 AC）。写入 `docs/02-prd/<需求名>.spec.yaml`。
    - 若为 AI/大模型/RAG/Agent 需求，必须设置 `meta.product_type: "ai"` 并补齐 `ai_spec`。
 2. **默认调用 `diagram-design` Skill 绘制 PRD 五类核心视图**（参见 `references/uml-standards.yml`）：
    - 编译 PRD 时，**默认激活本机已安装的 `diagram-design` Skill** 生成以下 5 类高保真独立 HTML/SVG 图表保存至 `docs/02-prd/diagrams/`，**要求 100% 覆盖 Spec 内全部实体/状态机（严禁漏画部分状态机或把 19 张表强合并成几框），并由 `spec_to_prd.py` 与 `render_prd.py` 自动链接并内嵌 SVG 至单文件 HTML PRD**（离线零 CDN 直接可见；若环境未安装 `diagram-design` 则自动降级仅保留 Mermaid）：

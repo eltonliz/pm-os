@@ -165,6 +165,22 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
                 )
         out.append("")
 
+    systems = meta.get("systems") or []
+    if systems:
+        out.append("### 系统边界与多端架构声明（Systems & Terminals）")
+        out.append("| 系统 ID | 系统名称 | 终端形态 | 路由前缀 | 目标岗位 | 职责边界说明 |")
+        out.append("| :--- | :--- | :---: | :--- | :--- | :--- |")
+        for sys_item in systems:
+            if not isinstance(sys_item, dict):
+                continue
+            roles_str = "、".join(str(x) for x in (sys_item.get("target_roles") or [])) or "-"
+            out.append(
+                f"| `{_md_cell(sys_item.get('id', '-'))}` | {_md_cell(sys_item.get('name', '-'))} | "
+                f"`{_md_cell(sys_item.get('terminal', 'PC_WEB'))}` | `{_md_cell(sys_item.get('route_prefix', '/'))}` | "
+                f"{_md_cell(roles_str)} | {_md_cell(sys_item.get('description', '-'))} |"
+            )
+        out.append("")
+
     oos = meta.get("out_of_scope") or []
     if oos:
         out.append("### 本期明确不做（Out of Scope）")
@@ -351,19 +367,31 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
     out.append("")
 
     if page_ledger:
-        out.append("| 一级域 (L1) | 二级模块 (L2) | 页面 ID | 页面名称 | 关联用例 |")
-        out.append("| :--- | :--- | :--- | :--- | :--- |")
+        has_sys = any(isinstance(g, dict) and g.get("system_id") for g in page_ledger)
+        if has_sys:
+            out.append("| 所属系统/端 | 一级域 (L1) | 二级模块 (L2) | 页面 ID | 页面名称 | 关联用例 |")
+            out.append("| :--- | :--- | :--- | :--- | :--- | :--- |")
+        else:
+            out.append("| 一级域 (L1) | 二级模块 (L2) | 页面 ID | 页面名称 | 关联用例 |")
+            out.append("| :--- | :--- | :--- | :--- | :--- |")
         for grp in page_ledger:
             if not isinstance(grp, dict):
                 continue
+            sys_cell = f"`{_md_cell(grp.get('system_id') or '-')}`"
             for pg in grp.get("pages") or []:
                 if not isinstance(pg, dict):
                     continue
                 refs = ", ".join(f"`{r}`" for r in (pg.get("uc_refs") or [])) or "-"
-                out.append(
-                    f"| {_md_cell(grp.get('l1', '-'))} | {_md_cell(grp.get('l2', '-'))} | "
-                    f"`{_md_cell(pg.get('id', '-'))}` | {_md_cell(pg.get('name', '-'))} | {refs} |"
-                )
+                if has_sys:
+                    out.append(
+                        f"| {sys_cell} | {_md_cell(grp.get('l1', '-'))} | {_md_cell(grp.get('l2', '-'))} | "
+                        f"`{_md_cell(pg.get('id', '-'))}` | {_md_cell(pg.get('name', '-'))} | {refs} |"
+                    )
+                else:
+                    out.append(
+                        f"| {_md_cell(grp.get('l1', '-'))} | {_md_cell(grp.get('l2', '-'))} | "
+                        f"`{_md_cell(pg.get('id', '-'))}` | {_md_cell(pg.get('name', '-'))} | {refs} |"
+                    )
         out.append("")
 
     # DIAG-02: 端到端跨角色业务泳道流程图
@@ -747,6 +775,38 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
             out.append(
                 f"| {_md_cell(ar.get('scene', '-'))} | {_md_cell(ar.get('debit', '-'))} | "
                 f"{_md_cell(ar.get('credit', '-'))} | {_md_cell(ar.get('tolerance_rule', '-'))} |"
+            )
+        out.append("")
+
+    cfgs = spec.get("configs") or []
+    if cfgs:
+        out.append(next_h2("集中业务配置清单（CONFIG）"))
+        out.append("| 配置键 (Key) | 配置项名称 | 分类 | 类型 | 默认值 | 取值范围/枚举 | 生效范围 | 业务影响说明 |")
+        out.append("| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
+        for c in cfgs:
+            if not isinstance(c, dict):
+                continue
+            out.append(
+                f"| `{_md_cell(c.get('key', '-'))}` | {_md_cell(c.get('name', '-'))} | "
+                f"{_md_cell(c.get('category', '-'))} | `{_md_cell(c.get('value_type', '-'))}` | "
+                f"`{_md_cell(c.get('default_value', '-'))}` | {_md_cell(c.get('range_or_enum', '-'))} | "
+                f"{_md_cell(c.get('scope', '-'))} | {_md_cell(c.get('effect', '-'))} |"
+            )
+        out.append("")
+
+    mcats = spec.get("metrics_catalog") or []
+    if mcats:
+        out.append(next_h2("全站统计指标口径表（METRIC）"))
+        out.append("| 指标 ID | 指标名称 | 所在页面 | 精确计算公式（分子/分母） | 统计粒度 | 刷新频率 | 归属域 |")
+        out.append("| :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
+        for mc in mcats:
+            if not isinstance(mc, dict):
+                continue
+            out.append(
+                f"| `{_md_cell(mc.get('id', '-'))}` | {_md_cell(mc.get('name', '-'))} | "
+                f"`{_md_cell(mc.get('page_ref', '-'))}` | {_md_cell(mc.get('formula', '-'))} | "
+                f"{_md_cell(mc.get('granularity', '-'))} | {_md_cell(mc.get('refresh_freq', '-'))} | "
+                f"{_md_cell(mc.get('owner', '-'))} |"
             )
         out.append("")
 
