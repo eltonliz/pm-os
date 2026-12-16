@@ -13,8 +13,8 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 2. **默认推荐栈：`html-singlefile`（零构建单文件企业级 HTML，首选）**：
    - 直接基于 `assets/html-starter/prototype-shell.html`（及规范 `assets/html-starter/ENGINE-GUIDE.md`）生成 `prototype/index.html`：
    - **双击 `file://` 直接可用**（Tailwind 3.4 + Lucide + Chart.js UMD，零 ES Module / CORS 白屏，自带 `localStorage` 持久化与顶栏一键重置）。
-   - **内置企业级内核与 4-Tab 完整内嵌 PRD 抽屉**：`64px` 桌面顶栏（Omnibox 万能搜索、Scope 自动锁定、待办角标、RBAC 角色切换）+ `248px` 3级菜单树 + 多页签面包屑 + 统一高密度表格（防换行挤压、搜索焦点保留、脱敏 CSV 导出）+ 表单防连点与脏拦截 + 单据双向溯源（`openDocTrace`）+ **4-Tab 页面级内嵌 PRD 抽屉**（1.页面规则、2.字段字典、3.业务规则与状态机、4.权限与验收，严禁只放 1 句话摘要）。
-   - **黄金分步施工（防缺地基、防烂尾）**：按「先冻结业务基线与账务守恒公式 → 冻结标杆对标页面总账 → 搭全局框架 → 按业务闭环分批补齐每页完整 CRUD（含编辑更新、主子表、多行扫描而非只验 `[0]`）→ 补异常与四维权限 → 多角色走查 → 用 `ui-ux-pro-max` 高保真打磨」依次落地。
+   - **内置企业级内核、流程图页与工程级 4-Tab 内嵌 PRD 抽屉**：`64px` 桌面顶栏（Omnibox 万能搜索、Scope 自动锁定、待办角标、RBAC 角色切换）+ `248px` 3级菜单树（**工作台下必须包含交互式「全链路业务流程图 (`blueprint`)」页面**）+ 多页签面包屑 + 统一高密度表格（防换行挤压、搜索焦点保留、脱敏 CSV 导出）+ 表单防连点与脏拦截 + 单据双向溯源（`openDocTrace`）+ **工程级 4-Tab 内嵌 PRD 抽屉**（每页必须填全 `actions` 交互行为表、`sevenStates` 兜底态、完整 `fields` 字典、`bizRules`+`transitions`+`errorCodes`、`rbac`+`acList`，严禁每页只写两三句话敷衍）。
+   - **黄金分步施工（防缺地基、防旧骨架偷懒）**：严禁遇到已有原型时“只修 Bug 不补页面与交互”。按「先冻结业务基线与账务守恒公式 → 对标标杆冻结完整页面总账（含 `blueprint`、基础资料、主单据增删改与报表配置）→ 搭全局框架 → 按业务闭环分批补齐每页完整 CRUD（含编辑更新、多 SKU 加行、真 `<input type="file">` 与多行校验）→ 补异常与四维权限 → 多角色走查 → 用 `ui-ux-pro-max` 高保真打磨」依次落地。
 3. **可选工程栈**：
    - `--stack react`：复用 `assets/react-starter/`（已配 `base: './'`、Tailwind、Vite、`UseCaseBadge`、`ErrorBoundary`）与 `assets/react-kit/`。
    - `--stack vue`：复用 `assets/vue-resilience/`（Vue 3 + Element Plus）。

@@ -189,9 +189,10 @@
         id: 'L1_HOME', label: '工作台', icon: 'layout-dashboard',
         groups: [
           {
-            label: '经营概览',
+            label: '经营概览与蓝图',
             items: [
               { id: 'dashboard', label: '经营驾驶舱', icon: 'bar-chart-3' },
+              { id: 'blueprint', label: '全链路业务流程图', icon: 'git-branch' },
               { id: 'todos', label: '待办任务中心', icon: 'check-square' },
             ],
           },
@@ -236,73 +237,123 @@
       return Array.isArray(m[from]) && m[from].includes(to);
     }
 
-    // 4. 完整页面级内嵌 PRD 规格书（页面规则 / 字段字典 / 业务规则与状态机 / 权限与验收）
+    // 4. 完整工程级页面内嵌 PRD 规格书（标杆密度：交互行为表 + 7态兜底 + 7列字段字典 + 状态迁移矩阵 + 异常码 + RBAC/AC）
     const PRD_RULES = [
       { id: 'UC-001', pageId: 'orders', title: '新建业务单据与状态流转', module: '业务单据台账', spec: '提交时强制校验必填字段与防连点锁，状态仅允许按 STATE_MACHINES 合法迁移。' },
     ];
     const PRD_PAGE_SPECS = {
-      dashboard: {
-        title: '经营驾驶舱',
-        pageRules: [
-          'KPI 卡片按当前 Scope（组织/仓库）与有效状态动态聚合计算，严禁写死静态数值。',
-          '点击「累计单据数」「待审核单据」支持直接穿透跳转至对应业务台账或待办中心。',
+      blueprint: {
+        title: '全链路业务流程图',
+        summary: '展示系统跨角色主干链路与逆向分支，点击任意业务节点可直接跳转至对应作业页面并联动查看规格。',
+        actions: [
+          { btn: '点击流程节点', trigger: 'onclick', guard: '检查目标页面是否在当前角色 allowedPages 内', result: '跳转并打开目标页 Tab，高亮右侧 PRD', error: '无权角色弹出权限拦截提示' },
+        ],
+        sevenStates: [
+          { state: '默认正常态', desc: '展示正逆向交互式 SVG 泳道总图与节点实时数据角标' },
+          { state: '无权限/裁剪态', desc: '受限角色点击无权节点提示“当前岗位无权访问”并禁止穿透' },
         ],
         fields: [
-          { name: 'totalAmt', label: '有效业务总额', type: 'bigint(分)', required: '计算项', rule: '剔除 cancelled 状态单据后实时汇总展示' },
-          { name: 'pendingCnt', label: '待审核单据数', type: 'int', required: '计算项', rule: '同步驱动顶栏待办角标动态刷新' },
+          { name: 'nodeJump', label: '节点跳转目标', type: 'string', required: '固定', source: 'MENU_TREE', display: '高亮可点击胶囊', rule: '受 navigateTo() 权限守卫校验' },
+        ],
+        bizRules: ['BR-BP-01：蓝图页必须随核心业务单据实时汇总待处理数量徽标，禁止静态假数字。'],
+        transitions: [],
+        errorCodes: [{ code: 'ERR_PERM_DENIED', msg: '当前角色无权访问该业务模块', handle: '阻断导航并保持在当前页' }],
+        rbac: ['所有已登录角色均可浏览全局业务流程图，仅能跳入本人有权的作业页。'],
+        acList: ['点击流程图上的「业务单据台账」节点可直接打开对应页签。'],
+      },
+      dashboard: {
+        title: '经营驾驶舱',
+        summary: '按当前 Scope 与权限实时聚合经营 KPI 与状态分布图表，作为高层管理与日常作业总入口。',
+        actions: [
+          { btn: '点击 KPI 穿透卡', trigger: 'onclick', guard: '调用 navigateTo() 鉴权', result: '跳转至关联明细台账或待办中心', error: '无权角色提示拦截' },
+          { btn: '切换顶部 Scope', trigger: 'onchange', guard: '受限角色已锁定禁止切换', result: '重算全部 KPI、待办角标与图表', error: '锁定状态下不可选' },
+        ],
+        sevenStates: [
+          { state: '默认正常态', desc: '顶部 KPI 卡片 + 底部 Chart.js 整数刻度柱状图' },
+          { state: '数据为空态', desc: '订单数为 0 时指标展示 ¥0.00 / 0，不报错或显示 NaN' },
+          { state: '脱敏受限态', desc: '成本等敏感 KPI 对 maskCost=true 角色显示 ***' },
+        ],
+        fields: [
+          { name: 'totalAmt', label: '有效业务总额', type: 'bigint(分)', required: '实时计算', source: 'state.orders', display: '货币两位小数千分位', rule: '剔除 cancelled 后按 Scope 求和' },
+          { name: 'pendingCnt', label: '待审核单据数', type: 'int', required: '实时计算', source: 'state.orders', display: '数字千分位', rule: '同步驱动顶栏待办角标' },
         ],
         bizRules: ['BR-DASH-01：所有统计口径必须与台账筛选视图严格对齐，切换 Scope 即刻重算。'],
-        stateMatrix: ['汇总视图为只读分析态，支持穿透跳转与图表整数刻度渲染（stepSize=1）。'],
-        rbacAndAc: [
-          '所有角色可见本仓/本权限范围内汇总；切换仓库角色时顶部 Scope 自动锁定。',
-          'AC：新建或审核单据后切回驾驶舱，KPI 数字与柱状图必须实时联动变化。',
-        ],
+        transitions: [],
+        errorCodes: [],
+        rbac: ['所有角色可见本权限范围内汇总；切换仓库角色时顶部 Scope 自动锁定。'],
+        acList: ['新建或审核单据后切回驾驶舱，KPI 数字与柱状图必须实时联动变化，Y 轴无小数刻度。'],
       },
       orders: {
         title: '业务单据台账',
-        pageRules: [
-          '支持按单据编号/摘要关键词实时检索（输入保留光标焦点）、状态下拉过滤、表头排序、分页与一键重置筛选。',
-          '点击「+ 新建单据」弹出模态框录入；未保存直接关闭触发顶部二次确认防呆条；点击任意单号弹窗展示上下游单据溯源（openDocTrace）。',
-          '批量审核逐条校验证态合法性并汇总成功/拦截条数，同步写入系统审计日志与 localStorage。',
+        summary: '核心业务单据的统一全链路管理台，支持查询筛选、新建、批量审核、状态流转、溯源与按权限脱敏导出。',
+        actions: [
+          { btn: '+ 新建单据', trigger: 'onclick', guard: '校验摘要非空、金额>0、负责人必填', result: '生成唯一单号并入库 pending + 写审计日志', error: '空字段红框聚焦；提交带 withSubmitLock 防双击' },
+          { btn: '审核 / 完成 / 作废', trigger: 'onclick', guard: 'canTransition(SM_ORDER, cur, next)', result: '迁移状态、写审计日志、持久化刷新', error: '非法跃迁弹窗 ERR_SM_ILLEGAL 并阻断' },
+          { btn: '批量审核', trigger: 'onclick', guard: '已勾选至少 1 行且逐行校验状态机', result: '汇总成功与拦截条数并刷新', error: '未勾选弹出告警 Toast' },
+          { btn: '导出 CSV', trigger: 'onclick', guard: '遵循当前过滤条件与 maskCost', result: '导出带 UTF-8 BOM 防公式注入 CSV', error: '敏感成本列自动脱敏为 ***' },
+        ],
+        sevenStates: [
+          { state: '默认正常态', desc: '吸顶高密度表格展示，金额/成本等宽对齐，操作按钮不换行挤压' },
+          { state: '无数据空态', desc: '展示“暂无单据”引导立即新建' },
+          { state: '筛选无结果态', desc: '表格居中显示暂无匹配，工具栏提供“重置筛选”一键恢复' },
+          { state: '提交加载锁定态', desc: '按钮显示“处理中...”并禁用，10s 异常超时兜底解锁' },
+          { state: '校验失败态', desc: '字段边框标红 + 下方红色人话提示，输入即自动清除' },
+          { state: '无权越权态', desc: '切至无权角色自动踢出本页 Tab，阻止 navigateTo 访问' },
+          { state: '脏表单拦截态', desc: '新建/编辑弹窗输入后点关闭，顶部弹出“继续编辑 / 放弃关闭”确认条' },
         ],
         fields: [
-          { name: 'id', label: '单据编号', type: 'string', required: '系统生成', rule: 'SO+YYYYMMDD+3位序号，全局唯一主键' },
-          { name: 'title', label: '业务摘要', type: 'string', required: '必填', rule: '非空文本，空提交触发字段级红框报错并聚焦' },
-          { name: 'amountCent', label: '业务金额', type: 'bigint(分)', required: '必填(>0)', rule: '前端元录入转整数分，严禁浮点运算误差' },
-          { name: 'costCent', label: '参考成本', type: 'bigint(分)', required: '自动计算', rule: 'maskCost=true 角色全站脱敏为 ***（含表格/溯源/CSV）' },
-          { name: 'owner', label: '负责人', type: 'string', required: '必填', rule: '默认带出当前业务经办人' },
+          { name: 'id', label: '单据编号', type: 'string(32)', required: '系统生成', source: '后端/内核生成', display: '等宽蓝色可点链接', rule: '全局唯一，点击弹出 openDocTrace 溯源' },
+          { name: 'title', label: '业务摘要', type: 'string(128)', required: '必填', source: '手工录入', display: '文本列', rule: '失焦与提交校验非空，空则报错“业务摘要不能为空”' },
+          { name: 'amountCent', label: '业务金额', type: 'bigint(分)', required: '必填(>0)', source: '元录入×100', display: '右对齐 ¥X,XXX.XX', rule: '严格 > 0 且禁止浮点误差' },
+          { name: 'costCent', label: '参考成本', type: 'bigint(分)', required: '自动核算', source: '成本内核', display: '右对齐或 ***', rule: 'maskCost=true 角色列表/溯源/CSV 同步脱敏' },
+          { name: 'status', label: '单据状态', type: 'enum', required: '系统维护', source: 'SM_ORDER', display: '语义彩色胶囊', rule: '仅允许按 STATE_MACHINES 迁移' },
         ],
         bizRules: [
-          'BR-ORD-01：提交按钮带 withSubmitLock() 防连点锁定（10s 超时自解锁），避免双击产生重复单据。',
+          'BR-ORD-01：提交按钮强制带 withSubmitLock() 防连点锁定，禁止双击生成两笔单据。',
           'BR-ORD-02：CSV 导出统一携带 UTF-8 BOM 并按当前角色 maskCost 状态同步脱敏。',
         ],
-        stateMatrix: [
-          'SM_ORDER：draft → pending → approved → completed；仅 pending/approved 允许作废 cancelled；终态禁出边。',
+        transitions: [
+          { from: 'pending', trigger: '审核', role: '管理员/运营', guard: '参数完整', to: 'approved', effect: '写入审计日志并扣减待办角标' },
+          { from: 'approved', trigger: '完成', role: '管理员/运营', guard: '状态=approved', to: 'completed', effect: '进入终态禁止再编辑/作废' },
+          { from: 'pending/approved', trigger: '作废', role: '管理员/运营', guard: '未完成', to: 'cancelled', effect: '退出有效总额统计并入终态' },
         ],
-        rbacAndAc: [
-          '仅授权角色可见菜单与按钮；切换无权角色自动关闭本页 Tab 并拒绝 navigateTo("orders") 穿透。',
-          'AC：新建单据 → 审核通过 → F5 刷新页面数据不丢失，且审计日志完整记录。',
+        errorCodes: [
+          { code: 'ERR_FIELD_REQUIRED', msg: '业务摘要/负责人不能为空', handle: '标红表单项并聚焦光标' },
+          { code: 'ERR_SM_ILLEGAL', msg: '状态机拦截：当前状态不允许该操作', handle: '阻断提交并弹出红色 Toast' },
+        ],
+        rbac: ['功能权限：仅授权角色可见菜单与操作按钮；数据隔离：按 Scope 过滤；敏感脱敏：maskCost 控制成本可见性。'],
+        acList: [
+          '给定空摘要提交表单，应标红定位到摘要输入框且不写入数据。',
+          '给定新建单据后执行审核并通过 F5 刷新浏览器，单据状态与审计日志必须完整保留。',
         ],
       },
       todos: {
         title: '待办任务中心',
-        pageRules: ['实时聚合所有 pending 待审核单据，点击审核通过即时流转并消除顶栏待办角标。'],
-        fields: [{ name: 'status', label: '过滤条件', type: 'enum', required: '固定', rule: 'status === pending 且匹配当前 Scope' }],
-        bizRules: ['BR-TODO-01：审核通过后单据进入 approved，不再出现于待办列表中。'],
-        stateMatrix: ['pending → approved（审核通过）。'],
-        rbacAndAc: ['无权角色不可访问或不可执行审批操作。'],
+        summary: '集中展示所有待审核与待处理任务，支持一键跳转单据溯源与快速审批流转。',
+        actions: [{ btn: '审核通过', trigger: 'onclick', guard: 'canTransition(pending -> approved)', result: '单据流转并消除待办角标', error: '并发已审拦截提示' }],
+        sevenStates: [{ state: '空待办态', desc: '提示“当前无待办事项”' }],
+        fields: [{ name: 'status', label: '筛选规则', type: 'enum', required: '固定', source: 'orders', display: '列表展示', rule: 'status === pending 且符合 Scope' }],
+        bizRules: ['BR-TODO-01：审核通过后实时重算顶栏待办红点角标。'],
+        transitions: [{ from: 'pending', trigger: '审核通过', role: '审批角色', guard: '当前=pending', to: 'approved', effect: '移出待办列表' }],
+        errorCodes: [],
+        rbac: ['仅保留当前角色有权处理的待办任务。'],
+        acList: ['审批通过后顶栏待办角标减 1，F5 刷新不复现。'],
       },
       audit_logs: {
         title: '操作审计日志',
-        pageRules: ['Append-Only 不可篡改审计流水，按时间倒序展示并支持按关键词检索与 CSV 导出。'],
+        summary: '全系统关键写操作（建单/审核/完成/作废/批量/调账）的 Append-Only 不可篡改审计账本。',
+        actions: [{ btn: '检索与导出', trigger: 'oninput/onclick', guard: '只读权限检查', result: '实时过滤日志或导出带 BOM CSV', error: '无' }],
+        sevenStates: [{ state: '只读归档态', desc: '全列表禁增禁删禁改，按时间倒序排列' }],
         fields: [
-          { name: 'time', label: '操作时间', type: 'datetime', required: '自动', rule: 'ISO 时间戳' },
-          { name: 'role', label: '操作角色', type: 'string', required: '自动', rule: '记录操作当下角色名称' },
-          { name: 'action', label: '动作类型', type: 'string', required: '自动', rule: '新建/审核/完成/作废/批量审核等' },
+          { name: 'time', label: '操作时间', type: 'datetime', required: '自动', source: '系统时钟', display: 'YYYY-MM-DD HH:mm:ss', rule: '不可篡改' },
+          { name: 'role', label: '操作岗位', type: 'string', required: '自动', source: 'currentRole', display: '中文角色名', rule: '记录当下操作人角色' },
+          { name: 'action', label: '操作动作', type: 'string', required: '自动', source: 'addAudit()', display: '操作类型', rule: '精确对应写接口动作' },
         ],
-        bizRules: ['BR-AUD-01：禁止编辑或物理删除任何历史审计日志。'],
-        stateMatrix: ['只读归档态。'],
-        rbacAndAc: ['AC：任意核心写操作执行后，本台账立即可查对应审计记录。'],
+        bizRules: ['BR-AUD-01：严格 Append-Only，禁止物理删除与原地覆盖历史审计记录。'],
+        transitions: [],
+        errorCodes: [],
+        rbac: ['管理员与审计/财务角色可查全量审计明细。'],
+        acList: ['任意新建或状态流转后，本页面首行立即出现对应审计流水。'],
       },
     };
 
@@ -364,12 +415,14 @@
       return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
     function showToast(msg, type = 'info') {
+      const box = document.getElementById('toast-container');
+      while (box.children.length >= 3) box.firstElementChild.remove();
       const colors = { info: 'bg-slate-900 text-white', success: 'bg-emerald-700 text-white', error: 'bg-rose-700 text-white', warn: 'bg-amber-600 text-white' };
       const el = document.createElement('div');
       el.className = `px-3.5 py-2 rounded-lg shadow-lg text-xs font-medium cursor-pointer ${colors[type] || colors.info}`;
       el.textContent = msg;
       el.onclick = () => el.remove();
-      document.getElementById('toast-container').appendChild(el);
+      box.appendChild(el);
       setTimeout(() => el.remove(), 3500);
     }
     async function withSubmitLock(btn, fn) {
@@ -561,6 +614,51 @@
               <div class="bg-white p-4 rounded-xl border border-slate-200">
                 <div class="font-semibold text-sm text-slate-900 mb-3">业务分布趋势</div>
                 <div class="h-60"><canvas id="dash-chart"></canvas></div>
+              </div>
+            </div>`;
+        },
+        blueprint: () => {
+          const pendingCnt = state.orders.filter(o => o.status === 'pending').length;
+          return `
+            <div class="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="font-semibold text-slate-900 text-base">全链路业务流程图（交互蓝图）</h2>
+                  <p class="text-xs text-slate-500 mt-0.5">点击任意业务节点直接跳入对应操作台，同步联动右侧 PRD 规格说明书</p>
+                </div>
+                <span class="tag tag-info">待办积压：${pendingCnt} 笔</span>
+              </div>
+              <div class="overflow-x-auto border border-slate-200 rounded-xl bg-slate-50/70 p-4">
+                <svg viewBox="0 0 920 260" class="w-full min-w-[720px] h-auto">
+                  <defs>
+                    <marker id="bp-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                      <path d="M0 1 L10 5 L0 9 z" fill="#475569" />
+                    </marker>
+                  </defs>
+                  <g class="cursor-pointer" data-fjump="orders" onclick="navigateTo('orders')">
+                    <rect x="30" y="45" width="180" height="64" rx="10" fill="#ffffff" stroke="#1e40af" stroke-width="2" />
+                    <text x="120" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">1. 业务单据受理 (${state.orders.length})</text>
+                    <text x="120" y="92" text-anchor="middle" font-size="11" fill="#475569">新建 / 检索 / 状态管控</text>
+                  </g>
+                  <g class="cursor-pointer" data-fjump="todos" onclick="navigateTo('todos')">
+                    <rect x="280" y="45" width="180" height="64" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="2" />
+                    <text x="370" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#92400e">2. 待办审批中心 (${pendingCnt})</text>
+                    <text x="370" y="92" text-anchor="middle" font-size="11" fill="#b45309">制审分离 / 批量放行</text>
+                  </g>
+                  <g class="cursor-pointer" data-fjump="dashboard" onclick="navigateTo('dashboard')">
+                    <rect x="530" y="45" width="180" height="64" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2" />
+                    <text x="620" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#065f46">3. 经营驾驶舱</text>
+                    <text x="620" y="92" text-anchor="middle" font-size="11" fill="#047857">实时汇总与趋势</text>
+                  </g>
+                  <g class="cursor-pointer" data-fjump="audit_logs" onclick="navigateTo('audit_logs')">
+                    <rect x="280" y="155" width="430" height="58" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.5" />
+                    <text x="495" y="180" text-anchor="middle" font-size="13" font-weight="700" fill="#334155">4. Append-Only 全量审计与逆向追溯 (${state.auditLogs.length} 条)</text>
+                    <text x="495" y="198" text-anchor="middle" font-size="11" fill="#64748b">全动作前后快照不可篡改 · 导出带水印防注入 CSV</text>
+                  </g>
+                  <line x1="210" y1="77" x2="278" y2="77" stroke="#475569" stroke-width="1.5" marker-end="url(#bp-arr)" />
+                  <line x1="460" y1="77" x2="528" y2="77" stroke="#475569" stroke-width="1.5" marker-end="url(#bp-arr)" />
+                  <path d="M 370 109 L 370 153" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#bp-arr)" />
+                </svg>
               </div>
             </div>`;
         },
@@ -778,28 +876,48 @@
       document.getElementById('prd-drawer-tabs').innerHTML = tabs.map(t => `
         <button onclick="switchPrdTab('${t.id}')" class="px-2.5 py-1.5 rounded-t border-b-2 transition ${curTab === t.id ? 'border-blue-700 text-blue-800 font-semibold bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}">${t.label}</button>`).join('');
 
-      const spec = PRD_PAGE_SPECS[state.activeTab] || { title: state.activeTab, pageRules: [], fields: [], bizRules: [], stateMatrix: [], rbacAndAc: [] };
+      const spec = PRD_PAGE_SPECS[state.activeTab] || { title: state.activeTab };
       const relatedRules = PRD_RULES.filter(r => !r.pageId || r.pageId === state.activeTab || r.id === state.activePrdId);
-      let html = `<div class="p-2.5 rounded-lg bg-blue-50/70 border border-blue-200 flex items-center justify-between"><span class="font-semibold text-blue-900">当前页：${esc(spec.title)}</span><span class="font-mono text-[11px] text-blue-700">${esc(state.activeTab)}</span></div>`;
+      let html = `<div class="p-2.5 rounded-lg bg-blue-50/70 border border-blue-200">
+        <div class="flex items-center justify-between"><span class="font-semibold text-blue-900">当前页：${esc(spec.title)}</span><span class="font-mono text-[11px] text-blue-700">${esc(state.activeTab)}</span></div>
+        ${spec.summary ? `<div class="text-[11px] text-slate-600 mt-1">${esc(spec.summary)}</div>` : ''}
+      </div>`;
 
       if (curTab === 'page') {
-        html += `<div class="space-y-2"><div class="font-semibold text-slate-800">页面交互与联动规则</div>` +
-          (spec.pageRules.length ? spec.pageRules.map((x, i) => `<div class="p-2.5 rounded bg-slate-50 border border-slate-200">${i + 1}. ${esc(x)}</div>`).join('') : '<div class="text-slate-400">暂无补充页面规则</div>') +
-          `</div>`;
+        const actions = spec.actions || [];
+        const states = spec.sevenStates || [];
+        const legacyRules = spec.pageRules || [];
+        html += `<div class="space-y-2.5">
+          ${actions.length ? `<div class="font-semibold text-slate-800">交互按钮与触发行为表</div><div class="border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]"><thead class="bg-slate-50 text-slate-500"><tr><th class="p-1.5 text-left">按钮/入口</th><th class="p-1.5 text-left">前置校验</th><th class="p-1.5 text-left">结果与异常兜底</th></tr></thead><tbody>` +
+            actions.map(a => `<tr class="border-t border-slate-100"><td class="p-1.5 font-medium text-blue-800">${esc(a.btn)}<div class="text-[10px] text-slate-400">${esc(a.trigger)}</div></td><td class="p-1.5 text-slate-700">${esc(a.guard)}</td><td class="p-1.5 text-slate-700">${esc(a.result)}<div class="text-[10px] text-rose-600">${esc(a.error || '')}</div></td></tr>`).join('') +
+            `</tbody></table></div>` : ''}
+          ${states.length ? `<div class="font-semibold text-slate-800 pt-1">页面多态兜底清单</div>` + states.map(s => `<div class="p-2 rounded bg-slate-50 border border-slate-200 text-[11px]"><strong class="text-slate-800">${esc(s.state)}：</strong>${esc(s.desc)}</div>`).join('') : ''}
+          ${legacyRules.length ? `<div class="font-semibold text-slate-800 pt-1">补充交互规则</div>` + legacyRules.map((x, i) => `<div class="p-2 rounded bg-slate-50 border border-slate-200">${i + 1}. ${esc(x)}</div>`).join('') : ''}
+        </div>`;
       } else if (curTab === 'fields') {
-        html += `<div class="font-semibold text-slate-800 mb-1.5">核心字段数据字典</div>` +
-          (spec.fields.length ? `<div class="border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]"><thead class="bg-slate-50 text-slate-500"><tr><th class="p-2 text-left">字段</th><th class="p-2 text-left">类型/必填</th><th class="p-2 text-left">校验与约束</th></tr></thead><tbody>` +
-            spec.fields.map(f => `<tr class="border-t border-slate-100"><td class="p-2 font-mono text-blue-800">${esc(f.name)}<div class="text-slate-500 font-sans">${esc(f.label)}</div></td><td class="p-2">${esc(f.type)}<div class="text-slate-500">${esc(f.required)}</div></td><td class="p-2 text-slate-700">${esc(f.rule)}</td></tr>`).join('') +
+        const flds = spec.fields || [];
+        html += `<div class="font-semibold text-slate-800 mb-1.5">字段级数据字典（${flds.length} 项）</div>` +
+          (flds.length ? `<div class="border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]"><thead class="bg-slate-50 text-slate-500"><tr><th class="p-1.5 text-left">字段/来源</th><th class="p-1.5 text-left">类型/必填</th><th class="p-1.5 text-left">展示与校验规则</th></tr></thead><tbody>` +
+            flds.map(f => `<tr class="border-t border-slate-100"><td class="p-1.5 font-mono text-blue-800">${esc(f.name)}<div class="text-slate-600 font-sans">${esc(f.label)}</div>${f.source ? `<div class="text-[10px] text-slate-400 font-sans">来源:${esc(f.source)}</div>` : ''}</td><td class="p-1.5">${esc(f.type)}<div class="text-slate-500">${esc(f.required)}</div></td><td class="p-1.5 text-slate-700">${f.display ? `<div class="text-[10px] text-blue-700">${esc(f.display)}</div>` : ''}${esc(f.rule)}</td></tr>`).join('') +
             `</tbody></table></div>` : '<div class="text-slate-400">暂无字段字典</div>');
       } else if (curTab === 'biz') {
-        html += `<div class="space-y-2"><div class="font-semibold text-slate-800">业务规则与状态机约束</div>` +
-          [...(spec.bizRules || []), ...(spec.stateMatrix || [])].map(x => `<div class="p-2.5 rounded bg-slate-50 border border-slate-200 leading-relaxed">${esc(x)}</div>`).join('') +
-          `<div class="font-semibold text-slate-800 pt-1">触发用例定位（点击主区按钮高亮）</div>` +
-          relatedRules.map(r => `<div class="p-2.5 rounded-lg border ${state.activePrdId === r.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200 bg-white'}"><div class="font-mono font-semibold text-blue-800">${esc(r.id)} · ${esc(r.title)}</div><div class="text-slate-600 mt-1">${esc(r.spec)}</div></div>`).join('') +
+        const trs = spec.transitions || [];
+        const errs = spec.errorCodes || [];
+        html += `<div class="space-y-2.5"><div class="font-semibold text-slate-800">业务规则与状态迁移</div>` +
+          [...(spec.bizRules || []), ...(spec.stateMatrix || [])].map(x => `<div class="p-2 rounded bg-slate-50 border border-slate-200 leading-relaxed">${esc(x)}</div>`).join('') +
+          (trs.length ? `<div class="border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]"><thead class="bg-slate-50 text-slate-500"><tr><th class="p-1.5 text-left">迁移</th><th class="p-1.5 text-left">触发/岗位</th><th class="p-1.5 text-left">后置动作</th></tr></thead><tbody>` +
+            trs.map(t => `<tr class="border-t border-slate-100"><td class="p-1.5 font-mono">${esc(t.from)} → <strong>${esc(t.to)}</strong></td><td class="p-1.5">${esc(t.trigger)}<div class="text-[10px] text-slate-400">${esc(t.role || '')}</div></td><td class="p-1.5 text-slate-700">${esc(t.effect || t.guard || '')}</td></tr>`).join('') +
+            `</tbody></table></div>` : '') +
+          (errs.length ? `<div class="font-semibold text-slate-800 pt-1">异常错误码字典</div>` + errs.map(e => `<div class="p-2 rounded bg-rose-50/60 border border-rose-200 text-[11px]"><strong class="font-mono text-rose-800">${esc(e.code)}</strong>：${esc(e.msg)}<div class="text-slate-600 mt-0.5">处理：${esc(e.handle)}</div></div>`).join('') : '') +
+          `<div class="font-semibold text-slate-800 pt-1">触发用例定位</div>` +
+          relatedRules.map(r => `<div class="p-2 rounded-lg border ${state.activePrdId === r.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200 bg-white'}"><div class="font-mono font-semibold text-blue-800">${esc(r.id)} · ${esc(r.title)}</div><div class="text-slate-600 mt-1">${esc(r.spec)}</div></div>`).join('') +
           `</div>`;
       } else {
-        html += `<div class="space-y-2"><div class="font-semibold text-slate-800">四维权限与验收准则（AC）</div>` +
-          (spec.rbacAndAc.length ? spec.rbacAndAc.map(x => `<div class="p-2.5 rounded bg-slate-50 border border-slate-200 leading-relaxed">${esc(x)}</div>`).join('') : '<div class="text-slate-400">暂未配置权限/AC</div>') +
+        const rbacList = spec.rbac || spec.rbacAndAc || [];
+        const acList = spec.acList || [];
+        html += `<div class="space-y-2.5"><div class="font-semibold text-slate-800">四维权限控制（菜单/数据/脱敏/制审）</div>` +
+          (rbacList.length ? rbacList.map(x => `<div class="p-2 rounded bg-slate-50 border border-slate-200 leading-relaxed">${esc(x)}</div>`).join('') : '<div class="text-slate-400">暂无权限描述</div>') +
+          (acList.length ? `<div class="font-semibold text-slate-800 pt-1">验收准则（AC Checklist）</div>` + acList.map(a => `<div class="p-2 rounded bg-emerald-50/50 border border-emerald-200 text-[11px]">☑ ${esc(a)}</div>`).join('') : '') +
           `</div>`;
       }
       document.getElementById('prd-drawer-body').innerHTML = html;
@@ -883,8 +1001,12 @@
 
     document.getElementById('btn-export-prd-md').onclick = () => {
       const sections = Object.entries(PRD_PAGE_SPECS).map(([pid, sp]) => {
-        const fRows = (sp.fields || []).map(f => `| \`${f.name}\` | ${f.label} | ${f.type} | ${f.required} | ${f.rule} |`).join('\n');
-        return `## ${sp.title} (\`${pid}\`)\n\n### 页面交互规则\n${(sp.pageRules || []).map(x => `- ${x}`).join('\n') || '- 无'}\n\n### 字段数据字典\n| 字段 | 中文名 | 类型 | 必填 | 校验/规则 |\n| :--- | :--- | :--- | :--- | :--- |\n${fRows}\n\n### 业务规则与状态机\n${[...(sp.bizRules || []), ...(sp.stateMatrix || [])].map(x => `- ${x}`).join('\n') || '- 无'}\n\n### 权限与验收标准\n${(sp.rbacAndAc || []).map(x => `- ${x}`).join('\n') || '- 无'}\n`;
+        const aRows = (sp.actions || []).map(a => `| ${a.btn} | ${a.trigger} | ${a.guard} | ${a.result} | ${a.error || '-'} |`).join('\n');
+        const fRows = (sp.fields || []).map(f => `| \`${f.name}\` | ${f.label} | ${f.type} | ${f.required} | ${f.source || '-'} | ${f.display || '-'} | ${f.rule} |`).join('\n');
+        const tRows = (sp.transitions || []).map(t => `| ${t.from} | ${t.trigger} | ${t.role || '-'} | ${t.to} | ${t.effect || t.guard || '-'} |`).join('\n');
+        const sRows = (sp.sevenStates || []).map(s => `- **${s.state}**：${s.desc}`).join('\n');
+        const eRows = (sp.errorCodes || []).map(e => `- \`${e.code}\`：${e.msg}（${e.handle}）`).join('\n');
+        return `## ${sp.title} (\`${pid}\`)\n${sp.summary ? `\n> ${sp.summary}\n` : ''}\n### 1. 交互行为与多态兜底\n${aRows ? `| 按钮/入口 | 触发 | 前置校验 | 正常结果 | 异常兜底 |\n| :--- | :--- | :--- | :--- | :--- |\n${aRows}\n` : ''}${sRows || (sp.pageRules || []).map(x => `- ${x}`).join('\n') || '- 无'}\n\n### 2. 字段数据字典\n| 字段 | 中文名 | 类型 | 必填 | 数据来源 | 展示规则 | 校验规则 |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n${fRows}\n\n### 3. 业务规则、状态迁移与错误码\n${[...(sp.bizRules || []), ...(sp.stateMatrix || [])].map(x => `- ${x}`).join('\n') || ''}\n${tRows ? `\n| 源状态 | 触发 | 角色 | 目标状态 | 后置动作 |\n| :--- | :--- | :--- | :--- | :--- |\n${tRows}\n` : ''}${eRows ? `\n${eRows}\n` : ''}\n### 4. 权限矩阵与验收准则（AC）\n${(sp.rbac || sp.rbacAndAc || []).map(x => `- ${x}`).join('\n')}\n${(sp.acList || []).map(a => `- [ ] ${a}`).join('\n')}\n`;
       }).join('\n---\n\n');
       const md = `# ${PROJECT_TITLE} — 完整页面级 PRD 规格说明书\n\n${sections}`;
       const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' });

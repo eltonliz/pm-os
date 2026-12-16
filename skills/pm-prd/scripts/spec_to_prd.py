@@ -75,7 +75,12 @@ def _oa_type(raw: str) -> Dict[str, str]:
     return {"type": "string"}
 
 
-def compile_markdown(spec: Dict[str, Any]) -> str:
+def _short_lbl(raw: Any, limit: int = 52) -> str:
+    s = str(raw or "").replace('"', "'").strip()
+    return (s[: limit - 1] + "…") if len(s) > limit else s
+
+
+def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> str:
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     title = meta.get("title", "未命名需求")
     version = meta.get("version", "v1.0")
@@ -296,6 +301,15 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
         "> **默认绘图规范**：以上五类图由 `spec_to_prd.py` 确定性编译 Mermaid 结构基准；"
         "团队评审与交付时默认调用 `diagram-design` Skill 将其输出为品牌化独立 HTML/SVG 矢量图表至 `docs/02-prd/diagrams/`。"
     )
+    if diagrams_dir and diagrams_dir.is_dir():
+        diag_files = sorted(diagrams_dir.glob("*.html"))
+        if diag_files:
+            out.append("")
+            out.append("### 已生成的 `diagram-design` 独立精绘矢量图表")
+            out.append("| 序号 | 图表文件 | 相对链接（HTML PRD 已自动内嵌 SVG） |")
+            out.append("| :---: | :--- | :--- |")
+            for idx, df in enumerate(diag_files, 1):
+                out.append(f"| `{idx:02d}` | `{df.name}` | [查看独立矢量图](diagrams/{df.name}) |")
     out.append("")
 
     # DIAG-01: 业务功能树与页面总账视图
@@ -371,7 +385,7 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
         out.append(f'  subgraph LANE_{safe_rid}["{rname} ({rid})"]')
         for uc in ulist:
             nid = re.sub(r"[^A-Za-z0-9_]", "_", str(uc.get("id", "UC")))
-            lbl = f"{uc.get('id')} {str(uc.get('title', ''))[:26]}".replace('"', "'")
+            lbl = _short_lbl(f"{uc.get('id')} {uc.get('title', '')}", 52)
             out.append(f'    {nid}["{lbl}"]')
             ordered_nodes.append(nid)
         out.append("  end")
@@ -405,7 +419,7 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
         out.append('  SVC -->|"Pre-filter ACL + Token 熔断"| LLM["AI 推理与 RAG / Agent 执行网关"]')
     deps_all = meta.get("dependencies") or []
     if deps_all:
-        dep0 = str(deps_all[0].get("item", "外部渠道/税控/物流")).replace('"', "'")[:24] if isinstance(deps_all[0], dict) else "外部依赖"
+        dep0 = _short_lbl(deps_all[0].get("item", "外部渠道/税控/物流"), 48) if isinstance(deps_all[0], dict) else "外部依赖"
         out.append(f'  SVC <-->|"事务外调用 + 幂等回调"| EXT["{dep0}"]')
     out.append("```")
     out.append("")
@@ -994,6 +1008,7 @@ def main() -> int:
     ap.add_argument("--openapi-out", default="", help="可选：同步编译 OpenAPI 3.0.3 契约 YAML 路径")
     ap.add_argument("--ts-out", default="", help="可选：同步生成 TypeScript 类型与状态机 Guard 文件路径")
     ap.add_argument("--tests-out", default="", help="可选：同步生成可执行 QA/红队测试用例 JSON 路径")
+    ap.add_argument("--diagrams-dir", default="", help="可选：diagram-design 生成的 SVG HTML 图表目录（默认自动探测同级 diagrams/）")
     args = ap.parse_args()
 
     spec_path = Path(args.spec).resolve()
@@ -1008,13 +1023,17 @@ def main() -> int:
 
     md_out = Path(args.output).resolve()
     md_out.parent.mkdir(parents=True, exist_ok=True)
-    md_out.write_text(compile_markdown(spec), encoding="utf-8")
+    diag_dir = Path(args.diagrams_dir).resolve() if args.diagrams_dir else (md_out.parent / "diagrams")
+    md_out.write_text(compile_markdown(spec, diagrams_dir=diag_dir), encoding="utf-8")
     print(f"✅ 已编译 Markdown PRD: {md_out}")
 
     if args.html:
         html_out = Path(args.html).resolve()
         if RENDER_PRD_SCRIPT.exists():
-            subprocess.run([sys.executable, str(RENDER_PRD_SCRIPT), str(md_out), "-o", str(html_out)], check=True)
+            cmd = [sys.executable, str(RENDER_PRD_SCRIPT), str(md_out), "-o", str(html_out)]
+            if diag_dir.is_dir():
+                cmd.extend(["--diagrams-dir", str(diag_dir)])
+            subprocess.run(cmd, check=True)
         else:
             print(f"⚠️ 未找到渲染器 {RENDER_PRD_SCRIPT}（需安装 pm-handoff 技能或完整插件），跳过 HTML 编译", file=sys.stderr)
 

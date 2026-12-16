@@ -695,6 +695,25 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
             "原型左侧栏检测到“P0 用例验收快捷导航”测试展板壳子，违背纯净企业级 UI 规范",
             "改用右侧停靠式联动 PRD 抽屉，业务主区只保留真实业务菜单。",
         )
+    if (proto_dir / "index.html").exists() and not (proto_dir / "package.json").exists():
+        if "id: 'blueprint'" not in joined_proto and 'id: "blueprint"' not in joined_proto:
+            report.add(
+                "PROTO-FLOW-01",
+                "P1",
+                str(proto_dir / "index.html"),
+                "单文件原型缺失交互式“全链路业务流程图 (blueprint)”工作台页面",
+                "参照 html-starter/prototype-shell.html 在 MENU_TREE 工作台下内置 blueprint 交互流程图页。",
+            )
+        if "PRD_PAGE_SPECS" not in joined_proto or (
+            "actions:" not in joined_proto and "pageRules:" not in joined_proto
+        ):
+            report.add(
+                "PROTO-PRD-01",
+                "P1",
+                str(proto_dir / "index.html"),
+                "原型内嵌 PRD_PAGE_SPECS 缺少结构化交互行为表或字段字典",
+                "参照 html-starter/prototype-shell.html 为所有页面补全 4-Tab 页面级规格。",
+            )
 
     missing = [u for u in p0_ucs if u not in found_ucs]
     for m_uc in missing:

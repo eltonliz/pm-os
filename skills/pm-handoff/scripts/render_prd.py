@@ -269,11 +269,45 @@ def markdown_to_html(md_text: str) -> Tuple[str, List[Tuple[int, str, str]]]:
     return "\n".join(out), toc
 
 
+def _load_embedded_diagrams(diagrams_dir: Path | None) -> str:
+    """提取 diagram-design 输出的 *.html 内联 <svg>，注入单文件 HTML PRD，彻底摆脱离线 CDN 依赖。"""
+    if not diagrams_dir or not diagrams_dir.is_dir():
+        return ""
+    cards: List[Tuple[str, str, str]] = []
+    for fp in sorted(diagrams_dir.glob("*.html")):
+        raw = fp.read_text(encoding="utf-8", errors="ignore")
+        svg_m = re.search(r"(<svg\b[\s\S]*?</svg>)", raw, flags=re.IGNORECASE)
+        if not svg_m:
+            continue
+        h1_m = re.search(r"<h1[^>]*>(.*?)</h1>", raw, flags=re.IGNORECASE | re.DOTALL)
+        title_txt = re.sub(r"<[^>]+>", "", h1_m.group(1)).strip() if h1_m else fp.stem
+        cards.append((fp.stem, title_txt, svg_m.group(1)))
+    if not cards:
+        return ""
+    tab_btns = "\n".join(
+        f'<button type="button" class="btn diag-tab{" active" if i == 0 else ""}" onclick="showDiag({i})">{html.escape(title)}</button>'
+        for i, (_, title, _) in enumerate(cards)
+    )
+    panels = "\n".join(
+        f'<div class="diag-panel" data-diag-idx="{i}" style="display:{"block" if i == 0 else "none"};">'
+        f'<div style="font-size:13px;font-weight:600;margin-bottom:10px;color:var(--accent);">{html.escape(title)} ({html.escape(stem)}.html)</div>'
+        f'<div style="overflow-x:auto;background:#fff;padding:12px;border-radius:8px;border:1px solid var(--border);">{svg}</div></div>'
+        for i, (stem, title, svg) in enumerate(cards)
+    )
+    return (
+        '<section id="diag-gallery" style="margin:20px 0 28px;padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--surface);">'
+        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">'
+        '<strong style="font-size:15px;">五类精绘核心矢量图表（`diagram-design` 内联 SVG · 离线直显）</strong>'
+        f'<div>{tab_btns}</div></div>{panels}</section>'
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="将 Markdown PRD 渲染为单文件交互式 HTML PRD")
     ap.add_argument("input", help="输入 Markdown PRD 文件路径")
     ap.add_argument("-o", "--output", default="", help="输出 HTML 文件路径（默认同目录同名 .html）")
     ap.add_argument("--title", default="", help="自定义文档标题")
+    ap.add_argument("--diagrams-dir", default="", help="可选：diagram-design 图表目录（内联嵌入 SVG）")
     args = ap.parse_args()
 
     src = Path(args.input).resolve()
@@ -282,6 +316,15 @@ def main() -> int:
         return 1
 
     out_path = Path(args.output).resolve() if args.output else src.with_suffix(".html")
+    diag_dir: Path | None = None
+    if args.diagrams_dir:
+        diag_dir = Path(args.diagrams_dir).resolve()
+    elif (src.parent / "diagrams").is_dir():
+        diag_dir = src.parent / "diagrams"
+    elif (out_path.parent.parent / "02-prd" / "diagrams").is_dir():
+        diag_dir = out_path.parent.parent / "02-prd" / "diagrams"
+
+    diagrams_html = _load_embedded_diagrams(diag_dir)
     body_html, toc = markdown_to_html(src.read_text(encoding="utf-8"))
     doc_title = args.title or (toc[0][2] if toc else src.stem)
     toc_html = "\n".join(f'<a class="toc-l{l}" href="#{hid}">{html.escape(t)}</a>' for l, hid, t in toc)
@@ -321,6 +364,7 @@ def main() -> int:
   .btn {{ border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 6px 12px;
           border-radius: 8px; cursor: pointer; font-size: 12px; margin-left: 6px; }}
   .btn:hover {{ border-color: var(--accent); color: var(--accent); }}
+  .diag-tab.active {{ background: var(--accent); color: #fff; border-color: var(--accent); }}
   h1 {{ font-size: 28px; margin-top: 0; }}
   h2 {{ font-size: 21px; margin-top: 36px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }}
   h3 {{ font-size: 17px; margin-top: 24px; }}
@@ -357,7 +401,7 @@ def main() -> int:
         <button class="btn" onclick="window.print()">打印 / 导出 PDF</button>
       </div>
     </div>
-    <article>{body_html}</article>
+    <article>{diagrams_html}{body_html}</article>
   </main>
   <script type="module">
     let mermaidMod = null;
@@ -398,6 +442,10 @@ def main() -> int:
     if (document.querySelector('.mermaid')) loadMermaid();
   </script>
   <script>
+    function showDiag(idx) {{
+      document.querySelectorAll('.diag-panel').forEach((el, i) => {{ el.style.display = i === idx ? 'block' : 'none'; }});
+      document.querySelectorAll('.diag-tab').forEach((el, i) => {{ el.classList.toggle('active', i === idx); }});
+    }}
     function toggleTheme() {{
       const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);

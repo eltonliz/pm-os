@@ -31,7 +31,7 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
    - **完整生产级结构**：严格参考 `assets/spec-schema.yaml`（推荐补齐 `page_ledger`、`master_data`、`algorithms`、`accounting_rules`、`nfr_sla`、`rollout` 及 8 维验收 AC）。写入 `docs/02-prd/<需求名>.spec.yaml`。
    - 若为 AI/大模型/RAG/Agent 需求，必须设置 `meta.product_type: "ai"` 并补齐 `ai_spec`。
 2. **默认调用 `diagram-design` Skill 绘制 PRD 五类核心视图**（参见 `references/uml-standards.yml`）：
-   - 编译 PRD 时，**默认激活本机已安装的 `diagram-design` Skill** 生成以下 5 类高保真独立 HTML/SVG 图表保存至 `docs/02-prd/diagrams/` 并在 PRD 中链接引用（同时保留 `spec_to_prd.py` 编译的内联 Mermaid 源码作结构基准与离线兜底；若环境未安装 `diagram-design` 则自动降级仅保留 Mermaid）：
+   - 编译 PRD 时，**默认激活本机已安装的 `diagram-design` Skill** 生成以下 5 类高保真独立 HTML/SVG 图表保存至 `docs/02-prd/diagrams/`，**要求 100% 覆盖 Spec 内全部实体/状态机（严禁漏画部分状态机或把 19 张表强合并成几框），并由 `spec_to_prd.py` 与 `render_prd.py` 自动链接并内嵌 SVG 至单文件 HTML PRD**（离线零 CDN 直接可见；若环境未安装 `diagram-design` 则自动降级仅保留 Mermaid）：
      1. **业务功能树与页面总账视图**（`DIAG-01`：`L1 → L2 → L3` Sitemap）
      2. **端到端跨角色业务泳道流程图**（`DIAG-02`：正逆全链路 + 异常处理）
      3. **系统边界与同步/异步数据流架构图**（`DIAG-03`：交互端/核心服务/DB/MQ/外部系统）
