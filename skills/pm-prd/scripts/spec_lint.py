@@ -714,6 +714,33 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 "原型内嵌 PRD_PAGE_SPECS 缺少结构化交互行为表或字段字典",
                 "参照 html-starter/prototype-shell.html 为所有页面补全 4-Tab 页面级规格。",
             )
+        from html.parser import HTMLParser
+        html_only = (proto_dir / "index.html").read_text(encoding="utf-8").split("<script>")[0]
+        class _TagGuard(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+                self.errors = []
+            def handle_starttag(self, tag, attrs):
+                if tag in ("div", "main", "aside", "header", "nav", "section"):
+                    self.stack.append((tag, self.getpos()[0]))
+            def handle_endtag(self, tag):
+                if tag in ("div", "main", "aside", "header", "nav", "section"):
+                    if not self.stack or self.stack[-1][0] != tag:
+                        top = self.stack[-1] if self.stack else ("EMPTY", 0)
+                        self.errors.append(f"line {self.getpos()[0]} </{tag}> mismatches <{top[0]}>@{top[1]}")
+                    else:
+                        self.stack.pop()
+        tg = _TagGuard()
+        tg.feed(html_only)
+        if tg.errors or tg.stack:
+            report.add(
+                "PROTO-DOM-01",
+                "P0",
+                str(proto_dir / "index.html"),
+                f"单文件原型 HTML 骨架存在未闭合或错位布局标签：{(tg.errors or tg.stack)[:2]}",
+                "修复 <main>/<aside>/<div> 闭合嵌套，防止抽屉或侧栏塌陷到视口下方。",
+            )
 
     missing = [u for u in p0_ucs if u not in found_ucs]
     for m_uc in missing:

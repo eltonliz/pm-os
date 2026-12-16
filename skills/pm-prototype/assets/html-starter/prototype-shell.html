@@ -127,7 +127,7 @@
     </main>
 
     <!-- 右侧停靠式实时联动 PRD 规格抽屉（四维完整文档：页面规则/字段字典/业务规则与状态机/权限与验收） -->
-    <aside id="prd-drawer" class="hidden border-l border-slate-200 bg-white flex flex-col shrink-0 z-20" style="width:440px;">
+    <aside id="prd-drawer" class="hidden border-l border-slate-200 bg-white flex-col shrink-0 z-20" style="width:440px;">
       <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
         <div>
           <div class="font-semibold text-sm text-slate-900">页面级 PRD 规格说明书</div>
@@ -865,6 +865,7 @@
     function renderPrdDrawer() {
       const drawer = document.getElementById('prd-drawer');
       drawer.classList.toggle('hidden', !state.prdOpen);
+      drawer.classList.toggle('flex', Boolean(state.prdOpen));
       if (!state.prdOpen) return;
       const curTab = state.prdTab || 'page';
       const tabs = [
