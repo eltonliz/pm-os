@@ -73,11 +73,12 @@ jobs:
               json.loads((root / jf).read_text(encoding="utf-8"))
               print(f"JSON OK: {jf}")
 
-          # Manifest version, name consistency & path existence check
+          # Manifest version, VERSION file, name consistency & path existence check
+          ver_file = (root / "VERSION").read_text(encoding="utf-8").strip()
           p_root = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
           p_claude = json.loads((root / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
           p_mkt = json.loads((root / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
-          assert p_root["version"] == p_claude["version"] == p_mkt["plugins"][0]["version"], "Manifest version drift!"
+          assert ver_file == p_root["version"] == p_claude["version"] == p_mkt["plugins"][0]["version"], "Manifest / VERSION drift!"
           assert p_root["name"] == p_claude["name"] == p_mkt["plugins"][0]["name"], "Manifest name drift!"
           assert (root / p_root["logo"]).exists(), f"Missing logo: {p_root['logo']}"
           for k in ("commands", "agents", "skills", "hooks", "mcpServers"):
@@ -109,13 +110,14 @@ jobs:
               ("skills/pm-workflow/assets/memory-template.md", "skills/pm-memory/assets/memory-template.md"),
               ("skills/pm-prototype/assets/react-kit/UseCaseBadge.tsx", "skills/pm-prototype/assets/react-starter/src/components/UseCaseBadge.tsx"),
               ("skills/pm-prototype/assets/react-kit/ErrorBoundary.tsx", "skills/pm-prototype/assets/react-starter/src/components/ErrorBoundary.tsx"),
+              ("skills/pm-prototype/assets/react-kit/PrdDrawer.tsx", "skills/pm-prototype/assets/react-starter/src/components/PrdDrawer.tsx"),
           ]:
               ha = hashlib.sha256((root / a).read_bytes()).hexdigest()
               hb = hashlib.sha256((root / b).read_bytes()).hexdigest()
               assert ha == hb, f"Shared file drift detected: {a} != {b}"
 
           cmds = sorted((root / "commands").glob("pm-*.md"))
-          assert len(cmds) == 9, f"Expected 9 commands, found {len(cmds)}"
+          assert len(cmds) == 10, f"Expected 10 commands, found {len(cmds)}"
           for cmd in cmds:
               txt = cmd.read_text(encoding="utf-8")
               assert txt.startswith("---\n"), f"Missing frontmatter in {cmd}"
@@ -135,7 +137,13 @@ jobs:
               assert {"Write", "Edit", "Bash"}.issubset(set(disallowed)), f"Reviewer agent missing disallowedTools: {ag}"
 
           skills = sorted((root / "skills").glob("pm-*/SKILL.md"))
-          assert len(skills) == 12, f"Expected 12 skills, found {len(skills)}"
+          assert len(skills) == 14, f"Expected 14 skills, found {len(skills)}"
+          major_minor = ".".join(ver_file.split(".")[:2])
+          for doc_rel in ("README.md", "docs/ARCHITECTURE.md", "docs/USER-GUIDE.md"):
+              doc_txt = (root / doc_rel).read_text(encoding="utf-8")
+              assert major_minor in doc_txt, f"{doc_rel} missing current version {major_minor}"
+              assert str(len(cmds)) in doc_txt, f"{doc_rel} out of sync with command count {len(cmds)}"
+              assert str(len(skills)) in doc_txt, f"{doc_rel} out of sync with skill count {len(skills)}"
           for sm in skills:
               txt = sm.read_text(encoding="utf-8")
               assert re.match(r"^---\nname: pm-[a-z-]+\ndescription: .+\n---", txt), f"Invalid frontmatter: {sm}"

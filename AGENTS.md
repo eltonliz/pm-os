@@ -1,4 +1,4 @@
-# PM-OS 3.0 — Spec-IR 驱动的五层一体跨平台 AI 产品经理工作流插件
+# PM-OS 3.1 — Spec-IR 驱动的五层一体跨平台 AI 产品经理工作流插件
 
 请参见 [`rules/AGENTS.md`](./rules/AGENTS.md) 与 [`README.md`](./README.md)。
 

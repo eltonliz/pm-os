@@ -1,18 +1,19 @@
-# PM-OS 3.0 体系架构与团队扩展指南
+# PM-OS 3.1 体系架构与团队扩展指南
 
-> 本文档面向技术型产品经理、研发负责人与效能工程师，说明 PM-OS 3.0 的 **Spec-IR 确定性编译引擎**、**五层插件架构**、**跨 AI IDE 适配机制**以及**二次定制扩展规范**。
+> 本文档面向技术型产品经理、研发负责人与效能工程师，说明 PM-OS 3.1 的 **Spec-IR 确定性编译引擎**、**五层插件架构**、**跨 AI IDE 适配与自动升级机制**以及**二次定制扩展规范**。
 
 ---
 
 ## 一、架构演进：从“提示词文档流”到“Spec-IR 确定性工程引擎”
 
-纯靠大模型自由发挥写 PRD 存在 4 个顽疾：水词泛滥、状态机死锁/孤岛肉眼难查、文档与原型/接口契约脱节、存量改版靠猜影响面。PM-OS 3.0 通过 5 项架构升级解决这些问题：
+纯靠大模型自由发挥写 PRD 存在 4 个顽疾：水词泛滥、状态机死锁/孤岛肉眼难查、文档与原型/接口契约脱节、存量改版靠猜影响面。PM-OS 3.1 通过 6 项核心架构升级解决这些问题：
 
-1. **单一事实源（Spec-IR `*.spec.yaml`）+ 确定性编译**：先建结构化规格，再通过 `spec_lint.py` 做图论 BFS 孤岛/死锁校验、中间态超时校验、二维决策矩阵完整性校验与 19 条行业/AI/强监管红线断言，通过后由 `spec_to_prd.py` 一次性编译 Markdown PRD、HTML PRD、OpenAPI 3.0.3、TypeScript 状态机 Guard 与测试用例 JSON。
-2. **零第三方依赖（`yaml_lite.py`）**：全仓所有 Python 引擎内置纯标准库 YAML 解析/序列化器 `skills/pm-prd/scripts/yaml_lite.py`，在无 PyYAML 的 macOS/Linux/Windows 默认 Python 3 环境下开箱即跑。
-3. **Brownfield 存量逆向与结构化 Diff**：`baseline_extract.py` 自动扫描 OpenAPI/SQL/Prisma/TS/路由/`data-uc` 生成 `baseline.spec.yaml`，`spec_diff.py` 精确输出影响半径与 `LIGHT/STANDARD/HEAVY` 定级。
-4. **6 角色只读隔离评审（4 常驻 + 2 按需）+ 可执行攻击测试**：6 个严格只读 Subagent（`tools: Read, Grep, Glob`）按攻防与合规剧本输出 5 要素漏洞，并由 `gen_attack_tests.py` 编译 Playwright E2E 与 Pytest 攻防测试去真打原型。
-5. **双端质量护栏 + 长久记忆自动快照 Hook**：`hooks/prd_guard.py` 在写入 PRD/`*.spec.yaml` 时自动检查占位符、Mermaid 围栏并调用 `spec_lint.py`；`hooks/memory_sync.py` 在会话暂停/退出时自动将变更产物按日期追加写入 `docs/99-memory/daily/YYYY-MM-DD.md`。
+1. **单一事实源（Spec-IR `*.spec.yaml`）+ 确定性编译**：先建结构化规格，再通过 `spec_lint.py` 做图论 BFS 孤岛/死锁校验、中间态超时校验、二维决策矩阵完整性校验、`PROTO-FILE-01`/`PROTO-SYS-01`/`PROTO-PRD-01` 原型工程门禁与 19 条行业/AI/强监管红线断言，通过后由 `spec_to_prd.py` 一次性编译 Markdown PRD、HTML PRD、OpenAPI 3.0.3、TypeScript 状态机 Guard 与测试用例 JSON。
+2. **先访谈、后定制（P0 个性化 > P1 行业护栏 > P2 标杆参考）**：Stage 0 先以选择题（自动附带「其他」自由输入）确认场景痛点、核心玩法与定制模式，默认联动 `diagram-design` 精绘 5 类架构/流程图并用 `ui-ux-pro-max` 冻结页面总账。
+3. **离线可点单文件双栈原型 + 标杆级 PrdDrawer**：`html-starter` 单文件 HTML 与 `react-starter`（`tsc + vite + inline-dist.mjs` 自动内联 JS/CSS 资源，双击 `dist/index.html` `file://` 零 CORS 报错打开）统一内置 4-Tab `PrdDrawer`（页面规则 / 字段字典 / 规则与状态机 / 权限与验收 + 宽窄屏切换 + 导出 MD），禁用顶栏常驻调试下拉窗，仅在 `?pm_qa=1` 下显示验收角标，多业务系统强制显式提供顶栏系统切换器。
+4. **Brownfield 存量逆向与结构化 Diff**：`baseline_extract.py` 自动扫描 OpenAPI/SQL/Prisma/TS/路由/`data-uc` 生成 `baseline.spec.yaml`，`spec_diff.py` 精确输出影响半径与 `LIGHT/STANDARD/HEAVY` 定级。
+5. **6 角色只读隔离评审（4 常驻 + 2 按需）+ 路由级攻击测试**：6 个严格只读 Subagent（`tools: Read, Grep, Glob`）输出 5 要素漏洞，`gen_attack_tests.py` 自动先跳转 `[data-nav-id]` 目标页再执行 Playwright 连击/幂等攻击与 Pytest 越权契约测试（默认输出至 `docs/03-redteam/`，避免污染原型目录）。
+6. **三 Hooks 质量护栏 + 长久记忆 + 跨端 24h 自动升级**：`hooks/prd_guard.py` 写入自动校验，`hooks/memory_sync.py` 会话退出按日快照，`hooks/update_check.py` 24h 静默检测 GitHub `VERSION` 并联动 `scripts/pm_os_update.py` 完成全平台自动/一键升级。
 
 ---
 
@@ -20,43 +21,45 @@
 
 ```mermaid
 flowchart TD
-    User["产品经理自然语言 / 斜杠命令"] --> L1["Layer 1: Commands (9个快捷入口)<br/>/pm-run 总控 + 8个单点命令"]
-    L1 --> L3["Layer 3: Skills (12个工程级技能)<br/>Spec-IR 引擎 / Brownfield Diff / 27份行业库 / React+Vue 套件"]
+    User["产品经理自然语言 / 斜杠命令"] --> L1["Layer 1: Commands (10个快捷入口)<br/>/pm-run 总控 · /pm-upgrade 升级 + 8个单点命令"]
+    L1 --> L3["Layer 3: Skills (14个工程级技能)<br/>Spec-IR 引擎 / Brownfield Diff / 27份行业库 / 离线单文件 React+Vue 套件"]
     L1 --> L2["Layer 2: Subagents (6个只读专家评审官: 4常驻+2按需)<br/>Breaker / Bypasser / Arch / UX + AI Eval / Compliance 隔离审查"]
-    L3 --> L4["Layer 4: Hooks (双端自动护栏与记忆同步)<br/>prd_guard.py 质量校验 + memory_sync.py 退出/按日自动快照"]
+    L3 --> L4["Layer 4: Hooks (三护栏与自动同步)<br/>prd_guard.py 质量校验 + memory_sync.py 按日快照 + update_check.py 24h版本检查"]
     L3 --> L5["Layer 5: MCP (浏览器与文档外挂)<br/>Playwright MCP 真点击测原型 + Context7 MCP 查框架文档"]
 ```
 
 ---
 
-## 三、全平台能力兼容矩阵
+## 三、全平台能力兼容与自动升级矩阵
 
-同一份仓库无需分支或魔改，不同 AI IDE 按原生协议自动消费对应层级：
+同一份仓库无需分支或魔改，不同 AI IDE 按原生协议自动消费对应层级，并支持跟随作者发布自动同步：
 
-| 平台 | Layer 1 Commands | Layer 2 Subagents | Layer 3 Skills + 8 大引擎 | Layer 4 Hooks | Layer 5 MCP |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Claude Code**（插件安装） | ✅ 原生 `.claude-plugin` | ✅ 原生 6 只读代理 | ✅ 原生 | ✅ `hooks/hooks.json` | ✅ `.mcp.json` |
-| **Google Antigravity**（插件安装） | ✅ 通过 `pm-workflow` | ✅ 原生 `agents/` | ✅ 原生 `skills/` + `rules/` | ✅ 根级 `hooks.json` | ✅ `mcp_config.json` |
-| **OpenAI Codex** | ⚡ `pm-workflow` 串联 | ⚡ 隔离分步或子代理 | ✅ 原生 `.agents/skills` | — | ⚡ 按需配置 |
-| **Cursor / Windsurf** | ⚡ `pm-workflow` 串联 | ⚡ 隔离分步 | ✅ 原生 Skills | — | ⚡ 参考 `ecosystem/mcp.example.json` |
-| **Trae / CodeBuddy / Qoder** | ⚡ `pm-workflow` 串联 | ⚡ 隔离分步 | ✅ `install.sh` 一键同步 | — | ⚡ 参考 `ecosystem/mcp.example.json` |
+| 平台 | Layer 1 Commands | Layer 2 Subagents | Layer 3 Skills + 9 大引擎 | Layer 4 Hooks | Layer 5 MCP | 自动升级方式 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Claude Code**（插件安装） | ✅ 原生 `.claude-plugin` | ✅ 原生 6 只读代理 | ✅ 原生 | ✅ `hooks/hooks.json` | ✅ `.mcp.json` | `/plugin` Marketplace **Auto-update** + `update_check.py` |
+| **Google Antigravity**（插件安装） | ✅ 通过 `pm-run` / `pm-workflow` | ✅ 原生 `agents/` | ✅ 原生 `skills/` + `rules/` | ✅ 根级 `hooks.json` | ✅ `mcp_config.json` | `install.sh --auto-update` 或 `/pm-upgrade --enable-auto` |
+| **OpenAI Codex** | ⚡ `pm-workflow` 串联 | ⚡ 隔离分步或子代理 | ✅ 原生 `.agents/skills` | ⚡ 手动 `/pm-upgrade` | ⚡ 按需配置 | `pm_os_update.py --apply` / `install.sh` |
+| **Cursor / Windsurf** | ⚡ `pm-workflow` 串联 | ⚡ 隔离分步 | ✅ 原生 Skills | ⚡ 手动 `/pm-upgrade` | ⚡ `ecosystem/mcp.example.json` | `pm_os_update.py --apply` / `install.sh` |
+| **Trae / CodeBuddy / Qoder** | ⚡ `pm-workflow` 串联 | ⚡ 隔离分步 | ✅ `install.sh` 一键同步 | ⚡ 手动 `/pm-upgrade` | ⚡ `ecosystem/mcp.example.json` | `pm_os_update.py --apply` / `install.sh` |
 
 ---
 
 ## 四、核心引擎与自动化回归（`.github/workflows/validate.yml`）
 
-### 8 大零依赖 Python 引擎清单
+### 9 大零依赖 Python 引擎清单
 1. `skills/pm-prd/scripts/domain_match.py`：27 份行业知识库（23 类活跃领域）关键词检索（支持 JSON 输出）。
-2. `skills/pm-prd/scripts/spec_lint.py`：图论死锁/孤岛、正逆事件对称、二维矩阵、19 条行业/AI/强监管红线断言及 `--prototype-dir` `data-uc` 覆盖率检查。
+2. `skills/pm-prd/scripts/spec_lint.py`：图论死锁/孤岛、正逆事件对称、二维矩阵、19 条行业/AI/强监管红线断言，以及 `--prototype-dir` 下的 `data-uc` 覆盖率、`PROTO-PRD-01`（HTML/React/Vue）、`PROTO-FILE-01`（单文件内联无 CORS）与 `PROTO-SYS-01`（多系统显式切换器）门禁检查。
 3. `skills/pm-prd/scripts/spec_to_prd.py`：一键编译 Markdown PRD、HTML PRD、OpenAPI 3.0.3、TypeScript Guard 与 QA 测试集 JSON。
 4. `skills/pm-change/scripts/baseline_extract.py`：存量代码/OpenAPI/SQL/Prisma/TS/`data-uc` 自动提取为 `baseline.spec.yaml`。
 5. `skills/pm-change/scripts/spec_diff.py`：结构化 Spec Diff、自动定级与 OpenSpec Delta 生成。
-6. `skills/pm-redteam/scripts/gen_attack_tests.py`：基于 Spec 自动推导非法状态跳转对、幂等键与越权契约，编译 Playwright 与 Pytest 攻击套件。
+6. `skills/pm-redteam/scripts/gen_attack_tests.py`：基于 Spec 自动推导非法状态跳转对、幂等键与越权契约，先切换 `[data-nav-id]` 目标页再编译 Playwright 与 Pytest 攻击套件。
 7. `skills/pm-handoff/scripts/render_prd.py`：零依赖单文件交互式 HTML PRD 渲染器（目录/全文检索/Mermaid 深浅色渲染/打印 PDF）。
-8. `skills/pm-handoff/scripts/build_handoff.py`：从 Spec-IR 自动核查交付物齐套性并编译《研发与测试交接说明》。
+8. `skills/pm-handoff/scripts/build_handoff.py`：从 Spec-IR 自动核查交付物齐套性、`目录洁净`（拦截临时脚本与空 `backend/` 目录）并编译《研发与测试交接说明》。
+9. `scripts/pm_os_update.py`：零依赖 GitHub 版本比对与跨端自升级引擎（同步更新 Antigravity 插件、Claude Code Marketplace/Cache、`installed_plugins.json` 与 8 类 IDE Skills 目录）。
 
-### CI 质量防线
-每次提交自动执行：`bash -n install.sh`、真实临时目录安装卸载验证、PowerShell AST 语法校验、全仓 YAML 严格解析（含无 PyYAML 零依赖测试）、JSON 清单与共享文件 SHA256 一致性校验、6 只读 Agent（4 常驻 + 2 按需）与 12 Skill 引用完整性校验，以及全部 8 大引擎 + `hooks/prd_guard.py` + `hooks/memory_sync.py` 回归测试。
+### CI 质量防线与发版同步铁律
+- 每次提交自动执行：`bash -n install.sh`、真实临时目录安装卸载验证、PowerShell AST 语法校验、全仓 YAML 严格解析（含无 PyYAML 零依赖测试）、JSON 清单与共享文件（含 `react-kit/PrdDrawer.tsx`）SHA256 一致性校验、10 Commands + 6 只读 Agent + 14 Skills 引用完整性校验、文档版本/计数一致性校验（`VERSION`、`README.md`、`docs/ARCHITECTURE.md`、`docs/USER-GUIDE.md`），以及全部核心引擎与 3 个 Hooks 回归测试。
+- **每次发版升级同步清单**：改动功能或升级版本时，必须同步更新 `VERSION`、`plugin.json`、`.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`、`docs/ARCHITECTURE.md`、`docs/USER-GUIDE.md`、`README.md` 与 `.github/workflows/validate.yml`，推送后再同步更新本机插件与 IDE 目录。
 
 ---
 
@@ -64,4 +67,4 @@ flowchart TD
 
 1. **新增行业知识库**：参照 `skills/pm-prd/references/domains/_TEMPLATE.yml` 新增 `.yml`，在 `DOMAIN-REGISTRY.yml` 注册，并运行 `domain_match.py` 验证命中。
 2. **新增可执行行业红线**：在 `skills/pm-prd/references/domain-assertions.yml` 追加规则，立即被 `spec_lint.py` 与 `hooks/prd_guard.py` 自动执行。
-3. **修改后同步本机环境**：在仓库根目录执行 `bash install.sh`。
+3. **修改后同步本机环境**：运行 `bash install.sh --all`（可选加 `--auto-update`），或执行 `python3 scripts/pm_os_update.py --enable-auto` 开启 24h 自动跟版。

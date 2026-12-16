@@ -1,34 +1,41 @@
-# PM-OS 3.0 产品经理保姆级使用手册
+# PM-OS 3.1 产品经理保姆级使用手册
 
-> 面向技术型产品经理、AI 辅助产品团队与业务负责人：用自然语言驱动 AI 完成对抗脑暴、VCU 切片、Spec-IR 确定性建模与可编码 PRD、独立只读评审团（4 常驻 + 2 按需）与攻击测试、UX 规范、高保真仿真原型与研发交接包（运行本地原型/Playwright/全栈后端需本机具备 Node.js 与 Python 环境）。
+> 面向技术型产品经理、AI 辅助产品团队与业务负责人：用自然语言驱动 AI 完成交互式定制访谈、VCU 切片、Spec-IR 确定性建模与可编码 PRD、独立只读评审团（4 常驻 + 2 按需）与攻击测试、UX 规范、离线可双击打开的高保真原型与研发交接包（运行 Playwright 实测或 Deep 档全栈后端需本机具备 Node.js 与 Python 环境）。
 
 ---
 
-## 一、全平台安装指南（按你常用的 AI 工具对号入座）
+## 一、全平台安装与自动升级（按你常用的 AI 工具对号入座）
 
 安装一次即可在电脑上的**任意空白文件夹或存量项目目录**直接调用，不需要配置复杂工程。
 
 | 你使用的 AI 工具 | 推荐安装方式 | 安装后怎么唤醒 |
 | :--- | :--- | :--- |
 | **Claude Code** | `/plugin marketplace add eltonliz/pm-os` 后运行 `/plugin install pm-os` | 直接输入 `/pm-run`、`/pm-prd` 或说中文人话 |
-| **Google Antigravity** | `agy plugin install https://github.com/eltonliz/pm-os` | 直接说中文需求或点插件卡片推荐提示词 |
-| **OpenAI Codex** | `npx skills add eltonliz/pm-os` | 输入 `$pm-prd` / `$pm-workflow` 或直接说人话 |
+| **Google Antigravity** | `agy plugin install https://github.com/eltonliz/pm-os` | 直接输入 `/pm-run`、说中文需求或点插件卡片提示词 |
+| **OpenAI Codex** | `npx skills add eltonliz/pm-os` | 输入 `$pm-prd` / `$pm-run` 或直接说人话 |
 | **Cursor / Windsurf** | `npx skills add eltonliz/pm-os` 或运行下方一键脚本 | 在聊天框直接说中文需求自动触发 |
 | **字节 Trae / 腾讯 CodeBuddy / 阿里 Qoder** | macOS/Linux 运行：<br>`curl -fsSL https://raw.githubusercontent.com/eltonliz/pm-os/main/install.sh \| bash`<br>Windows PowerShell 运行：<br>`irm https://raw.githubusercontent.com/eltonliz/pm-os/main/install.ps1 \| iex` | 打开任意文件夹直接说“帮我写份 PRD / 跑完整产品流程” |
 
-> **零依赖提示**：全部内置 Python 核心引擎脚本（领域检索、Spec 图论/红线校验、PRD/OpenAPI/TS 编译器、Brownfield 基线提取与 Diff、攻击测试生成、HTML PRD 渲染、研发交接编译）均内置纯标准库 `yaml_lite.py`，仅需系统自带 Python 3；若需运行本地交互原型、Playwright 浏览器验收或 Deep 档 FastAPI 后端，则需本机安装 Node.js 与 `fastapi`/`uvicorn`/`pytest`。
+### 🔄 团队成员 / 外部用户如何随作者自动升级？
+- **Claude Code 用户（官方支持）**：安装后进入 `/plugin` → **Marketplaces** → `pm-os-marketplace`，开启 **Auto-update**，之后每次启动会自动拉取最新版本。
+- **Antigravity / Cursor / Codex / Trae 等全端用户**：
+  - 安装时加 `--auto-update` 参数：`curl -fsSL https://raw.githubusercontent.com/eltonliz/pm-os/main/install.sh | bash -s -- --auto-update`（Windows 加 `-AutoUpdate`）。
+  - 或在任意对话输入 **`/pm-upgrade --enable-auto`**（随用随升；不开启则仅在有新版时提醒一行，绝不擅自改写配置）。
+  - 想立刻手动升级时，直接输入 **`/pm-upgrade`** 即可一键更新本机全部插件与 14 个 Skills。
+
+> **零依赖提示**：全仓 9 大核心 Python 引擎（领域检索、Spec 图论/红线/原型门禁校验、PRD/OpenAPI/TS 编译器、Brownfield 基线与 Diff、攻击测试生成、HTML PRD 渲染、研发交接编译、跨端自升级）均内置纯标准库 `yaml_lite.py`，仅需系统 Python 3；React 原型构建后会通过 `inline-dist.mjs` 内联全部资源为单文件 `prototype/dist/index.html`，双击即可离线使用，无需强制启动本地服务器。
 
 ---
 
 ## 二、30 秒选对工作流档位（不用杀鸡用牛刀）
 
-PM-OS 3.0 根据需求复杂度自动匹配三种深度，也可随时手动指定：
+PM-OS 3.1 共提供 **10 个快捷指令** 与 **14 个工程级 Skills**，根据需求复杂度自动匹配三种深度，也可随时手动指定：
 
 | 档位 | 什么时候用 | AI 会为你做什么 | 拍板次数 |
 | :--- | :--- | :--- | :---: |
-| **Quick（快闪档）** | ≤ 3 人日单点优化、小工具、急单方案 | 输出工程级《一页纸需求卡》（含灰度/精度/异常四元组/AC）+ 可选快速原型 + HTML PRD | 1 次 |
-| **Standard（常规迭代，默认）** | 老产品新功能、页面改版、多角色常规迭代 | 5 问澄清探索 → VCU 切片 → **Spec-IR (`*.spec.yaml`) + `spec_lint` 0 P0 校验 + 一键编译 PRD/OpenAPI/TS Guard** → 独立只读评审团（4 常驻 + 2 按需）+ 攻击测试 → UX & Spec 直连原型 → 研发交接包 | 2~3 次 |
-| **Deep（复杂系统 0-1）** | 电商交易、支付清结算、ERP/OMS、会员权益、多租户 SaaS | Standard 全链路 + **生命周期 7 环 / 二维逆向决策矩阵 / 三数一致日终对账 / FastAPI+SQLite 全栈仿真** | 3 次 |
+| **Quick（快闪档）** | ≤ 3 人日单点优化、小工具、急单方案 | 交互式访谈锁定核心诉求 → 输出工程级《一页纸需求卡》（含灰度/精度/异常四元组/AC）+ 可选快速原型 + HTML PRD | 1 次 |
+| **Standard（常规迭代，默认）** | 老产品新功能、页面改版、多角色常规迭代 | Stage 0 选择题定制访谈 → VCU 切片 → **Spec-IR (`*.spec.yaml`) + `spec_lint` 0 P0 校验 + 5 类流程图 + 一键编译 PRD/OpenAPI/TS Guard** → 独立只读评审团（4 常驻 + 2 按需）+ 路由级攻击测试 → `ui-ux-pro-max` UX 规范 & 离线单文件原型（内置 4-Tab PRD 抽屉）→ 研发交接包 | 2~3 次 |
+| **Deep（复杂系统 0-1）** | 电商交易、支付清结算、ERP/OMS、会员权益、多租户 SaaS | Standard 全链路 + **生命周期 7 环 / 二维逆向决策矩阵 / 三数一致日终对账 / 多业务系统顶栏切换 / 可选 FastAPI+SQLite 全栈仿真** | 3 次 |
 
 ---
 
@@ -36,33 +43,35 @@ PM-OS 3.0 根据需求复杂度自动匹配三种深度，也可随时手动指�
 
 ### 场景 1：从 0 到 1 跑完整流程（推荐 `/pm-run`）
 > **你可以这样说：**  
-> “`/pm-run` 我要做一套电商会员等级与积分退款扣回体系（Deep 档），包含消费获积分、等级升降保级预警和部分退款逆分账。请先检索内置行业库，按阶段推进，关键决策点停下来让我拍板。”
+> “`/pm-run` 我想做一套电商会员等级与积分退款扣回体系（Deep 档）” 或直接输入模糊想法 “`/pm-run` 我想做一套企业级 SCRM”。
 
-AI 会按 6 阶段推进并显示进度条：
-1. **Stage 1（探索与切片）**：先用 5 问澄清补齐商业止损线与边界 → 输出证据分级 OST 与含最小逆向兜底的 VCU 切片 → **拍板点 ①**。
-2. **Stage 2（Spec-IR 建模与编译）**：先锁 5 项工程边界（分精度/0.01 尾差、同步/异步 MQ、越权表达式、逆向兜底、灰度回滚）→ 编写 `*.spec.yaml` → 跑通 `spec_lint.py` 0 P0 报错 → 一键编译 Markdown PRD、HTML PRD、OpenAPI 3.0.3、TS 状态机 Guard 与测试集。
-3. **Stage 3（独立只读评审团 + 攻击测试）**：并行拉起 4 个常驻专家（`redteam-breaker`、`redteam-bypasser`、`arch-reviewer`、`ux-reviewer`），AI 需求追加 `ai-eval-reviewer`、强监管 B 端追加 `compliance-reviewer`，输出 5 要素缺陷并生成 Playwright/Pytest 攻击测试代码 → **拍板点 ②**，确认后回写 `*.spec.yaml` 重编。
-4. **Stage 4（UX + Spec 直连原型）**：输出状态机→界面显隐映射与四态契约，生成 React/Vue 原型并直接导入 `spec-generated.ts`，跑通 `npm run build` 与 `P0` 用例 `data-uc` 100% 覆盖率校验。
-5. **Stage 5（自动冒烟 + 逐 UC 验收）**：AI 先跑 6 项冒烟与攻击测试清零低级 Bug，再列逐条 `UC-xxx` 清单请你验收 → **拍板点 ③** 批量收敛。
-6. **Stage 6（研发开干交接包）**：核验产物完整性，输出单文件 HTML PRD、技术评审级《研发与测试交接说明》与防复发复盘规则。
+AI 会按 **Stage 0 → Stage 1~6** 推进并实时展示进度：
+1. **Stage 0（先访谈、后定制）**：用 3~4 道单选/多选题（均自带「其他」自由输入）先问清你的具体痛点、最想做的核心玩法与定制模式（垂直极简 / 行业底座+局部定制 / 先看标杆再勾选），严格按 **`P0 用户个性化定制` > `P1 行业知识库防呆红线` > `P2 竞品标杆参考`** 裁剪范围，绝不强塞你不想要的模板模块。
+2. **Stage 1（探索与切片）**：输出证据分级 OST 与含最小逆向兜底的 VCU 切片 → **拍板点 ①**。
+3. **Stage 2（Spec-IR 建模与编译）**：锁定 5 项工程边界 → 编写 `*.spec.yaml` 并调用 `diagram-design` 默认精绘 5 类图 → 跑通 `spec_lint.py` 0 P0 报错 → 一键编译 Markdown PRD、HTML PRD、OpenAPI 3.0.3、TS 状态机 Guard 与测试集。
+4. **Stage 3（独立只读评审团 + 路由级攻击测试）**：并行拉起 4 个常驻专家（`redteam-breaker`、`redteam-bypasser`、`arch-reviewer`、`ux-reviewer`），按需追加 `ai-eval-reviewer` / `compliance-reviewer`，自动生成先跳转目标页面 `[data-nav-id]` 再连击的 Playwright/Pytest 攻击脚本（输出到 `docs/03-redteam/`）→ **拍板点 ②**，确认后回写 `*.spec.yaml` 重编。
+5. **Stage 4（UX + 离线单文件仿真原型）**：用 `ui-ux-pro-max` 冻结页面总账与多系统顶栏切换，按业务闭环搭建 React/Vue 或单文件 HTML 原型，直连 `spec-generated.ts` 并内置 4-Tab `PrdDrawer`（页规则/字段/状态机/权限+验收清单），跑通 `PROTO-PRD-01` / `PROTO-FILE-01` / `PROTO-SYS-01` 门禁校验。
+6. **Stage 5（自动冒烟 + 逐 UC 验收）**：AI 先用真浏览器跑完 6 项冒烟与攻击测试（支持 URL 加 `?pm_qa=1` 激活验收角标），再逐条核对 `UC-xxx` → **拍板点 ③** 批量回流修复。
+7. **Stage 6（净空检核 + 研发开干交接包）**：自动拦截临时补丁脚本或空 `backend/` 占位目录，输出单文件交互式 HTML PRD、技术评审级《研发与测试交接说明》与防复发规则。
 
 ### 场景 2：存量老项目改需求（Brownfield 基线 + 影响面 Diff）
 > **你可以这样说：**  
-> “用 `pm-change` 处理一个存量改版：现有订单系统新增‘部分退款按实付比例扣回积分，不足记负分’。先扫描当前项目提取 `baseline.spec.yaml`，用 `spec_diff.py` 算出影响面和定级，我确认后再三方同步更新。”
+> “用 `/pm-change` 处理一个存量改版：现有订单系统新增‘部分退款按实付比例扣回积分，不足记负分’。先扫描当前项目提取 `baseline.spec.yaml`，用 `spec_diff.py` 算出影响面和定级，我确认后再三方同步更新。”
 
 ### 场景 3：已有 PRD，只想让独立只读评审团找漏洞并生成测试
 > **你可以这样说：**  
-> “用 `/pm-redteam` 审查当前目录里的 `*.spec.yaml` 和 PRD，拉起 4 个常驻只读代理（AI 需求追加 AI 评测安全官，强监管 B 端追加行业合规审计官），重点查并发超退、IDOR 越权、0.01 尾差套利和长事务风险，并生成 Playwright/Pytest 攻击测试。”
+> “用 `/pm-redteam` 审查当前目录里的 `*.spec.yaml` 和 PRD，重点查并发超退、IDOR 越权、0.01 尾差套利和长事务风险，并生成 Playwright/Pytest 攻击测试。”
 
-### 场景 4：一键把 Markdown PRD 转成可分享网页
+### 场景 4：一键把 Markdown PRD 转成可分享网页 / 升级插件
 > **你可以这样说：**  
-> “用 `/pm-handoff` 把这份 `PRD.md` 渲染成单文件交互式 HTML PRD，并整理一份研发和测试可直接开评审会的交接说明。”
+> “用 `/pm-handoff` 把这份 `PRD.md` 渲染成单文件交互式 HTML PRD，并整理研发交接说明。”  
+> “用 `/pm-upgrade` 检查并升级本机 PM-OS 到最新版本。”
 
 ---
 
 ## 四、内置 27 份实战行业领域知识库（23 类活跃领域）速查
 
-触发 `pm-prd` 或 `/pm-run` 时，AI 会自动通过 `domain_match.py` 命中对应行业底座，并用 `domain-assertions.yml` 中的 19 条可执行红线（含 `DOM-AI-01~05` 及金融/财税/医疗/政务/教培合规断言）做自动校验：
+触发 `pm-prd` 或 `/pm-run` 时，AI 会在完成 Stage 0 个性化访谈后，通过 `domain_match.py` 命中对应行业护栏，并用 `domain-assertions.yml` 中的 19 条可执行红线（含 `DOM-AI-01~05` 及金融/财税/医疗/政务/教培合规断言）做自动防呆校验：
 
 | 行业领域 | 内置核心能力与典型红线 |
 | :--- | :--- |
@@ -90,8 +99,11 @@ AI 会按 6 阶段推进并显示进度条：
 **Q1：只写需求文档、不做原型代码，能用吗？**  
 完全可以。直接走 `pm-discover → pm-prd → pm-redteam → pm-handoff`，同样享受 Spec-IR 校验、OpenAPI 契约、独立只读评审团（4 常驻 + 2 按需）和单文件 HTML PRD。
 
-**Q2：前端团队用 Vue 3 + Element Plus，不想用 React 怎么办？**  
+**Q2：生成的 React 原型直接双击 `prototype/dist/index.html` 能打开吗？会不会报 CORS？**  
+可以离线双击打开。`PM-OS 3.1` 在 `npm run build` 最后自动执行 `inline-dist.mjs` 将全部 JS/CSS 内联为单文件，且 `spec_lint.py` 的 `PROTO-FILE-01` 会强校验禁止残留外链 `./assets/`。
+
+**Q3：前端团队用 Vue 3 + Element Plus，不想用 React 怎么办？**  
 说“用 Vue 3 生成原型”或 `/pm-prototype --stack vue`，会自动切换 Vue 3 + Element Plus 并复用内置 `UseCaseBadge.vue` 与优雅降级组件。
 
-**Q3：写完 `*.spec.yaml` 或 PRD 后出现 `[PM-OS 质量护栏]` 提醒是怎么回事？**  
-这是内置 `hooks/prd_guard.py` 自动触发了占位符检查或 `spec_lint.py` 图论/红线静态校验，第一时间帮你拦截死锁、漏幂等键或金额浮点等高危坑。
+**Q4：写完 `*.spec.yaml` 或 PRD 后出现 `[PM-OS 质量护栏]` 提醒是怎么回事？**  
+这是内置 `hooks/prd_guard.py` 自动触发了占位符检查或 `spec_lint.py` 图论/红线/原型门禁静态校验，第一时间帮你拦截死锁、漏幂等键、浮点金额或原型页面缺口。

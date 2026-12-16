@@ -1,7 +1,7 @@
-# PM-OS 3.0 — Spec-IR 驱动的五层一体 AI 产品经理工作流插件
+# PM-OS 3.1 — Spec-IR 驱动的五层一体 AI 产品经理工作流插件
 
 > **Spec-IR 脚本零第三方 Python 依赖（内置 `yaml_lite.py`），不绑定特定工作区。**  
-> 一套 **Spec-First 工程级五层工作流插件（9 个 Commands + 6 个独立只读评审 Subagent[4常驻+2按需] + 12 个工程级 Skills & 27 份行业知识库[15深度模型+12速查卡/23类活跃领域] + Spec 自动 Lint Hooks + Playwright/Context7 MCP）**。  
+> 一套 **Spec-First 工程级五层工作流插件（10 个 Commands + 6 个独立只读评审 Subagent[4常驻+2按需] + 14 个工程级 Skills & 27 份行业知识库[15深度模型+12速查卡/23类活跃领域] + 3 个质量/记忆/自升级 Hooks + Playwright/Context7 MCP）**。  
 > 适配 **Claude Code（完整 5 层原生）· Google Antigravity（原生插件）· OpenAI Codex / Cursor / Windsurf / Trae / CodeBuddy / Qoder（Skills 跨端）**。
 
 ---
@@ -10,26 +10,27 @@
 
 ```text
 ┌───────────────────────────────────────────────────────────────────────────┐
-│ Layer 1: Commands（9 个一键快捷入口）                                       │
-│   /pm-run（一句话端到端 Spec-IR 全链路，仅在 3 个拍板点停下）               │
+│ Layer 1: Commands（10 个一键快捷入口）                                      │
+│   /pm-run（先选择题访谈定制，再端到端串联全链路，仅在 3 个拍板点停下）       │
 │   /pm-brainstorm · /pm-prd · /pm-redteam · /pm-prototype · /pm-qa         │
-│   /pm-change · /pm-handoff · /pm-save（项目长久记忆收尾与按日归档）       │
+│   /pm-change · /pm-handoff · /pm-save · /pm-upgrade（一键/24h 自动升级）   │
 ├───────────────────────────────────────────────────────────────────────────┤
 │ Layer 2: Subagents（6 个隔离上下文只读专家评审官：4 常驻 + 2 按需）          │
 │   常驻：redteam-breaker · redteam-bypasser · arch-reviewer · ux-reviewer   │
 │   按需：ai-eval-reviewer(AI评测/幻觉/注入) · compliance-reviewer(行业合规) │
 ├───────────────────────────────────────────────────────────────────────────┤
-│ Layer 3: Skills（12 个 AAIF 标准工程级 Skill，按需渐进加载）                 │
+│ Layer 3: Skills（14 个 AAIF 标准工程级 Skill，按需渐进加载）                 │
 │   • 单一事实源 Spec-IR：*.spec.yaml → spec_lint.py → spec_to_prd.py       │
 │     一键确定性编译 Markdown PRD / HTML PRD / OpenAPI 3.0.3 / TS Guard / QA │
 │   • Brownfield 存量引擎：baseline_extract.py + spec_diff.py（Delta 定级）  │
-│   • 可执行红队测试：gen_attack_tests.py（Playwright E2E + Pytest 攻防）     │
-│   • 企业级单文件原型底座（双击即开：Omnibox/高密度表格/单据溯源/联动PRD）   │
+│   • 可执行红队测试：gen_attack_tests.py（先导航目标页再跑 Playwright/Pytest）│
+│   • 离线单文件双栈原型底座（React inline-dist + 4-Tab PrdDrawer + 双击即开）│
 │   • 27 份行业库（23 类活跃领域含B端与AI）+ 19 条红线断言 + AI PRD 专版模板 │
 ├───────────────────────────────────────────────────────────────────────────┤
-│ Layer 4: Hooks（无感质量护栏 + 自动长久记忆快照）                          │
+│ Layer 4: Hooks（质量护栏 + 自动长久记忆快照 + 24h 自动跟版）               │
 │   • prd_guard.py：写完 PRD / *.spec.yaml 自动查占位符、Mermaid 与 spec_lint │
 │   • memory_sync.py：会话暂停/退出自动将变动产物按日写入 docs/99-memory/     │
+│   • update_check.py：24h 静默比对 GitHub VERSION，支持后台自动同步更新     │
 ├───────────────────────────────────────────────────────────────────────────┤
 │ Layer 5: MCP（让工作流长出手和眼）                                         │
 │   Playwright MCP（真浏览器点击验收原型）+ Context7 MCP（实时查文档）       │
@@ -109,7 +110,7 @@ AI 会自动识别新项目/存量项目及普通软件/AI 产品形态、检索
 
 ---
 
-## 💎 PM-OS 3.0 核心硬实力
+## 💎 PM-OS 3.1 核心硬实力
 
 1. **Spec-IR 确定性编译引擎（告别 AI 写水词）**：Standard/Deep 档先产结构化 `*.spec.yaml`，经 `spec_lint.py` 自动做图论死锁/孤岛/活锁检测、中间态超时检查、正逆事件配对和 19 条行业/AI/强监管 B 端红线断言，再一键编译 Markdown/HTML PRD、OpenAPI 3.0.3、TypeScript 状态机 Guard 与 QA 测试集。
 2. **普通软件 & AI 产品双轨 PRD 模板**：除 Quick/Standard/Deep 三档外，内置 AI 产品专版 `prd-ai-template.md` 与 `ai_spec` 工程区块（模型路由降级、RAG 检索权限、Agent 工具确认、Token SLA 与数据飞轮），兼顾大厂跨团队治理与研发可编码细节。
@@ -131,10 +132,11 @@ AI 会自动识别新项目/存量项目及普通软件/AI 产品形态、检索
 pm-os/
 ├── plugin.json / hooks.json / mcp_config.json   # Antigravity 原生插件配置（4 层原生）
 ├── .claude-plugin/ + .mcp.json + hooks/         # Claude Code 原生五层插件配置
-├── commands/                                    # Layer 1: 9 个快捷命令（含 /pm-run、/pm-qa 与 /pm-save）
+├── commands/                                    # Layer 1: 10 个快捷命令（含 /pm-run、/pm-qa、/pm-save 与 /pm-upgrade）
 ├── agents/                                      # Layer 2: 6 个独立只读专业评审 Subagent（4 常驻 + 2 按需）
-├── skills/                                      # Layer 3: 12 个工程级 Skill + 8 大零依赖引擎脚本
-├── docs/                                        # 产品经理使用手册 & 3.0 架构扩展指南
+├── skills/                                      # Layer 3: 14 个工程级 Skill + 8 大业务引擎脚本
+├── scripts/pm_os_update.py                      # 跨端自升级引擎（同步 Antigravity / Claude / 8 大 IDE 目录）
+├── docs/                                        # 产品经理使用手册 & 3.1 架构扩展指南
 ├── rules/AGENTS.md                              # 跨平台核心协作规则
 ├── install.sh / install.ps1                     # macOS/Linux/Windows 零依赖一键安装脚本
 └── ecosystem/                                   # GitHub 互补开源插件清单与 MCP 示例
