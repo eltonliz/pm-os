@@ -14,6 +14,11 @@ meta:
   owner: "产品负责人" # 可选：协作治理元信息
   status: "评审中" # 可选：草稿 | 评审中 | 已定稿 | 开发中 | 已上线
   domains: ["ecommerce", "member", "payment"]
+  custom_mode: "standard_plus_custom" # 可选：vertical_minimal（垂直极简定制）| standard_plus_custom（行业底座+局部定制）| benchmark_pick（先看标杆再勾选）
+  user_custom_features: # 可选：用户原创或个性化差异化核心功能，下游 PRD 与原型必须优先落地
+    - "<用户独创的业务流程或个性化特色能力>"
+  excluded_standard_modules: # 可选：用户明确裁掉的通用行业模块，下游严禁擅自加回
+    - "<本期明确裁剪不做的通用标准模块>"
   background: "<一句话说明核心业务痛点与机会>"
   objective: "<本期要达成的可衡量业务目标>"
   glossary: # 可选：统一业务/财务/研发口径的名词解释
