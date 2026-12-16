@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 PM-OS 零依赖自更新与自动升级引擎（仅使用 Python 标准库）
-支持同步升级：
+支持安全解压（防路径穿越/链接攻击）、可选发布 Tag 与 SHA256 校验、覆盖前自动备份及 --rollback 一键回滚：
   1. Antigravity 原生插件目录 (~/.gemini/config/plugins/pm-os)
   2. Claude Code Marketplace 目录与缓存 (~/.claude/plugins/marketplaces/pm-os-marketplace & ~/.claude/plugins/installed_plugins.json)
   3. 跨平台 IDE 技能/命令/代理目录 (~/.agents/skills, ~/.claude/skills|commands|agents, ~/.cursor/skills, ~/.codex/skills, ~/.codeium/windsurf/skills, ~/.trae/skills, ~/.codebuddy/skills, ~/.qoder/skills)
@@ -9,6 +9,8 @@ PM-OS 零依赖自更新与自动升级引擎（仅使用 Python 标准库）
 from __future__ import annotations
 
 import argparse
+import datetime as dt
+import hashlib
 import json
 import os
 import shutil
@@ -17,7 +19,7 @@ import tempfile
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 STATE_FILE = Path.home() / ".pm-os-update.json"
@@ -27,16 +29,25 @@ VERSION_URL = os.environ.get("PM_OS_VERSION_URL") or f"https://raw.githubusercon
 TARBALL_URL = os.environ.get("PM_OS_TARBALL_URL") or f"https://github.com/{DEFAULT_REPO}/archive/refs/heads/{DEFAULT_BRANCH}.tar.gz"
 CHECK_TTL_SEC = 86400  # 24h
 
-IDE_SKILL_DIRS = [
-    Path.home() / ".agents" / "skills",
-    Path.home() / ".claude" / "skills",
-    Path.home() / ".codex" / "skills",
-    Path.home() / ".cursor" / "skills",
-    Path.home() / ".codeium" / "windsurf" / "skills",
-    Path.home() / ".trae" / "skills",
-    Path.home() / ".codebuddy" / "skills",
-    Path.home() / ".qoder" / "skills",
-]
+
+def _ide_skill_dirs() -> List[Path]:
+    home = Path.home()
+    return [
+        home / ".agents" / "skills",
+        home / ".claude" / "skills",
+        home / ".codex" / "skills",
+        home / ".cursor" / "skills",
+        home / ".codeium" / "windsurf" / "skills",
+        home / ".trae" / "skills",
+        home / ".codebuddy" / "skills",
+        home / ".qoder" / "skills",
+    ]
+
+
+def _backup_root() -> Path:
+    env_home = os.environ.get("PM_OS_HOME", "").strip()
+    base = Path(env_home).expanduser() if env_home else (Path.home() / ".pm-os")
+    return base / "backups"
 
 
 def read_local_version(root: Path = PLUGIN_ROOT) -> str:
@@ -65,9 +76,10 @@ def is_newer(remote_ver: str, local_ver: str) -> bool:
 
 
 def load_state() -> Dict[str, Any]:
-    if STATE_FILE.exists():
+    sf = Path.home() / ".pm-os-update.json"
+    if sf.exists():
         try:
-            data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+            data = json.loads(sf.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 return data
         except Exception:
@@ -77,7 +89,8 @@ def load_state() -> Dict[str, Any]:
 
 def save_state(state: Dict[str, Any]) -> None:
     try:
-        STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        sf = Path.home() / ".pm-os-update.json"
+        sf.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception:
         pass
 
@@ -86,6 +99,36 @@ def fetch_remote_version(timeout: float = 2.5) -> str:
     req = urllib.request.Request(VERSION_URL, headers={"User-Agent": "pm-os-updater"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8", errors="ignore").strip().splitlines()[0].strip()
+
+
+def _safe_extract_tar(tf: tarfile.TarFile, dst: Path) -> None:
+    """安全解压 tar 归档：拒绝绝对路径、.. 路径穿越、符号/硬链接与特殊设备文件。"""
+    dst_resolved = dst.resolve()
+    members = tf.getmembers()
+    for m in members:
+        name = m.name or ""
+        if name.startswith("/") or re_windows_drive(name):
+            raise RuntimeError(f"归档包含不安全绝对路径：{name}")
+        norm_parts = Path(name).parts
+        if ".." in norm_parts:
+            raise RuntimeError(f"归档包含路径穿越攻击条目：{name}")
+        if m.issym() or m.islnk() or m.isfifo() or m.ischr() or m.isblk():
+            raise RuntimeError(f"归档包含禁止的链接或特殊文件类型：{name}")
+        target_p = (dst / name).resolve()
+        try:
+            target_p.relative_to(dst_resolved)
+        except ValueError as exc:
+            raise RuntimeError(f"归档条目越界目标目录：{name}") from exc
+
+    if hasattr(tarfile, "data_filter"):
+        tf.extractall(dst, members=members, filter="data")
+    else:
+        for m in members:
+            tf.extract(m, dst)
+
+
+def re_windows_drive(name: str) -> bool:
+    return len(name) >= 2 and name[1] == ":" and name[0].isalpha()
 
 
 def _copy_tree_contents(src_dir: Path, dst_dir: Path) -> None:
@@ -102,91 +145,210 @@ def _copy_tree_contents(src_dir: Path, dst_dir: Path) -> None:
             shutil.copy2(item, target)
 
 
+def _validate_source_tree(src_root: Path) -> None:
+    required = [
+        src_root / "VERSION",
+        src_root / "plugin.json",
+        src_root / "skills" / "pm-prd" / "SKILL.md",
+        src_root / "commands" / "pm-run.md",
+    ]
+    missing = [str(p.relative_to(src_root)) for p in required if not p.is_file()]
+    if missing:
+        raise RuntimeError(f"无效的 PM-OS 源码包，缺少必要文件：{', '.join(missing)}")
+
+
+def _create_backup(targets: List[Path], old_ver: str) -> Optional[Path]:
+    existing = [p for p in targets if p.exists()]
+    if not existing:
+        return None
+    broot = _backup_root()
+    broot.mkdir(parents=True, exist_ok=True)
+    ts = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:18]
+    bdir = broot / f"{ts}-v{old_ver}"
+    bdir.mkdir(parents=True, exist_ok=True)
+    manifest: List[Dict[str, str]] = []
+    for idx, p in enumerate(existing):
+        sub_name = f"item-{idx}-{p.name}"
+        dst = bdir / sub_name
+        if p.is_dir():
+            shutil.copytree(p, dst, symlinks=False, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        else:
+            shutil.copy2(p, dst)
+        manifest.append({"original": str(p), "backup": sub_name, "kind": "dir" if p.is_dir() else "file"})
+    (bdir / "manifest.json").write_text(
+        json.dumps({"old_version": old_ver, "created_at": dt.datetime.now().isoformat(), "items": manifest}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    # 仅保留最近 3 份备份避免占用过多磁盘
+    all_backups = sorted(d for d in broot.iterdir() if d.is_dir() and (d / "manifest.json").is_file())
+    for old_b in all_backups[:-3]:
+        shutil.rmtree(old_b, ignore_errors=True)
+    return bdir
+
+
+def _restore_backup_dir(bdir: Path) -> List[str]:
+    mf = bdir / "manifest.json"
+    if not mf.is_file():
+        raise RuntimeError(f"备份清单不存在：{mf}")
+    data = json.loads(mf.read_text(encoding="utf-8"))
+    restored: List[str] = []
+    for ent in data.get("items") or []:
+        orig = Path(ent["original"])
+        bak = bdir / ent["backup"]
+        if not bak.exists():
+            continue
+        if ent.get("kind") == "file":
+            orig.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(bak, orig)
+        else:
+            if orig.exists():
+                shutil.rmtree(orig)
+            orig.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(bak, orig)
+        restored.append(str(orig))
+    return restored
+
+
+def rollback_last_update() -> Tuple[str, List[str]]:
+    broot = _backup_root()
+    if not broot.is_dir():
+        raise RuntimeError("暂无可用于回滚的备份记录")
+    all_backups = sorted(d for d in broot.iterdir() if d.is_dir() and (d / "manifest.json").is_file())
+    if not all_backups:
+        raise RuntimeError("暂无可用于回滚的备份记录")
+    latest = all_backups[-1]
+    meta = json.loads((latest / "manifest.json").read_text(encoding="utf-8"))
+    restored = _restore_backup_dir(latest)
+    return str(meta.get("old_version") or "unknown"), restored
+
+
 def apply_update_from_source(src_root: Path) -> List[str]:
-    """将验证过的 src_root 同步到本机全部已检测的 PM-OS 安装位置。"""
-    if not (src_root / "skills" / "pm-prd" / "SKILL.md").exists():
-        raise RuntimeError(f"无效的 PM-OS 源码目录：{src_root}")
+    """将验证过的 src_root 同步到本机全部已检测的 PM-OS 安装位置（覆盖前自动备份，失败自动回滚）。"""
+    _validate_source_tree(src_root)
+    home = Path.home()
 
-    updated: List[str] = []
+    agy_plugin = home / ".gemini" / "config" / "plugins" / "pm-os"
+    claude_mkt = home / ".claude" / "plugins" / "marketplaces" / "pm-os-marketplace"
+    inst_file = home / ".claude" / "plugins" / "installed_plugins.json"
+    claude_dir = home / ".claude"
+    rules_dst = home / ".agents" / "pm-os-rules.md"
 
-    # 1. Antigravity 原生插件目录
-    agy_plugin = Path.home() / ".gemini" / "config" / "plugins" / "pm-os"
-    if agy_plugin.exists():
-        _copy_tree_contents(src_root, agy_plugin)
-        updated.append(f"Antigravity Plugin ({agy_plugin})")
-
-    # 2. Claude Code Marketplace 目录与已安装插件缓存
-    claude_mkt = Path.home() / ".claude" / "plugins" / "marketplaces" / "pm-os-marketplace"
-    if claude_mkt.exists():
-        _copy_tree_contents(src_root, claude_mkt)
-        updated.append(f"Claude Marketplace ({claude_mkt})")
-
-    inst_file = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
+    backup_candidates: List[Path] = []
+    for p in (agy_plugin, claude_mkt, inst_file, rules_dst):
+        if p.exists():
+            backup_candidates.append(p)
     if inst_file.exists():
         try:
             inst_data = json.loads(inst_file.read_text(encoding="utf-8"))
-            plugins_map = inst_data.get("plugins") if isinstance(inst_data.get("plugins"), dict) else {}
-            new_ver = read_local_version(src_root)
-            changed_inst = False
-            for k, entries in plugins_map.items():
+            for k, entries in (inst_data.get("plugins") or {}).items():
                 if "pm-os" in k and isinstance(entries, list):
                     for ent in entries:
                         ip = Path(str(ent.get("installPath") or ""))
                         if ip.exists():
-                            _copy_tree_contents(src_root, ip)
-                            ent["version"] = new_ver
-                            changed_inst = True
-                            updated.append(f"Claude Plugin Cache ({ip})")
-            if changed_inst:
-                inst_file.write_text(json.dumps(inst_data, ensure_ascii=False, indent=2), encoding="utf-8")
+                            backup_candidates.append(ip)
         except Exception:
             pass
-
-    # 3. 跨端 IDE Skills + Commands + Agents + Rules
-    src_skills = src_root / "skills"
-    skill_dirs = [d for d in src_skills.iterdir() if d.is_dir() and (d / "SKILL.md").exists()]
-    for ide_dir in IDE_SKILL_DIRS:
-        if ide_dir.exists() or any((ide_dir / sd.name).exists() for sd in skill_dirs):
-            ide_dir.mkdir(parents=True, exist_ok=True)
-            for sd in skill_dirs:
-                dst = ide_dir / sd.name
-                if dst.exists():
-                    shutil.rmtree(dst)
-                shutil.copytree(sd, dst, ignore=shutil.ignore_patterns(".DS_Store", "__pycache__"))
-            updated.append(f"IDE Skills ({ide_dir})")
-
-    rules_src = src_root / "rules" / "AGENTS.md"
-    rules_dst = Path.home() / ".agents" / "pm-os-rules.md"
-    if rules_src.exists() and rules_dst.parent.exists():
-        shutil.copy2(rules_src, rules_dst)
-
-    claude_dir = Path.home() / ".claude"
+    for ide_dir in _ide_skill_dirs():
+        if ide_dir.exists():
+            backup_candidates.append(ide_dir)
     if claude_dir.exists():
-        cmds_src = src_root / "commands"
-        if cmds_src.is_dir():
-            cmds_dst = claude_dir / "commands"
-            cmds_dst.mkdir(parents=True, exist_ok=True)
-            for cf in cmds_src.glob("pm-*.md"):
-                shutil.copy2(cf, cmds_dst / cf.name)
-        ags_src = src_root / "agents"
-        if ags_src.is_dir():
-            ags_dst = claude_dir / "agents"
-            ags_dst.mkdir(parents=True, exist_ok=True)
-            for af in ags_src.glob("*.md"):
-                shutil.copy2(af, ags_dst / af.name)
+        for sub in (claude_dir / "commands", claude_dir / "agents"):
+            if sub.exists():
+                backup_candidates.append(sub)
+
+    old_ver = read_local_version()
+    backup_dir = _create_backup(backup_candidates, old_ver)
+    updated: List[str] = []
+
+    try:
+        # 1. Antigravity 原生插件目录
+        if agy_plugin.exists():
+            _copy_tree_contents(src_root, agy_plugin)
+            updated.append(f"Antigravity Plugin ({agy_plugin})")
+
+        # 2. Claude Code Marketplace 目录与已安装插件缓存
+        if claude_mkt.exists():
+            _copy_tree_contents(src_root, claude_mkt)
+            updated.append(f"Claude Marketplace ({claude_mkt})")
+
+        if inst_file.exists():
+            try:
+                inst_data = json.loads(inst_file.read_text(encoding="utf-8"))
+                plugins_map = inst_data.get("plugins") if isinstance(inst_data.get("plugins"), dict) else {}
+                new_ver = read_local_version(src_root)
+                changed_inst = False
+                for k, entries in plugins_map.items():
+                    if "pm-os" in k and isinstance(entries, list):
+                        for ent in entries:
+                            ip = Path(str(ent.get("installPath") or ""))
+                            if ip.exists():
+                                _copy_tree_contents(src_root, ip)
+                                ent["version"] = new_ver
+                                changed_inst = True
+                                updated.append(f"Claude Plugin Cache ({ip})")
+                if changed_inst:
+                    inst_file.write_text(json.dumps(inst_data, ensure_ascii=False, indent=2), encoding="utf-8")
+            except Exception:
+                pass
+
+        # 3. 跨端 IDE Skills + Commands + Agents + Rules
+        src_skills = src_root / "skills"
+        skill_dirs = [d for d in src_skills.iterdir() if d.is_dir() and (d / "SKILL.md").exists()]
+        for ide_dir in _ide_skill_dirs():
+            if ide_dir.exists() or any((ide_dir / sd.name).exists() for sd in skill_dirs):
+                ide_dir.mkdir(parents=True, exist_ok=True)
+                for sd in skill_dirs:
+                    dst = ide_dir / sd.name
+                    if dst.exists():
+                        shutil.rmtree(dst)
+                    shutil.copytree(sd, dst, ignore=shutil.ignore_patterns(".DS_Store", "__pycache__"))
+                updated.append(f"IDE Skills ({ide_dir})")
+
+        rules_src = src_root / "rules" / "AGENTS.md"
+        if rules_src.exists() and rules_dst.parent.exists():
+            shutil.copy2(rules_src, rules_dst)
+
+        if claude_dir.exists():
+            cmds_src = src_root / "commands"
+            if cmds_src.is_dir():
+                cmds_dst = claude_dir / "commands"
+                cmds_dst.mkdir(parents=True, exist_ok=True)
+                for cf in cmds_src.glob("pm-*.md"):
+                    shutil.copy2(cf, cmds_dst / cf.name)
+            ags_src = src_root / "agents"
+            if ags_src.is_dir():
+                ags_dst = claude_dir / "agents"
+                ags_dst.mkdir(parents=True, exist_ok=True)
+                for af in ags_src.glob("*.md"):
+                    shutil.copy2(af, ags_dst / af.name)
+    except Exception:
+        if backup_dir is not None:
+            _restore_backup_dir(backup_dir)
+        raise
 
     return updated
 
 
-def download_and_apply(timeout: float = 15.0) -> Tuple[str, List[str]]:
+def download_and_apply(
+    timeout: float = 15.0,
+    tag: str = "",
+    expected_sha256: str = "",
+) -> Tuple[str, List[str]]:
+    url = f"https://github.com/{DEFAULT_REPO}/archive/refs/tags/{tag.strip()}.tar.gz" if tag.strip() else TARBALL_URL
+    want_sha = (expected_sha256 or os.environ.get("PM_OS_TARBALL_SHA256", "")).strip().lower()
+
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         tgz = tmp / "pm-os.tar.gz"
-        req = urllib.request.Request(TARBALL_URL, headers={"User-Agent": "pm-os-updater"})
+        req = urllib.request.Request(url, headers={"User-Agent": "pm-os-updater"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            tgz.write_bytes(resp.read())
+            raw_bytes = resp.read()
+        actual_sha = hashlib.sha256(raw_bytes).hexdigest().lower()
+        if want_sha and actual_sha != want_sha:
+            raise RuntimeError(f"升级包 SHA256 校验失败：期望 {want_sha}，实际 {actual_sha}")
+        tgz.write_bytes(raw_bytes)
         with tarfile.open(tgz, "r:gz") as tf:
-            tf.extractall(tmp)
+            _safe_extract_tar(tf, tmp)
         candidates = [p.parent.parent.parent for p in tmp.rglob("skills/pm-prd/SKILL.md")]
         if not candidates:
             raise RuntimeError("下载归档中未找到有效的 PM-OS skills/ 目录")
@@ -197,6 +359,7 @@ def download_and_apply(timeout: float = 15.0) -> Tuple[str, List[str]]:
         st["last_check_ts"] = int(time.time())
         st["latest_version"] = new_ver
         st["last_updated_ts"] = int(time.time())
+        st["last_sha256"] = actual_sha[:16]
         save_state(st)
         return new_ver, updated
 
@@ -204,19 +367,32 @@ def download_and_apply(timeout: float = 15.0) -> Tuple[str, List[str]]:
 def main() -> int:
     ap = argparse.ArgumentParser(description="PM-OS 版本检查与跨端自升级工具")
     ap.add_argument("--check", action="store_true", help="检查是否有新版本")
-    ap.add_argument("--apply", action="store_true", help="下载并覆盖更新本机所有已安装目录")
+    ap.add_argument("--apply", action="store_true", help="下载并覆盖更新本机所有已安装目录（自动备份）")
+    ap.add_argument("--rollback", action="store_true", help="回滚到升级前最近一次自动备份")
+    ap.add_argument("--tag", default="", help="可选：锁定指定 GitHub 发布 Tag（如 v3.3.1）下载升级")
+    ap.add_argument("--sha256", default="", help="可选：校验升级压缩包的预期 SHA256 摘要")
     ap.add_argument("--force", action="store_true", help="跳过版本号比对强制更新")
     ap.add_argument("--enable-auto", action="store_true", help="开启 24h 自动后台升级")
     ap.add_argument("--disable-auto", action="store_true", help="关闭自动升级（仅保留新版本提示）")
     ap.add_argument("--quiet", action="store_true", help="静默模式（仅错误输出）")
     args = ap.parse_args()
 
+    if args.rollback:
+        try:
+            ver, restored = rollback_last_update()
+            if not args.quiet:
+                print(f"⏪ 已成功回滚至升级前备份（v{ver}），共恢复 {len(restored)} 处路径。")
+            return 0
+        except Exception as exc:
+            print(f"❌ 回滚失败：{exc}", file=sys.stderr)
+            return 1
+
     st = load_state()
     if args.enable_auto:
         st["auto_update"] = True
         save_state(st)
         if not args.quiet:
-            print("✅ 已开启 PM-OS 自动升级：每次有新版本发布且超过 24h 检测间隔时，将在后台自动同步最新技能与规则。")
+            print("✅ 已开启 PM-OS 自动升级：每次有新版本发布且超过 24h 检测间隔时，将在后台自动校验并备份升级。")
         if not args.check and not args.apply:
             return 0
     if args.disable_auto:
@@ -237,15 +413,15 @@ def main() -> int:
     except Exception as exc:
         if not args.quiet:
             print(f"⚠️ 检查远程版本失败（可能离线）：{exc}；本地当前版本 v{local_ver}")
-        if not args.force:
+        if not args.force and not args.tag:
             return 0
 
     has_new = is_newer(remote_ver, local_ver)
-    if args.apply and (has_new or args.force):
+    if args.apply and (has_new or args.force or args.tag):
         try:
-            new_ver, targets = download_and_apply()
+            new_ver, targets = download_and_apply(tag=args.tag, expected_sha256=args.sha256)
             if not args.quiet:
-                print(f"🎉 PM-OS 已升级至 v{new_ver}！已同步更新 {len(targets)} 处位置：")
+                print(f"🎉 PM-OS 已升级至 v{new_ver}（升级前已自动备份，可用 --rollback 回退）！已同步 {len(targets)} 处位置：")
                 for t in targets:
                     print(f"   ✅ {t}")
                 print("💡 请新开一个对话会话以加载最新版技能与规则。")

@@ -5,11 +5,11 @@ description: PM-OS 自动避坑指南引擎：把用户纠偏、红队漏网问�
 
 # PM Pitfalls — 错一次就永远自动避坑的硬闭环
 
-> 核心铁律：**禁止只把复盘写在无人阅读的文本末尾。所有用户指正过的问题与高频返工点，必须写入结构化避坑库（`~/.pm-os/pitfalls.yml` 全局生效 + `docs/99-memory/PITFALLS.yml` 项目生效），由 `prd_guard.py` 与 `spec_lint.py` 自动加载拦截，让同一类错误下次不再发生。**
+> 核心铁律：**禁止只把复盘写在无人阅读的文本末尾。默认将踩坑记录沉淀到当前项目库 `docs/99-memory/PITFALLS.yml`（P1 级）；仅当用户明确确认后，才加 `--scope global --confirm-global` 写入全局库 `~/.pm-os/pitfalls.yml` 或加 `--severity P0 --confirm-p0` 升级为阻断级红线，避免单项目规则误伤其他项目。**
 
-## 1. 什么时候必须自动触发记录？
+## 1. 什么时候触发记录？
 
-1. **用户在对话中纠偏或指出问题**：例如“怎么又出现英文错误码”“筛选区缺重置”“改了 A 页把 B 页改丢了”——修复后**立即**执行记录，并向用户回执：`已写入全局避坑指南 PIT-xxx，后续项目将自动规避`。
+1. **用户在对话中纠偏或指出问题**：例如“怎么又出现英文错误码”“筛选区缺重置”“改了 A 页把 B 页改丢了”——修复后**默认先记入项目避坑库（P1）**；如属通用性规范需要跨项目生效或升为 `P0` 阻断，**必须先询问用户确认后**再附加 `--scope global --confirm-global` / `--confirm-p0`。
 2. **红队/QA 验收暴露出通用性高危错误**：经用户确认后写入全局避坑库；仅属当前业务的特殊规则写入项目避坑库（`--scope project`）。
 3. **每次启动新需求或改版阶段（`discover` / `prd` / `prototype` / `change`）前**：先运行 `--brief` 读取全部生效中的避坑红线作为前置约束。
 
@@ -23,18 +23,19 @@ description: PM-OS 自动避坑指南引擎：把用户纠偏、红队漏网问�
   ```bash
   python3 <插件根目录>/scripts/pitfall_engine.py --project-root . --stage prototype --brief
   ```
-- **新增一条避坑规则（支持可选自动拦截正则）**：
+- **新增一条避坑规则（默认写入当前项目 `P1`，跨项目/P0 须经用户确认）**：
   ```bash
+  # 默认：当前项目 P1（安全不污染全局）
   python3 <插件根目录>/scripts/pitfall_engine.py --project-root . --add \
-    --stage prototype --severity P1 --scope global \
+    --stage prototype --severity P1 --scope project \
     --mistake "列表页筛选条件区缺少重置按钮" \
     --root-cause "未复用 FilterBar 标准组件" \
     --rule "所有数据表格列表页必须同时提供显式「查询」与「重置」按钮并接入分页"
   ```
-- **带自动门禁拦截的避坑规则**（立即被 `prd_guard.py` 与 `spec_lint.py` 生效扫描）：
+- **写入全局或带 P0 自动拦截（仅经用户明确确认后使用）**：
   ```bash
   python3 <插件根目录>/scripts/pitfall_engine.py --add \
-    --stage prototype --severity P0 --scope global \
+    --stage prototype --severity P0 --confirm-p0 --scope global --confirm-global \
     --mistake "前端业务代码泄露内部测试字段" \
     --rule "业务原型中严禁出现 DEBUG_BAR" \
     --pattern-type forbidden_regex --target prototype_jsx --pattern "DEBUG_BAR"

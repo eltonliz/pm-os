@@ -182,12 +182,14 @@ def add_pitfall(
     rule: str,
     root_cause: str = "",
     severity: str = "P1",
-    scope: str = "global",
+    scope: str = "project",
     pattern: str = "",
     pattern_type: str = "none",
     target: str = "all",
     project_root: Optional[Path] = None,
     pid: str = "",
+    confirm_global: bool = False,
+    confirm_p0: bool = False,
 ) -> Dict[str, Any]:
     st = stage.lower().strip()
     if st not in VALID_STAGES:
@@ -196,6 +198,11 @@ def add_pitfall(
     if sev not in ("P0", "P1"):
         sev = "P1"
 
+    if scope == "global" and not confirm_global:
+        raise PermissionError("写入全局避坑库会影响本机所有项目，必须先经用户明确确认并传入 confirm_global=True / --confirm-global。")
+    if sev == "P0" and not confirm_p0:
+        raise PermissionError("将避坑规则设为 P0 会直接阻断下游校验与编译，必须先经用户明确确认并传入 confirm_p0=True / --confirm-p0。")
+
     if pattern and pattern_type == "forbidden_regex":
         try:
             re.compile(pattern)
@@ -203,10 +210,9 @@ def add_pitfall(
             raise ValueError(f"auto_check 正则表达式语法无效: {exc}") from exc
 
     if scope == "project":
-        if not project_root:
-            raise ValueError("scope='project' 时必须提供 --project-root")
-        store_path = project_pitfalls_path(project_root)
-        doc_title = f"{project_root.name} 项目专属避坑指南"
+        resolved_proj = project_root or Path.cwd()
+        store_path = project_pitfalls_path(resolved_proj)
+        doc_title = f"{resolved_proj.name} 项目专属避坑指南"
     else:
         store_path = global_pitfalls_path()
         doc_title = "PM-OS 全局自动避坑指南（跨项目持久生效）"
@@ -375,8 +381,10 @@ def main() -> int:
     ap.add_argument("--mistake", default="", help="曾犯错误")
     ap.add_argument("--root-cause", default="", help="根因分析")
     ap.add_argument("--rule", default="", help="下次必做硬规则")
-    ap.add_argument("--severity", default="P1", help="严重级别（P0|P1）")
-    ap.add_argument("--scope", default="global", choices=["global", "project"], help="生效范围（global|project）")
+    ap.add_argument("--severity", default="P1", help="严重级别（默认 P1；设 P0 须配合 --confirm-p0）")
+    ap.add_argument("--scope", default="project", choices=["project", "global"], help="生效范围（默认 project；写 global 须配合 --confirm-global）")
+    ap.add_argument("--confirm-global", action="store_true", help="显式确认写入全局跨项目避坑库")
+    ap.add_argument("--confirm-p0", action="store_true", help="显式确认将该避坑规则设为 P0 阻断级别")
     ap.add_argument("--pattern", default="", help="可选：自动校验正则或必含文本")
     ap.add_argument("--pattern-type", default="none", choices=["none", "forbidden_regex", "required_regex", "required_text"])
     ap.add_argument("--target", default="all", choices=["all", "prd_md", "spec_yaml", "prototype_jsx", "change"])
@@ -388,18 +396,24 @@ def main() -> int:
         if not args.mistake.strip() or not args.rule.strip():
             print("❌ --add 模式必须提供 --mistake 与 --rule", file=sys.stderr)
             return 1
-        res = add_pitfall(
-            stage=args.stage,
-            mistake=args.mistake,
-            rule=args.rule,
-            root_cause=args.root_cause,
-            severity=args.severity,
-            scope=args.scope,
-            pattern=args.pattern,
-            pattern_type=args.pattern_type if args.pattern else "none",
-            target=args.target,
-            project_root=proj,
-        )
+        try:
+            res = add_pitfall(
+                stage=args.stage,
+                mistake=args.mistake,
+                rule=args.rule,
+                root_cause=args.root_cause,
+                severity=args.severity,
+                scope=args.scope,
+                pattern=args.pattern,
+                pattern_type=args.pattern_type if args.pattern else "none",
+                target=args.target,
+                project_root=proj,
+                confirm_global=args.confirm_global,
+                confirm_p0=args.confirm_p0,
+            )
+        except PermissionError as exc:
+            print(f"🛑 已拦截写入：{exc}", file=sys.stderr)
+            return 1
         it = res["item"]
         verb = "新增" if res["action"] == "created" else "去重强化"
         print(f"✅ 已{verb}避坑规则 {it['id']}（{it['scope']} / {it['stage']}）→ {res['path']}")

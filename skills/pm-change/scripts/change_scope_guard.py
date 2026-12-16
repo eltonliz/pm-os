@@ -27,12 +27,18 @@ from typing import Any, Dict, List, Set
 
 IGNORE_DIRS = {".git", "node_modules", "dist", "build", ".next", "__pycache__", ".pytest_cache", ".pm-os-snapshots"}
 ALWAYS_ALLOWED_PREFIXES = ("docs/99-memory/", "docs/99-changes/", ".pm-os-snapshots/")
+SENSITIVE_FILE_PATTERNS = (".env", ".env.*", "*.pem", "*.key", "id_rsa*", "*secret*", "*credential*")
 NAV_ANCHOR_RE = re.compile(r"""data-nav-id=\{?['"]([A-Za-z0-9_-]+)['"]|id:\s*['"]([A-Za-z0-9_-]+)['"]""")
 UC_ANCHOR_RE = re.compile(r"""data-uc(?:-action)?=\{?['"]([A-Za-z0-9_-]+)['"]""")
 
 
 def _snap_root(project_root: Path) -> Path:
     return project_root / ".pm-os-snapshots"
+
+
+def _is_sensitive_file(name: str) -> bool:
+    low = name.lower()
+    return any(fnmatch.fnmatch(low, pat) for pat in SENSITIVE_FILE_PATTERNS)
 
 
 def _iter_project_files(project_root: Path) -> List[Path]:
@@ -43,7 +49,7 @@ def _iter_project_files(project_root: Path) -> List[Path]:
         rel = p.relative_to(project_root)
         if any(part in IGNORE_DIRS for part in rel.parts):
             continue
-        if p.name in (".DS_Store",):
+        if p.name in (".DS_Store",) or _is_sensitive_file(p.name):
             continue
         out.append(p)
     return out
@@ -212,11 +218,11 @@ def verify_scope(
     cur_ucs = set(cur_anchors["uc_anchors"])
     lost_ucs = sorted(old_ucs - cur_ucs)
 
-    ok = (not stray_modified and not stray_added and not stray_deleted and not sync_warnings and not lost_navs) or (
-        auto_restore_stray and not sync_warnings and not lost_navs
-    )
+    had_stray = bool(stray_modified or stray_added or stray_deleted)
+    ok = (not had_stray) and (not sync_warnings) and (not lost_navs) and (not lost_ucs)
     return {
         "ok": ok,
+        "had_stray": had_stray,
         "snapshot_id": meta["id"],
         "allowed_modified": [r for r in modified if r not in stray_modified],
         "stray_modified": stray_modified,
@@ -229,30 +235,60 @@ def verify_scope(
     }
 
 
-def rollback_snapshot(project_root: Path, snap_id: str) -> Dict[str, Any]:
+def rollback_snapshot(
+    project_root: Path,
+    snap_id: str,
+    dry_run: bool = False,
+    include_docs: bool = False,
+) -> Dict[str, Any]:
     snap_dir = _resolve_snapshot_dir(project_root, snap_id)
     meta = json.loads((snap_dir / "meta.json").read_text(encoding="utf-8"))
     snap_files_dir = snap_dir / "files"
     old_hashes: Dict[str, str] = meta.get("hashes") or {}
 
     cur_files = {fp.relative_to(project_root).as_posix(): fp for fp in _iter_project_files(project_root)}
-    removed = 0
-    restored = 0
+    would_remove: List[str] = []
+    would_restore: List[str] = []
 
     for rel, fp in cur_files.items():
         if rel not in old_hashes and not any(rel.startswith(pref) for pref in ALWAYS_ALLOWED_PREFIXES):
-            fp.unlink()
-            removed += 1
+            if not include_docs and rel.startswith("docs/"):
+                continue
+            would_remove.append(rel)
+            if not dry_run:
+                fp.unlink()
 
     for rel in old_hashes:
         src = snap_files_dir / rel
         dst = project_root / rel
         if src.is_file():
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
-            restored += 1
+            if not dst.is_file() or _sha256(dst) != _sha256(src):
+                would_restore.append(rel)
+            if not dry_run:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
 
-    return {"snapshot_id": meta["id"], "label": meta.get("label", ""), "restored": restored, "removed": removed}
+    return {
+        "snapshot_id": meta["id"],
+        "label": meta.get("label", ""),
+        "dry_run": dry_run,
+        "restored": len(would_restore),
+        "removed": len(would_remove),
+        "would_restore": would_restore,
+        "would_remove": would_remove,
+    }
+
+
+def prune_snapshots(project_root: Path, keep: int = 5) -> Dict[str, Any]:
+    sroot = _snap_root(project_root)
+    if not sroot.is_dir():
+        return {"kept": 0, "pruned": 0}
+    snaps = sorted(d for d in sroot.iterdir() if d.is_dir() and (d / "meta.json").is_file())
+    keep_n = max(1, keep)
+    to_remove = snaps[:-keep_n] if len(snaps) > keep_n else []
+    for d in to_remove:
+        shutil.rmtree(d, ignore_errors=True)
+    return {"kept": min(len(snaps), keep_n), "pruned": len(to_remove)}
 
 
 def list_snapshots(project_root: Path) -> List[Dict[str, Any]]:
@@ -292,6 +328,12 @@ def main() -> int:
     p_rb = sub.add_parser("rollback", help="一键回退到指定快照")
     p_rb.add_argument("--project-root", default=".")
     p_rb.add_argument("--snapshot", default="latest")
+    p_rb.add_argument("--dry-run", action="store_true", help="仅预演将恢复与删除的文件清单，不修改磁盘")
+    p_rb.add_argument("--include-docs", action="store_true", help="同时清理快照之后在 docs/ 下新建的文档")
+
+    p_pr = sub.add_parser("prune", help="清理多余历史快照防止仓库膨胀")
+    p_pr.add_argument("--project-root", default=".")
+    p_pr.add_argument("--keep", type=int, default=5, help="保留最近 N 份快照（默认 5）")
 
     args = ap.parse_args()
     proj = Path(args.project_root).resolve()
@@ -310,24 +352,38 @@ def main() -> int:
             print(f"  - {s['id']} | {s['created_at']} | {s['file_count']} 文件 | {s['label']}")
         return 0
 
+    if args.cmd == "prune":
+        res = prune_snapshots(proj, keep=args.keep)
+        print(f"🧹 快照清理完成：清理 {res['pruned']} 份旧快照，保留最近 {res['kept']} 份")
+        return 0
+
     if args.cmd == "rollback":
-        res = rollback_snapshot(proj, args.snapshot)
-        print(f"⏪ 已回滚至快照 {res['snapshot_id']}（{res['label']}）：恢复 {res['restored']} 文件，清理新增 {res['removed']} 文件")
+        res = rollback_snapshot(proj, args.snapshot, dry_run=args.dry_run, include_docs=args.include_docs)
+        if args.dry_run:
+            print(f"🔍 [dry-run] 若回滚至 {res['snapshot_id']}：将恢复 {res['restored']} 份 {res['would_restore']}，清理 {res['removed']} 份 {res['would_remove']}")
+        else:
+            print(f"⏪ 已回滚至快照 {res['snapshot_id']}（{res['label']}）：恢复 {res['restored']} 文件，清理新增 {res['removed']} 文件")
         return 0
 
     if args.cmd == "verify":
         allow = [x.strip() for x in args.allow.split(",") if x.strip()]
         res = verify_scope(proj, args.snapshot, allow_patterns=allow, auto_restore_stray=args.auto_restore_stray)
+        auto_fixed_only = bool(res["had_stray"] and res["restored"] and not res["sync_warnings"] and not res["lost_nav_anchors"] and not res["lost_uc_anchors"])
         if args.json:
             print(json.dumps(res, ensure_ascii=False, indent=2))
         else:
-            if res["ok"] and not res["stray_modified"] and not res["stray_added"] and not res["stray_deleted"]:
+            if res["ok"]:
                 print(f"✅ 变更范围锁通过：改动严格限定在白名单内（允许改动 {len(res['allowed_modified'])} 个文件）")
+            elif auto_fixed_only:
+                print(f"🛡️ 检测到越界改动（已自动恢复 {len(res['restored'])} 个无关文件：{res['restored']}），请复核本次修改范围！")
             else:
-                print(f"⚠️ 检测到范围越界/同步缺失：误改={res['stray_modified']} 误增={res['stray_added']} 误删={res['stray_deleted']} 丢失菜单={res['lost_nav_anchors']} 同源告警={res['sync_warnings']}")
-                if res["restored"]:
-                    print(f"🛡️ 已自动恢复被误伤文件：{res['restored']}")
-        return 0 if res["ok"] else 1
+                print(
+                    f"⚠️ 检测到范围越界/锚点丢失/同步缺失：误改={res['stray_modified']} 误增={res['stray_added']} "
+                    f"误删={res['stray_deleted']} 丢失菜单={res['lost_nav_anchors']} 丢失UC={res['lost_uc_anchors']} 同源告警={res['sync_warnings']}"
+                )
+        if res["ok"]:
+            return 0
+        return 2 if auto_fixed_only else 1
 
     return 0
 

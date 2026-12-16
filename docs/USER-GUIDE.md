@@ -64,7 +64,7 @@ AI 会按 **Stage 0 → Stage 1~6** 推进并实时展示进度：
 
 ### 场景 5：查看 / 沉淀自动避坑指南（`/pm-pitfalls`）
 > **你可以这样说：**  
-> “`/pm-pitfalls` 查看当前生效的全部避坑规则” 或 “记住这个坑：以后所有导出按钮必须写明脱敏范围，写入全局避坑指南”。
+> “`/pm-pitfalls` 查看当前生效的全部避坑规则” 或 “记住这个坑：以后导出按钮必须写明脱敏范围（先记入本项目；如需跨项目推广请先问我确认）”。
 
 ### 场景 3：已有 PRD，只想让独立只读评审团找漏洞并生成测试
 > **你可以这样说：**  
@@ -110,8 +110,9 @@ AI 会按 **Stage 0 → Stage 1~6** 推进并实时展示进度：
 **Q2：生成的 React 原型直接双击 `prototype/dist/index.html` 能打开吗？会不会报 CORS？**  
 可以离线双击打开。`PM-OS 3.1` 在 `npm run build` 最后自动执行 `inline-dist.mjs` 将全部 JS/CSS 内联为单文件，且 `spec_lint.py` 的 `PROTO-FILE-01` 会强校验禁止残留外链 `./assets/`。
 
-**Q3：前端团队用 Vue 3 + Element Plus，不想用 React 怎么办？**  
-说“用 Vue 3 生成原型”或 `/pm-prototype --stack vue`，会自动切换 Vue 3 + Element Plus 并复用内置 `UseCaseBadge.vue` 与优雅降级组件。
+**Q3：前端团队用 Vue 3 怎么办？或者只做 Quick 档一页纸 PRD 怎么导出交接说明？**  
+- **Vue 3**：已有 Vue 3 工程可复用 `skills/pm-prototype/assets/vue-resilience/` 异常兜底与用例锚点基础组件（`ErrorBoundary.vue`、`UseCaseBadge.vue` 等）；若需开箱即用带完整 4-Tab `PrdDrawer` 与筛选分页套件的原型，请选用默认单文件 HTML 或 React 栈。  
+- **Quick 档交接**：直接使用 `build_handoff.py --quick-prd <一页纸PRD.md> -o docs/06-handoff/研发交接说明.md`，无需 `*.spec.yaml` 即可输出交接包。
 
 **Q4：写完 `*.spec.yaml` 或 PRD 后出现 `[PM-OS 质量护栏]` 提醒是怎么回事？**  
 这是内置 `hooks/prd_guard.py` 自动触发了占位符检查或 `spec_lint.py` 图论/红线/原型门禁静态校验，第一时间帮你拦截死锁、漏幂等键、浮点金额或原型页面缺口。

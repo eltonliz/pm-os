@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { UseCaseBadge, UseCaseInspectionProvider } from './components/UseCaseBadge';
 import { PrdDrawer, type PrdPageSpec, type PrdRoleMeta } from './components/PrdDrawer';
+import { ACCEPTED_RISKS, GENERATED_PAGE_SPECS } from './spec-generated';
 import { FilterBar } from './components/FilterBar';
 import { PaginationBar } from './components/PaginationBar';
 import { BlueprintGalleryPage, type BlueprintDiagramItem } from './components/BlueprintGalleryPage';
@@ -429,7 +430,8 @@ export default function App() {
             open={prdOpen}
             onClose={() => setPrdOpen(false)}
             activePageId={activePage}
-            pageSpecs={PAGE_SPECS}
+            pageSpecs={{ ...PAGE_SPECS, ...GENERATED_PAGE_SPECS }}
+            acceptedRisks={ACCEPTED_RISKS}
             roles={ROLES}
             currentRoleId={roleId}
             projectTitle="企业业务工作台"

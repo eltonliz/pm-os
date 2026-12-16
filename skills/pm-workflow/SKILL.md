@@ -5,7 +5,7 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 
 # PM Workflow — Spec 驱动的端到端总控编排流水线
 
-> 核心原则：**在用户当前任意工作目录开箱即用。用确定性脚本（`domain_match` → `spec_lint` → `spec_to_prd` → `gen_attack_tests` → `render_prd`）替代靠人工和提示词祈祷的质量控制，只在 3 个真正需要人拍板的决策点暂停。**
+> 核心原则：**在用户当前任意工作目录开箱即用。用确定性脚本（`domain_match` → `spec_lint` → `spec_to_prd` → `gen_attack_tests` → `render_prd`）替代靠人工和提示词祈祷的质量控制，仅在「Stage 0 访谈建档 + 3 个核心阶段拍板点」暂停请 PM 决策。**
 
 ## 1. Stage 0：个性化需求访谈门禁（选择题优先 + 「其他」自由输入）
 
@@ -38,9 +38,9 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 - **存量项目优先提基线**：若当前目录已有源码/SQL/OpenAPI，先跑 `../pm-change/scripts/baseline_extract.py . -o docs/00-discover/baseline.spec.yaml` 生成基线。
 - **行业底座仅作护栏与积木**：执行 `../pm-prd/scripts/domain_match.py "<业务关键词>"` 提取对应领域的**防呆红线（资损/并发/越权）与可选参考模块**，严禁反向覆盖用户在 Stage 0 确定的个性化需求或强塞被裁掉的模块。
 
-## 2. 六阶段流水线、硬过关门禁与 3 个选择题拍板点
+## 2. 六阶段流水线、硬过关门禁与「Stage 0 + 3 个拍板点」
 
-每进入一阶段先展示一行进度条（如 `[███░░░] Stage 3/6：独立红队并行评审`），前一阶段未满足过关门禁不得强行跳入下一阶段。**所有 3 个拍板点均优先调用原生单选/多选题工具（自动带「其他」自由输入）让 PM 一键拍板：**
+每进入一阶段先展示一行进度条（如 `[███░░░] Stage 3/6：独立红队并行评审`），前一阶段未满足过关门禁不得强行跳入下一阶段。**Stage 0 需求访谈建档后，工程边界与阶段裁决均汇总到以下 3 个拍板点，优先调用原生单选/多选题工具让 PM 一次拍板：**
 
 1. **Stage 1：个性化探索、7 层常识盲区扫描与范围切片**（`pm-discover` + `pm-plan` → `docs/00-discover/`、`docs/01-plan/`）
    - *按定制模式对标*：
@@ -49,9 +49,9 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
    - *7 层常识盲区探测 & 多端声明*：对照 `../pm-discover/references/system-common-sense.yml`（L0~L6）扫描可能遗漏的系统地基（如登录/多租户/通知/配置/日志），并明确是否需要多系统/多端架构（`systems`：如运营后台 + 租户后台 + H5）。
    - *过关门禁*：沉淀《个性化定制宣言（`custom_mode` / `systems` / `user_custom_features` / `excluded_standard_modules`）》、AI 反推并经确认的北极星+护栏指标、VCU 闭环与 `Out of Scope`。
    - **★ 拍板点 ①（选择题）**：用单选/多选题请 PM 确认 `P0` 自定义范围、勾选需补入的 7 层常识盲区（或显式排除）、以及核心方案分歧（支持点「其他」补充独创需求）。
-2. **Stage 2：冻结业务基线（完整 Spec-IR + 五类图）**（`pm-prd` → `docs/02-prd/`）
-   - *黄金第一步（冻结业务基线）*：先写紧凑完整的 `*.spec.yaml`（**必须同步补齐主数据、单据主子表、算法公式、财务三单/分录口径、量化 SLA 与真回滚，承诺的能力必须落成实体/用例或写入 `out_of_scope`**）→ 跑 `spec_lint.py` 清零 P0 错误 → 编译含**全部 5 类图（业务功能树 / 跨角色泳道流程图 / 系统数据流架构图 / 主子表 ER 图 / 状态机图）**的完整 PRD，并**默认调用 `diagram-design` Skill** 生成高保真独立 HTML/SVG 图表至 `docs/02-prd/diagrams/`。
-   - *过关门禁*：`spec_lint.py` 退出码 `0`（0 个 P0 错误），五类图齐全，标题承诺无缺口。
+2. **Stage 2：冻结业务基线（完整 Spec-IR + 六类纯中文 SVG 视图）**（`pm-prd` → `docs/02-prd/`）
+   - *黄金第一步（冻结业务基线）*：先写紧凑完整的 `*.spec.yaml`（**必须同步补齐主数据、单据主子表、算法公式、财务三单/分录口径、量化 SLA 与真回滚，承诺的能力必须落成实体/用例或写入 `out_of_scope`**）→ 跑 `spec_lint.py` 清零 P0 错误 → 运行 `spec_to_prd.py` 编译含**全部 6 类纯中文 `.svg` 矢量图（业务功能树 / 跨角色泳道流程图 / 核心交互时序图 / 系统数据流架构图 / 核心实体 ER 图 / 状态机流转图）**的完整 PRD（也可默认调用 `diagram-design` Skill 精绘同源 SVG 并内嵌 Markdown 与离线 HTML PRD）。
+   - *过关门禁*：`spec_lint.py` 退出码 `0`（0 个 P0 错误），六类图齐全并直接嵌入 Markdown，标题承诺无缺口。
 3. **Stage 3：独立只读评审团（4 常驻 + 2 按需）+ 攻击面收敛**（`pm-redteam` → `docs/03-redteam/`）
    - *执行*：并行拉起 4 个常驻只读 Subagent（`redteam-breaker` / `redteam-bypasser` / `arch-reviewer` / `ux-reviewer`），AI 需求追加 `ai-eval-reviewer`、强监管 B 端追加 `compliance-reviewer`。
    - **★ 拍板点 ②**：请 PM 对 `P0` 漏洞逐条拍板 → 回写 `*.spec.yaml` 并重跑 `spec_lint.py` 冻结最终业务基线。
@@ -66,7 +66,7 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
    - **Step ⑦ `ui-ux-pro-max` 高保真打磨**：核查窄屏防换行、图表整数刻度、对比度与截断对齐，截图留证无瑕后再进拍板点。
    - **★ 拍板点 ③**：按 `LIGHT / STANDARD / HEAVY` 批量收敛反馈（`STANDARD+` 走 `pm-change` 生成 Delta 三方同步）。
 6. **Stage 6：全量确定性编译 + HTML PRD 与洁净研发交接包**（`pm-handoff` → `docs/06-handoff/`）
-   - *过关门禁*：运行 `spec_to_prd.py` 与 `build_handoff.py` 编译完整 Markdown/HTML PRD、OpenAPI 3.0.3、状态机 Guard、适配单文件/工程栈的《研发交接说明》及防复发复盘规则；**交接前必须清理 `scripts/` 下的过程一次性修补脚本（如 `apply_*.py`）与无真实后端代码时的空壳 `prototype/backend/`**，确保仓库交付目录洁净。
+   - *过关门禁*：运行 `spec_to_prd.py`（自动先校验 lint 并写入源规格 SHA256 指纹）与 `build_handoff.py --strict`（Quick 档使用 `--quick-prd`）编译完整 Markdown/HTML PRD、OpenAPI 3.0.3、TS 状态机 Guard、适配单文件/React 栈的《研发交接说明》及防复发规则；**交接前必须清理 `scripts/` 下的过程一次性修补脚本（如 `apply_*.py`）、`docs/` 下多余脚本与无真实后端代码时的空壳 `prototype/backend/`**，确保仓库交付目录洁净。
 
 ## 3. 中途切入与跳步规则
 

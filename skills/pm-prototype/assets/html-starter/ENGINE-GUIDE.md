@@ -1,4 +1,4 @@
-# PM-OS 4.0 单文件零构建企业级底座使用指南（`prototype-shell.html`）
+# PM-OS 单文件零构建企业级底座使用指南（`prototype-shell.html`）
 
 > 目标：直接产出像标杆一样**双击即用、零 CORS 白屏、真数据联动、企业级桌面质感**的 `prototype/index.html`，彻底告别“测试展板式假原型”。
 

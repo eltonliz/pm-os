@@ -17,8 +17,8 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
    - **禁止测试控件泄露到主界面**：`四态模拟下拉（normal/loading/empty/error）` 与按钮旁蓝色 `?` 调试徽标 **严禁常驻企业顶栏或默认工作区**，仅允许通过 `?pm_qa=1` URL 参数或收进右侧 PRD 抽屉底部折叠调试区展示。
    - **黄金分步施工（防缺地基、防旧骨架偷懒）**：严禁遇到已有原型时“只修 Bug 不补页面与交互”。按「先冻结业务基线与账务守恒公式 → 对标标杆冻结完整页面总账（含 `blueprint`、基础资料、主单据增删改与报表配置）→ 搭全局框架 → 按业务闭环分批补齐每页完整 CRUD（含编辑更新、多 SKU 加行、真 `<input type="file">` 与多行校验）→ 补异常与四维权限 → 多角色走查 → 用 `ui-ux-pro-max` 高保真打磨」依次落地。
 3. **可选工程栈（保证 `dist/index.html` 双击可离线打开）**：
-   - `--stack react`：复用 `assets/react-starter/`（已配 `base: './'`、内联打包脚本 `inline-dist.mjs`、`ErrorBoundary`、`UseCaseBadge` 以及完整企业级套件：**`PrdDrawer.tsx`**（纯中文业务化 + 前置条件/后置结果/下一步去哪/异常与解决方案）、**`BlueprintGalleryPage.tsx`**（6 类矢量图可视化切换与缩放，禁止用 6 张文字卡片敷衍）、**`FilterBar.tsx`**（关键词+多维筛选+查询+重置）、**`PaginationBar.tsx`**（标准表格分页）、**`MobilePhoneFrame.tsx`**（H5/小程序 390px 居中手机壳与底部 Tab 导航））。`npm run build` 必须将 JS/CSS 内联进单文件 `dist/index.html` 确保双击 `file://` 零 CORS 白屏。
-   - `--stack vue`：复用 `assets/vue-resilience/`（Vue 3 + Element Plus），同样禁止默认渲染外露测试控制条，并内置同规格 `PrdDrawer`。
+   - `--stack react`：复用 `assets/react-starter/`（已配 `base: './'`、内联打包脚本 `inline-dist.mjs`、`spec-generated.ts` 真实导入、以及完整企业级套件：**`PrdDrawer.tsx`**、**`BlueprintGalleryPage.tsx`**、**`FilterBar.tsx`**、**`PaginationBar.tsx`**、**`MobilePhoneFrame.tsx`**）。`npm run build` 必须将 JS/CSS 内联进单文件 `dist/index.html` 确保双击 `file://` 零 CORS 白屏。
+   - `--stack vue`：提供 `assets/vue-resilience/` 异常兜底与用例锚点基础组件（`ErrorBoundary.vue`、`UseCaseBadge.vue`、`useSafeAsync.ts` 等），适用于已有 Vue 3 工程增量嵌入；如需开箱即用的完整企业套件（含 `PrdDrawer`/`FilterBar`/`PaginationBar`/`MobilePhoneFrame`），优先选用默认单文件 HTML 壳或 React 栈。
 4. **诚实的全栈分流（禁止伪全栈与空壳 `backend/`）**：
    - **默认纯前端迷你内核**：在浏览器里跑真算法、真状态机与 `localStorage` 持久化，**严禁创建**空壳 `prototype/backend/`（红队 Pytest 放 `docs/03-redteam/test_spec_attacks.py`）。
    - **仅当显式指定 `--with-backend`**：才从 `assets/backend/`（参考 `references/backend-sim-standards.yml`）初始化 FastAPI + SQLite 后端，且**前端所有读写操作必须真实 `fetch` 后端 API**（严禁后端写个玩具表应付 `pytest` 而前端自顾自读 `localStorage`）。

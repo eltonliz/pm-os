@@ -507,6 +507,11 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> List[st
         sec_kws = [str(k) for k in (rule.get("secondary_keywords") or [])]
         rule_domain = str(rule.get("domain", "")).lower()
 
+        # 若 Spec 显式声明了 domains，跳过无关跨领域规则（保留 AI 显式上下文及高危资金/多租户约束）
+        if declared_domains and rule_domain and rule_domain not in declared_domains:
+            if not ((rule_domain == "ai_product" and is_ai_product) or rule_domain in ("payment", "saas")):
+                continue
+
         # AI 专属断言（如 DOM-AI-03/04）仅在 AI 产品或显式 AI 上下文下触发，避免“引用/自动执行/知识库”误杀传统业务 PRD
         if rule_domain == "ai_product" and not is_ai_product:
             ai_explicit = any(_match_keyword(k, signal_text) for k in ("llm", "大模型", "rag", "agent", "prompt", "aigc", "mcp", "function calling", "向量检索"))
@@ -681,7 +686,7 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
     if not proto_dir.exists() or not proto_dir.is_dir():
         report.add(
             "PROTO-DIR-01",
-            "P1",
+            "P0",
             str(proto_dir),
             f"指定的原型目录不存在：{proto_dir}",
             "确认 --prototype-dir 路径是否正确。",
@@ -742,6 +747,33 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 "原型内嵌 PRD_PAGE_SPECS 缺少结构化交互行为表或字段字典",
                 "参照 html-starter/prototype-shell.html 为所有页面补全 4-Tab 页面级规格。",
             )
+        from html.parser import HTMLParser
+        html_only = re.split(r"<script\b", (proto_dir / "index.html").read_text(encoding="utf-8", errors="ignore"), maxsplit=1)[0]
+        class _TagGuard(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+                self.errors = []
+            def handle_starttag(self, tag, attrs):
+                if tag in ("div", "main", "aside", "header", "nav", "section"):
+                    self.stack.append((tag, self.getpos()[0]))
+            def handle_endtag(self, tag):
+                if tag in ("div", "main", "aside", "header", "nav", "section"):
+                    if not self.stack or self.stack[-1][0] != tag:
+                        top = self.stack[-1] if self.stack else ("EMPTY", 0)
+                        self.errors.append(f"line {self.getpos()[0]} </{tag}> mismatches <{top[0]}>@{top[1]}")
+                    else:
+                        self.stack.pop()
+        tg = _TagGuard()
+        tg.feed(html_only)
+        if tg.errors or tg.stack:
+            report.add(
+                "PROTO-DOM-01",
+                "P0",
+                str(proto_dir / "index.html"),
+                f"单文件原型 HTML 骨架存在未闭合或错位布局标签：{(tg.errors or tg.stack)[:2]}",
+                "修复 <main>/<aside>/<div> 闭合嵌套，防止抽屉或侧栏塌陷到视口下方。",
+            )
     elif (proto_dir / "package.json").exists():
         # React/Vue 工程栈：同步强制检查工程级 PRD 抽屉、多端显式切换与离线 dist 单文件可开性
         if "PrdDrawer" not in joined_proto or (
@@ -760,7 +792,7 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
             if re.search(r'<script[^>]+src=["\']\.?/assets/', dist_txt) or re.search(r'<link[^>]+href=["\']\.?/assets/', dist_txt):
                 report.add(
                     "PROTO-FILE-01",
-                    "P1",
+                    "P0",
                     str(dist_html),
                     "React 打包产物 dist/index.html 仍外链 ./assets/ JS/CSS，双击 file:// 会因 CORS 白屏",
                     "在 package.json build 中接入 react-starter/inline-dist.mjs 内联打包产物为单文件。",
@@ -826,33 +858,6 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 f"Spec 声明了 {len(systems_decl)} 个系统/端，但原型顶栏未检测到显式系统切换器（hdr-system-select / currentSystem）",
                 "在顶栏增加系统/端切换下拉，让评审人 1 键切换运营后台与工作台/H5。",
             )
-        from html.parser import HTMLParser
-        html_only = (proto_dir / "index.html").read_text(encoding="utf-8").split("<script>")[0]
-        class _TagGuard(HTMLParser):
-            def __init__(self):
-                super().__init__()
-                self.stack = []
-                self.errors = []
-            def handle_starttag(self, tag, attrs):
-                if tag in ("div", "main", "aside", "header", "nav", "section"):
-                    self.stack.append((tag, self.getpos()[0]))
-            def handle_endtag(self, tag):
-                if tag in ("div", "main", "aside", "header", "nav", "section"):
-                    if not self.stack or self.stack[-1][0] != tag:
-                        top = self.stack[-1] if self.stack else ("EMPTY", 0)
-                        self.errors.append(f"line {self.getpos()[0]} </{tag}> mismatches <{top[0]}>@{top[1]}")
-                    else:
-                        self.stack.pop()
-        tg = _TagGuard()
-        tg.feed(html_only)
-        if tg.errors or tg.stack:
-            report.add(
-                "PROTO-DOM-01",
-                "P0",
-                str(proto_dir / "index.html"),
-                f"单文件原型 HTML 骨架存在未闭合或错位布局标签：{(tg.errors or tg.stack)[:2]}",
-                "修复 <main>/<aside>/<div> 闭合嵌套，防止抽屉或侧栏塌陷到视口下方。",
-            )
 
     # 反向一致性校验：Spec page_ledger <-> 原型 MENU_TREE / 路由页面 ID
     meta_obj = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
@@ -887,7 +892,7 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
     for m_uc in missing:
         report.add(
             "PROTO-COV-01",
-            "P1",
+            "P0",
             f"prototype/{m_uc}",
             f"原型代码中未检测到 P0 用例 '{m_uc}' 的 data-uc / ucId 锚点",
             f"在对应页面操作按钮上绑定 data-uc=\"{m_uc}\"（单文件 HTML 抽屉会自动高亮联动）。",
@@ -988,6 +993,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="PM-OS Spec IR 确定性静态校验器（图论+引用+行业红线）")
     ap.add_argument("spec", help="输入 *.spec.yaml 文件路径")
     ap.add_argument("--prototype-dir", default="", help="可选：原型目录路径，校验 P0 UC data-uc 覆盖率")
+    ap.add_argument("--strict", action="store_true", help="严格模式：存在任一 P0 或 P1 告警即返回退出码 1")
     ap.add_argument("--json", action="store_true", help="输出结构化 JSON 报告")
     args = ap.parse_args()
 
@@ -1021,6 +1027,8 @@ def main() -> int:
                 print(f"  {icon} [{f['code']}][{f['severity']}] {f['location']} — {f['message']}")
                 if f["fix_hint"]:
                     print(f"       ↳ 修复建议：{f['fix_hint']}")
+    if args.strict:
+        return 1 if (report.p0_count > 0 or report.p1_count > 0) else 0
     return 1 if report.p0_count > 0 else 0
 
 

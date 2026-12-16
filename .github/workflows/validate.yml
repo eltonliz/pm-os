@@ -272,9 +272,13 @@ jobs:
           python3 skills/pm-redteam/scripts/gen_attack_tests.py skills/pm-prd/assets/example-ai-enterprise-rag-agent.spec.yaml --playwright-out /tmp/ai_rt.spec.ts --pytest-out /tmp/test_ai_rt.py
           python3 -m py_compile /tmp/test_rt.py /tmp/test_ai_rt.py && test -s /tmp/rt.spec.ts && test -s /tmp/ai_rt.spec.ts && test -s /tmp/delta.md
 
-          # Verify v3.3.0 engines: pitfall_engine, change_scope_guard, doc_ingest
-          PM_OS_HOME=/tmp/pm-pit-test python3 scripts/pitfall_engine.py --add --stage prototype --mistake "test_mistake" --rule "test_rule" --pattern "FORBIDDEN_TEST_TOK" --pattern-type forbidden_regex --target prototype_jsx
-          PM_OS_HOME=/tmp/pm-pit-test python3 scripts/pitfall_engine.py --brief --stage prototype | grep -q "PIT-001"
+          # Verify v3.3.1 hardened engines: pitfall_engine, change_scope_guard, doc_ingest, spec_to_prd sha256, build_handoff --strict/--quick-prd
+          PM_OS_HOME=/tmp/pm-pit-test python3 scripts/pitfall_engine.py --project-root /tmp/pm-pit-test --add --stage prototype --mistake "test_mistake" --rule "test_rule" --pattern "FORBIDDEN_TEST_TOK" --pattern-type forbidden_regex --target prototype_jsx
+          PM_OS_HOME=/tmp/pm-pit-test python3 scripts/pitfall_engine.py --project-root /tmp/pm-pit-test --brief --stage prototype | grep -q "PIT-001"
+          PM_OS_HOME=/tmp/pm-pit-test python3 scripts/pitfall_engine.py --add --scope global --confirm-global --stage prototype --mistake "g_m" --rule "g_r"
+          python3 skills/pm-prd/scripts/spec_to_prd.py skills/pm-prd/assets/example-order-refund-points.spec.yaml -o /tmp/sha-prd.md --tests-out /tmp/sha-tests.json
+          grep -q "源规格指纹" /tmp/sha-prd.md && grep -q "source_spec_sha256" /tmp/sha-tests.json
+          python3 skills/pm-handoff/scripts/build_handoff.py --quick-prd skills/pm-prd/assets/prd-quick-template.md -o /tmp/quick-ho.md && test -s /tmp/quick-ho.md
           python3 skills/pm-domain-learn/scripts/doc_ingest.py docs/ -o /tmp/learn-rep.md && test -s /tmp/learn-rep.md
-          rm -rf /tmp/pm-pit-test /tmp/learn-rep.md
+          rm -rf /tmp/pm-pit-test /tmp/learn-rep.md /tmp/sha-prd.md /tmp/sha-tests.json /tmp/quick-ho.md
           echo "All CLI, Spec Engine, Brownfield Diff, RedTeam & Hook regression tests passed!"

@@ -17,7 +17,7 @@ import re
 import shutil
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 
 MONEY_FIELD_RE = re.compile(r"(amount|price|fee|balance|cost|money|fen|yuan|pay|refund|total)", re.IGNORECASE)
 
@@ -32,12 +32,11 @@ if _PRD_SCRIPTS.exists() and str(_PRD_SCRIPTS) not in sys.path:
 from yaml_lite import loads_yaml
 
 
-def build_handoff_markdown(spec: Dict[str, Any], spec_path: Path, project_root: Path) -> str:
-    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
-    title = meta.get("title", "未命名需求")
-    version = meta.get("version", "v1.0")
-    today = dt.date.today().isoformat()
-
+def _scan_project_checks(
+    project_root: Path,
+    spec_path: Optional[Path] = None,
+    quick_prd: Optional[Path] = None,
+) -> Tuple[List[Tuple[str, bool]], str]:
     proto_dir = project_root / "prototype"
     is_singlefile = (proto_dir / "index.html").exists() and not (proto_dir / "package.json").exists()
     has_guard = (proto_dir / "src" / "spec-generated.ts").exists()
@@ -52,7 +51,6 @@ def build_handoff_markdown(spec: Dict[str, Any], spec_path: Path, project_root: 
     stray_doc_scripts = [p for p in stray_doc_scripts if "03-redteam" not in p.parts]
     stray_backend = (proto_dir / "backend").is_dir() and not (proto_dir / "backend" / "main.py").exists()
 
-    # 若 docs/02-prd/diagrams/*.svg 存在且 06-handoff 下有 PRD*.md，自动同步 diagrams/*.svg 防止 06-handoff 断链
     handoff_dir = project_root / "docs" / "06-handoff"
     src_diag_dir = project_root / "docs" / "02-prd" / "diagrams"
     if handoff_dir.is_dir() and src_diag_dir.is_dir() and any(handoff_dir.glob("PRD*.md")):
@@ -71,22 +69,77 @@ def build_handoff_markdown(spec: Dict[str, Any], spec_path: Path, project_root: 
                     break
 
     workspace_clean = (not stray_scripts) and (not stray_doc_scripts) and (not stray_backend) and (not broken_handoff_links)
-    checks = [
-        ("Spec-IR 规格", spec_path.exists()),
-        ("HTML PRD", any((project_root / "docs" / "06-handoff").glob("*.html")) if (project_root / "docs" / "06-handoff").is_dir() else False),
-        ("OpenAPI 契约", (project_root / "docs" / "06-handoff" / "openapi.yaml").exists()),
-        ("状态机 Guard", has_guard),
-        ("可运行原型", (proto_dir / "index.html").exists() if is_singlefile else proto_dir.is_dir()),
-        ("目录洁净", workspace_clean),
-    ]
-    check_line = " ｜ ".join(f"{'✅' if ok else '⚠️ 需关注'} {name}" for name, ok in checks)
+    has_html_prd = any(handoff_dir.glob("*.html")) if handoff_dir.is_dir() else False
+
+    if quick_prd is not None:
+        checks: List[Tuple[str, bool]] = [
+            ("Quick 一页纸 PRD", quick_prd.exists()),
+            ("HTML PRD", has_html_prd),
+            ("目录洁净", workspace_clean),
+        ]
+    else:
+        redteam_dir = project_root / "docs" / "03-redteam"
+        demo_dir = project_root / "docs" / "05-demo"
+        has_redteam = redteam_dir.is_dir() and (any(redteam_dir.glob("*.md")) or any(redteam_dir.glob("*.json")))
+        has_demo = demo_dir.is_dir() and any(demo_dir.glob("*.md"))
+        checks = [
+            ("Spec-IR 规格", bool(spec_path and spec_path.exists())),
+            ("HTML PRD", has_html_prd),
+            ("OpenAPI 契约", (handoff_dir / "openapi.yaml").exists()),
+            ("状态机 Guard", has_guard),
+            ("红队/测试用例", has_redteam),
+            ("可运行原型", (proto_dir / "index.html").exists() if is_singlefile else proto_dir.is_dir()),
+            ("Demo 验收报告", has_demo),
+            ("目录洁净", workspace_clean),
+        ]
 
     if is_singlefile:
         launch_cmd = "`open prototype/index.html`（双击直开零构建单文件；或 `python3 -m http.server 5173 --directory prototype`）"
-    else:
+    elif proto_dir.is_dir():
         launch_cmd = "`cd prototype && npm install && npm run dev`（或双击离线打包单文件 `prototype/dist/index.html`）" + (
             "（后端：`cd prototype/backend && python3 main.py`）" if (proto_dir / "backend" / "main.py").exists() else ""
         )
+    else:
+        launch_cmd = "纯文档方案（未生成交互原型）"
+    return checks, launch_cmd
+
+
+def build_quick_handoff_markdown(quick_prd: Path, project_root: Path) -> Tuple[str, List[str]]:
+    checks, launch_cmd = _scan_project_checks(project_root, quick_prd=quick_prd)
+    failed = [name for name, ok in checks if not ok]
+    check_line = " ｜ ".join(f"{'✅' if ok else '⚠️ 需关注'} {name}" for name, ok in checks)
+    today = dt.date.today().isoformat()
+    raw_txt = quick_prd.read_text(encoding="utf-8", errors="ignore")
+    h1_m = re.search(r"^#\s+(.+)$", raw_txt, re.MULTILINE)
+    title = h1_m.group(1).strip() if h1_m else quick_prd.stem
+    ac_lines = [ln.strip() for ln in raw_txt.splitlines() if re.match(r"^\s*[-*]\s*\[[ x]\]", ln, re.IGNORECASE)]
+    lines = [
+        f"# {title} — Quick 档研发与测试交接说明",
+        "",
+        f"> 生成日期：`{today}` ｜ 需求卡片：`{quick_prd.name}` ｜ 模式：Quick 快闪档（无需完整 Spec-IR）",
+        "",
+        "## 1. 交付产物齐套性检查与本地启动",
+        f"- **齐套性扫描**：{check_line}",
+        f"- **原型/文档入口**：{launch_cmd}",
+        "",
+        "## 2. QA 核心验收检查项（提取自一页纸 PRD）",
+    ]
+    lines.extend(ac_lines or ["- [ ] 对照一页纸 PRD 的异常四元组与灰度开关逐条回归"])
+    lines.append("")
+    return "\n".join(lines), failed
+
+
+def build_handoff_markdown_with_status(spec: Dict[str, Any], spec_path: Path, project_root: Path) -> Tuple[str, List[str]]:
+    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+    title = meta.get("title", "未命名需求")
+    version = meta.get("version", "v1.0")
+    today = dt.date.today().isoformat()
+    proto_dir = project_root / "prototype"
+    is_singlefile = (proto_dir / "index.html").exists() and not (proto_dir / "package.json").exists()
+
+    checks, launch_cmd = _scan_project_checks(project_root, spec_path=spec_path)
+    failed = [name for name, ok in checks if not ok]
+    check_line = " ｜ ".join(f"{'✅' if ok else '⚠️ 需关注'} {name}" for name, ok in checks)
 
     lines: List[str] = [
         f"# {title} 研发与测试交接说明（{version}）",
@@ -185,24 +238,22 @@ def build_handoff_markdown(spec: Dict[str, Any], spec_path: Path, project_root: 
     if not oos:
         lines.append("- 无")
 
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n", failed
+
+
+def build_handoff_markdown(spec: Dict[str, Any], spec_path: Path, project_root: Path) -> str:
+    md, _ = build_handoff_markdown_with_status(spec, spec_path, project_root)
+    return md
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="从 Spec IR 自动编译《研发与测试交接说明》")
-    ap.add_argument("spec", help="输入 *.spec.yaml 路径")
+    ap = argparse.ArgumentParser(description="从 Spec IR 或 Quick PRD 自动编译《研发与测试交接说明》")
+    ap.add_argument("spec", nargs="?", default="", help="输入 *.spec.yaml 路径（Quick 档可使用 --quick-prd 代替）")
+    ap.add_argument("--quick-prd", default="", help="Quick 档一页纸 PRD 路径（无需 *.spec.yaml）")
     ap.add_argument("-o", "--output", required=True, help="输出 Markdown 路径")
     ap.add_argument("--project-root", help="项目根目录（用于齐套性扫描，默认自动从输出/当前目录推断）")
+    ap.add_argument("--strict", action="store_true", help="严格交接门禁：任一齐套项缺失或目录不洁净则返回退出码 1")
     args = ap.parse_args()
-
-    spec_path = Path(args.spec).resolve()
-    if not spec_path.exists():
-        print(f"❌ 找不到 Spec 文件: {spec_path}", file=sys.stderr)
-        return 1
-    spec = loads_yaml(spec_path.read_text(encoding="utf-8"))
-    if not isinstance(spec, dict):
-        print("❌ Spec 根节点必须为映射对象", file=sys.stderr)
-        return 1
 
     out = Path(args.output).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -215,8 +266,34 @@ def main() -> int:
                 inferred = parent
                 break
         proj_root = inferred or Path.cwd()
-    out.write_text(build_handoff_markdown(spec, spec_path, proj_root), encoding="utf-8")
+
+    if args.quick_prd and not args.spec:
+        qpath = Path(args.quick_prd).resolve()
+        if not qpath.exists():
+            print(f"❌ 找不到 Quick PRD 文件: {qpath}", file=sys.stderr)
+            return 1
+        md_text, failed = build_quick_handoff_markdown(qpath, proj_root)
+    elif args.spec:
+        spec_path = Path(args.spec).resolve()
+        if not spec_path.exists():
+            print(f"❌ 找不到 Spec 文件: {spec_path}", file=sys.stderr)
+            return 1
+        spec = loads_yaml(spec_path.read_text(encoding="utf-8"))
+        if not isinstance(spec, dict):
+            print("❌ Spec 根节点必须为映射对象", file=sys.stderr)
+            return 1
+        md_text, failed = build_handoff_markdown_with_status(spec, spec_path, proj_root)
+    else:
+        print("❌ 请提供 <feature.spec.yaml> 或使用 --quick-prd <Quick-PRD.md>", file=sys.stderr)
+        return 1
+
+    out.write_text(md_text, encoding="utf-8")
     print(f"✅ 已编译研发与测试交接说明: {out}")
+    if failed:
+        print(f"⚠️ 齐套性缺失/待处理项：{', '.join(failed)}")
+        if args.strict:
+            print("❌ 严格交接门禁未通过（--strict），已阻断完成。", file=sys.stderr)
+            return 1
     return 0
 
 

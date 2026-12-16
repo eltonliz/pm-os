@@ -14,7 +14,7 @@
 │   /pm-run（先选择题访谈+合理性体检，再端到端串联全链路）                     │
 │   /pm-brainstorm · /pm-prd · /pm-redteam · /pm-prototype · /pm-qa         │
 │   /pm-change（变更裁判+范围锁+快照） · /pm-learn（多格式学习诊断报告）       │
-│   /pm-pitfalls（自动避坑指南） · /pm-handoff · /pm-save · /pm-upgrade        │
+│   /pm-pitfalls（项目默认P1/确认升全局） · /pm-handoff（--strict/--quick-prd）│
 ├───────────────────────────────────────────────────────────────────────────┤
 │ Layer 2: Subagents（6 个隔离上下文只读专家评审官：4 常驻 + 2 按需）          │
 │   常驻：redteam-breaker · redteam-bypasser · arch-reviewer · ux-reviewer   │
@@ -94,7 +94,7 @@ AI 会自动识别新项目/存量项目及普通软件/AI 产品形态、检索
 | `/pm-qa` / “模拟人工测试 / 测一遍原型” | Playwright 真浏览器 6 项冒烟 + 探索性真人乱点剧本（狂点/脏数据/弱网/截图留证） | `docs/05-demo/` |
 | `/pm-change` / “需求改了 / 报 Bug” | 变更裁判拦截破坏闭环 + `change_scope_guard.py` 范围锁防误伤 + 三端同源重编 | `docs/99-changes/` |
 | `/pm-learn` / “学习这份文档” | 多格式（Word/Excel/PPT/XMind/MD/代码）解析 + 5 板块学习与闭环诊断报告 | `docs/00-discover/` |
-| `/pm-pitfalls` / “避坑指南” | 查看/沉淀全局与项目避坑红线（错一次后事前注入 + 事后正则自动拦截） | `~/.pm-os/pitfalls.yml` |
+| `/pm-pitfalls` / “避坑指南” | 查看/沉淀避坑红线（默认项目级 P1；确认后可升全局或正则自动拦截） | `PITFALLS.yml` / `~/.pm-os/` |
 | `/pm-handoff` / “导出 HTML PRD” | 交付物完整性核验 + 单文件交互式 HTML PRD + 技术评审级研发交接包 | `docs/06-handoff/` |
 | `/pm-save` / “保存记忆 / 今天先到这” | 去重提炼常青主记忆 `MEMORY.md`（≤200行）+ 按日期追加当日工作日志 | `docs/99-memory/` |
 | `/pm-upgrade` / “升级 pm-os” | 检查远端新版、一键更新本机全端插件/Skills，或开启 24h 自动更新 | 本机插件与 IDE 目录 |
@@ -115,7 +115,7 @@ AI 会自动识别新项目/存量项目及普通软件/AI 产品形态、检索
 
 ## 💎 PM-OS 3.3 核心硬实力
 
-1. **Spec-IR 确定性编译引擎（告别 AI 写水词）**：Standard/Deep 档先产结构化 `*.spec.yaml`，经 `spec_lint.py` 自动做图论死锁/孤岛/活锁检测、中间态超时检查、正逆事件配对和 19 条行业/AI/强监管 B 端红线断言，再一键编译 Markdown/HTML PRD、OpenAPI 3.0.3、TypeScript 状态机 Guard 与 QA 测试集。
+1. **Spec-IR 同源与严格门禁（告别 AI 写水词）**：`spec_to_prd.py` 编译前自动跑通 `spec_lint.py` 并为 PRD / OpenAPI / TS / JSON 写入源 Spec SHA256 指纹；React 栈直接 `import spec-generated.ts`，单文件 HTML 同步执行 `PROTO-DOM-01`（P0 标签配平）与 `PROTO-COV-01`（P0 锚点覆盖率），交付支持 `--strict` 阻断缺项与 Quick 档 `--quick-prd` 出口。
 2. **普通软件 & AI 产品双轨 PRD 模板**：除 Quick/Standard/Deep 三档外，内置 AI 产品专版 `prd-ai-template.md` 与 `ai_spec` 工程区块（模型路由降级、RAG 检索权限、Agent 工具确认、Token SLA 与数据飞轮），兼顾大厂跨团队治理与研发可编码细节。
 3. **Brownfield 存量改版不靠肉眼猜**：`baseline_extract.py` 自动扫描 OpenAPI / SQL DDL / Prisma / TS Interface / 路由与 `data-uc` 生成存量基线（复杂 Java/Go 存量项目配合 `pm-domain-learn` 人工语义补全），`spec_diff.py` 精确算出影响半径与 `LIGHT/STANDARD/HEAVY` 变更定级。
 4. **真·独立 6 角色评审团（4 常驻 + 2 按需）+ 可执行攻击测试**：4 个常驻只读 Subagent + 2 个按需专家（`ai-eval-reviewer` AI 评测安全官、`compliance-reviewer` 行业合规审计官）隔离上下文输出 5 要素漏洞清单，并由 `gen_attack_tests.py` 编译 Playwright 与 Pytest 攻击代码去打原型（需本机启动原型前后端与 Node.js/Playwright 环境）。
