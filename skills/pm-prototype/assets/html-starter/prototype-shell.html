@@ -981,7 +981,7 @@
           const items = l2.items.filter(i => visibleSet.has(i.id));
           if (!items.length) return '';
           return `<div class="mt-2"><div class="px-2.5 py-1 text-[11px] font-semibold text-slate-400 uppercase">${esc(l2.label)}</div>` +
-            items.map(i => `<button onclick="navigateTo('${i.id}')" class="nav-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-slate-700 hover:bg-slate-50 ${state.activeTab === i.id ? 'active' : ''}"><i data-lucide="${i.icon || 'file'}" class="w-3.5 h-3.5"></i><span class="truncate">${esc(i.label)}</span></button>`).join('') +
+            items.map(i => `<button data-nav-id="${i.id}" onclick="navigateTo('${i.id}')" class="nav-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-slate-700 hover:bg-slate-50 ${state.activeTab === i.id ? 'active' : ''}"><i data-lucide="${i.icon || 'file'}" class="w-3.5 h-3.5"></i><span class="truncate">${esc(i.label)}</span></button>`).join('') +
             `</div>`;
         }).join('');
         return gHtml ? `<div class="mb-2"><div class="px-2 py-1 text-xs font-semibold text-slate-800 flex items-center gap-1.5"><i data-lucide="${l1.icon || 'folder'}" class="w-3.5 h-3.5 text-blue-700"></i>${esc(l1.label)}</div>${gHtml}</div>` : '';

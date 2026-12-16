@@ -65,8 +65,8 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
    - **Step ⑥ 多角色场景走查**：打开 `prototype/index.html` 逐角色真点击验证所有 `P0` 用例，断言零控制台报错、零红字账实差异、零越权残留与 `F5` 刷新持久化（严禁填“已接入状态机”敷衍过关）。
    - **Step ⑦ `ui-ux-pro-max` 高保真打磨**：核查窄屏防换行、图表整数刻度、对比度与截断对齐，截图留证无瑕后再进拍板点。
    - **★ 拍板点 ③**：按 `LIGHT / STANDARD / HEAVY` 批量收敛反馈（`STANDARD+` 走 `pm-change` 生成 Delta 三方同步）。
-6. **Stage 6：全量确定性编译 + HTML PRD 与研发交接包**（`pm-handoff` → `docs/06-handoff/`）
-   - *过关门禁*：运行 `spec_to_prd.py` 与 `build_handoff.py` 编译完整 Markdown/HTML PRD、OpenAPI 3.0.3、状态机 Guard、适配单文件/工程栈的《研发交接说明》及防复发复盘规则。
+6. **Stage 6：全量确定性编译 + HTML PRD 与洁净研发交接包**（`pm-handoff` → `docs/06-handoff/`）
+   - *过关门禁*：运行 `spec_to_prd.py` 与 `build_handoff.py` 编译完整 Markdown/HTML PRD、OpenAPI 3.0.3、状态机 Guard、适配单文件/工程栈的《研发交接说明》及防复发复盘规则；**交接前必须清理过程一次性修补脚本（如 `scripts/apply_*.py`）与无真实后端代码时的空壳 `prototype/backend/`**，确保仓库交付目录洁净。
 
 ## 3. 中途切入与跳步规则
 

@@ -93,6 +93,19 @@ AI 会自动识别新项目/存量项目及普通软件/AI 产品形态、检索
 | `/pm-change` / “需求改了 / 报 Bug” | Brownfield 基线提取 + `spec_diff.py` 影响面定级 + OpenSpec Delta 变更包 | `docs/99-changes/` |
 | `/pm-handoff` / “导出 HTML PRD” | 交付物完整性核验 + 单文件交互式 HTML PRD + 技术评审级研发交接包 | `docs/06-handoff/` |
 | `/pm-save` / “保存记忆 / 今天先到这” | 去重提炼常青主记忆 `MEMORY.md`（≤200行）+ 按日期追加当日工作日志 | `docs/99-memory/` |
+| `/pm-upgrade` / “升级 pm-os” | 检查远端新版、一键更新本机全端插件/Skills，或开启 24h 自动更新 | 本机插件与 IDE 目录 |
+
+---
+
+## 🔄 让团队/外部用户随作者自动升级
+
+1. **Claude Code Marketplace 原生自动更新（最推荐）**：
+   - 用户通过 `/plugin marketplace add eltonliz/pm-os` + `/plugin install pm-os` 安装后，可在 `/plugin` → **Marketplaces** → `pm-os-marketplace` 中打开 **Auto-update** 开关；
+   - 作者每次发布新版时同步递增 `VERSION` / `plugin.json` / `marketplace.json` 的版本号并推送 GitHub，Claude Code 会在启动时自动拉取同步。
+2. **Antigravity / Cursor / Codex / Trae 一键与 24h 自动升级**：
+   - 安装时加 `--auto-update` 参数：`curl -fsSL https://raw.githubusercontent.com/eltonliz/pm-os/main/install.sh | bash -s -- --auto-update`
+   - 或在已安装插件后对 AI 说一句 `/pm-upgrade --enable-auto`（会在 `~/.pm-os-update.json` 开启自动同步开关）。
+   - 开启后内置的 `hooks/update_check.py` 会每隔 **24 小时** 静默对比一次 GitHub `VERSION`（2 秒超时，离线零卡顿），检测到新版即在后台自动更新全部已安装插件与技能目录，下一对话直接生效；未开启时仅在有新版本时提醒一行，绝不擅自覆写用户文件。
 
 ---
 

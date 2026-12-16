@@ -13,13 +13,14 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 2. **默认推荐栈：`html-singlefile`（零构建单文件企业级 HTML，首选）**：
    - 直接基于 `assets/html-starter/prototype-shell.html`（及规范 `assets/html-starter/ENGINE-GUIDE.md`）生成 `prototype/index.html`：
    - **双击 `file://` 直接可用**（Tailwind 3.4 + Lucide + Chart.js UMD，零 ES Module / CORS 白屏，自带 `localStorage` 持久化与顶栏一键重置）。
-   - **内置企业级内核、多端切换、流程图页与工程级 4-Tab 内嵌 PRD 抽屉**：`64px` 桌面顶栏（Omnibox 万能搜索、多系统/端切换器 `SYSTEMS >= 2` 自动显现、Scope 自动锁定、待办角标、RBAC 角色切换）+ `248px` 3级菜单树（**工作台下必须包含交互式「全链路业务流程图 (`blueprint`)」页面**）+ 多页签面包屑 + 统一高密度表格（防换行挤压、搜索焦点保留、脱敏 CSV 导出）+ 表单防连点与脏拦截 + 单据双向溯源（`openDocTrace`）+ **工程级 4-Tab 内嵌 PRD 抽屉**（支持 `宽屏/窄屏` 切换，每页填全 `actions` 交互行为表、`sevenStates` 兜底态、完整 `fields` 字典、`bizRules`+`transitions`+`errorCodes`、`rbac`+`acList`）。
+   - **内置企业级内核、多端显式切换、流程图页与工程级 4-Tab 内嵌 PRD 抽屉**：`64px` 桌面顶栏（Omnibox 万能搜索、多系统/端切换器 `meta.systems.length >= 2` 时强制显式显现、Scope 自动锁定、待办角标、RBAC 角色切换）+ `248px` 3级菜单树（`data-nav-id` 锚点，工作台下包含 `blueprint` 交互流程图）+ 多页签面包屑 + 统一高密度表格（防换行挤压、搜索焦点保留、脱敏 CSV 导出）+ 表单防连点（写按钮带 `data-uc-action="UC-xxx"`）+ 单据双向溯源（`openDocTrace`）+ **工程级 4-Tab 内嵌 PRD 抽屉**（深色标题栏、`宽屏/窄屏`、`导出 MD`、7 角色 RBAC 矩阵与可勾选 AC Checklist）。
+   - **禁止测试控件泄露到主界面**：`四态模拟下拉（normal/loading/empty/error）` 与按钮旁蓝色 `?` 调试徽标 **严禁常驻企业顶栏或默认工作区**，仅允许通过 `?pm_qa=1` URL 参数或收进右侧 PRD 抽屉底部折叠调试区展示。
    - **黄金分步施工（防缺地基、防旧骨架偷懒）**：严禁遇到已有原型时“只修 Bug 不补页面与交互”。按「先冻结业务基线与账务守恒公式 → 对标标杆冻结完整页面总账（含 `blueprint`、基础资料、主单据增删改与报表配置）→ 搭全局框架 → 按业务闭环分批补齐每页完整 CRUD（含编辑更新、多 SKU 加行、真 `<input type="file">` 与多行校验）→ 补异常与四维权限 → 多角色走查 → 用 `ui-ux-pro-max` 高保真打磨」依次落地。
-3. **可选工程栈（推荐可插拔分层）**：
-   - `--stack react`：复用 `assets/react-starter/`（已配 `base: './'`、Tailwind、Vite、`UseCaseBadge`、`ErrorBoundary`）与 `assets/react-kit/`；推荐按 `src/contracts/`（TS 契约与 `spec-generated.ts`）+ `src/adapters/sim/`（本地持久化仿真）+ `src/adapters/real/`（真实 API 占位）分层，便于研发平滑切生产。
-   - `--stack vue`：复用 `assets/vue-resilience/`（Vue 3 + Element Plus）。
-4. **诚实的全栈分流（禁止伪全栈两张皮）**：
-   - **默认纯前端迷你内核**：在浏览器里跑真算法、真状态机与 `localStorage` 持久化，**不创建**空壳 `backend/`。
+3. **可选工程栈（保证 `dist/index.html` 双击可离线打开）**：
+   - `--stack react`：复用 `assets/react-starter/`（已配 `base: './'`、内联打包脚本 `inline-dist.mjs`、`ErrorBoundary`、`UseCaseBadge` 及标杆级 **`react-kit/PrdDrawer.tsx`**）。`npm run build` 必须将 JS/CSS 内联进单文件 `dist/index.html` 确保双击 `file://` 零 CORS 白屏；同时按 `src/contracts/` + `src/adapters/sim/` 分层便于研发平滑切生产。
+   - `--stack vue`：复用 `assets/vue-resilience/`（Vue 3 + Element Plus），同样禁止默认渲染外露测试控制条，并内置同规格 `PrdDrawer`。
+4. **诚实的全栈分流（禁止伪全栈与空壳 `backend/`）**：
+   - **默认纯前端迷你内核**：在浏览器里跑真算法、真状态机与 `localStorage` 持久化，**严禁创建**空壳 `prototype/backend/`（红队 Pytest 放 `docs/03-redteam/test_spec_attacks.py`）。
    - **仅当显式指定 `--with-backend`**：才从 `assets/backend/`（参考 `references/backend-sim-standards.yml`）初始化 FastAPI + SQLite 后端，且**前端所有读写操作必须真实 `fetch` 后端 API**（严禁后端写个玩具表应付 `pytest` 而前端自顾自读 `localStorage`）。
 
 ## 2. 必须落地的 6 项企业级硬标准
@@ -29,7 +30,7 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 3. **动态聚合与真实算法**：Dashboard KPI、待办角标、库存/余额/对账差异必须由 Store 实时聚合计算，**严禁写死静态数字或差异文案**；提交按钮带 Loading 防连点锁，状态转换走 `canTransition()` 并写审计日志。
 4. **四维 RBAC 真实生效**：`ROLE_ADMIN` 拥有全局管理与可见权限（绝不可因硬编码被挡在门外）；切换不同角色时实时裁剪菜单、过滤 Scope、脱敏成本/隐私字段（含 CSV 导出）并拦截制审冲突。
 5. **逼真业务种子数据**：每张核心表预置 `5~10` 条覆盖多状态的逼真记录（含关联上下游单据链），严禁 `Lorem ipsum`、`测试123`、`张三李四`。
-6. **绑定 `data-uc` 与通过 `spec_lint.py` 反向一致门禁**：为所有 `P0` 用例的业务操作按钮挂载 `data-uc="UC-xxx"`，并确保所有 `page_ledger` 页面 ID 均落地到 `MENU_TREE` / 路由中，通过 `spec_lint.py --prototype-dir prototype/`（含 `PROTO-DOM-01` HTML 标签配对、`PROTO-LEDGER-01` 反向页面一致、`PROTO-FLOW-01`、`PROTO-PRD-01` 全部 0 错）。
+6. **绑定 `data-uc` / `data-uc-action` / `data-nav-id` 与通过 `spec_lint.py` 反向一致门禁**：为所有 `P0` 用例绑定 `data-uc="UC-xxx"`，核心写按钮绑定 `data-uc-action="UC-xxx"`，左侧导航绑定 `data-nav-id="<pageId>"`，并确保通过 `spec_lint.py --prototype-dir prototype/`（`PROTO-DOM-01`、`PROTO-LEDGER-01`、`PROTO-FILE-01`、`PROTO-SYS-01`、`PROTO-FLOW-01`、`PROTO-PRD-01` 全部 0 错）。
 
 ## 3. 反假原型红线（触发即返工）
 

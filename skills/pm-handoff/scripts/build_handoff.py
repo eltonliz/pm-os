@@ -46,19 +46,23 @@ def build_handoff_markdown(spec: Dict[str, Any], spec_path: Path, project_root: 
         except OSError:
             has_guard = False
 
+    stray_scripts = list((project_root / "scripts").glob("apply_*.py")) if (project_root / "scripts").is_dir() else []
+    stray_backend = (proto_dir / "backend").is_dir() and not (proto_dir / "backend" / "main.py").exists()
+    workspace_clean = (not stray_scripts) and (not stray_backend)
     checks = [
         ("Spec-IR 规格", spec_path.exists()),
         ("HTML PRD", any((project_root / "docs" / "06-handoff").glob("*.html")) if (project_root / "docs" / "06-handoff").is_dir() else False),
         ("OpenAPI 契约", (project_root / "docs" / "06-handoff" / "openapi.yaml").exists()),
         ("状态机 Guard", has_guard),
         ("可运行原型", (proto_dir / "index.html").exists() if is_singlefile else proto_dir.is_dir()),
+        ("目录洁净", workspace_clean),
     ]
-    check_line = " ｜ ".join(f"{'✅' if ok else '⚠️ 缺'} {name}" for name, ok in checks)
+    check_line = " ｜ ".join(f"{'✅' if ok else '⚠️ 需关注'} {name}" for name, ok in checks)
 
     if is_singlefile:
         launch_cmd = "`open prototype/index.html`（双击直开零构建单文件；或 `python3 -m http.server 5173 --directory prototype`）"
     else:
-        launch_cmd = "`cd prototype && npm install && npm run dev`" + (
+        launch_cmd = "`cd prototype && npm install && npm run dev`（或双击离线打包单文件 `prototype/dist/index.html`）" + (
             "（后端：`cd prototype/backend && python3 main.py`）" if (proto_dir / "backend" / "main.py").exists() else ""
         )
 

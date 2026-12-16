@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""
+PM-OS 非阻塞版本更新检测 Hook（24h 冷却 + 2s 超时 + 零报错退出）
+- 默认仅做 24h 一次的轻量提示，绝不静默覆盖或阻塞用户当前回合；
+- 若用户安装时开启了 `--auto-update`（~/.pm-os-update.json 中 auto_update=true），
+  检测到新版后在独立后台子进程中静默拉取升级，下一会话自动生效。
+"""
+from __future__ import annotations
+
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
+
+try:
+    import pm_os_update as upd
+except Exception:
+    raise SystemExit(0)
+
+
+def main() -> int:
+    try:
+        st = upd.load_state()
+        now = int(time.time())
+        last_ts = int(st.get("last_check_ts") or 0)
+        local_ver = upd.read_local_version(PLUGIN_ROOT)
+
+        if now - last_ts < upd.CHECK_TTL_SEC:
+            return 0
+
+        st["last_check_ts"] = now
+        try:
+            remote_ver = upd.fetch_remote_version(timeout=2.0)
+            st["latest_version"] = remote_ver
+        except Exception:
+            upd.save_state(st)
+            return 0
+        upd.save_state(st)
+
+        if not upd.is_newer(remote_ver, local_ver):
+            return 0
+
+        if st.get("auto_update"):
+            updater = PLUGIN_ROOT / "scripts" / "pm_os_update.py"
+            if updater.exists():
+                subprocess.Popen(
+                    [sys.executable, str(updater), "--apply", "--quiet"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                print(f"✨ [PM-OS] 检测到新版 v{remote_ver}（当前 v{local_ver}），已在后台自动更新，新会话自动生效。")
+        else:
+            print(f"🆕 [PM-OS] 发现新版本 v{remote_ver}（当前 v{local_ver}），输入 /pm-upgrade 可一键升级并可开启自动更新。")
+    except Exception:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

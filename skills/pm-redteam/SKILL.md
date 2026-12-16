@@ -49,8 +49,9 @@ description: 独立视角红队对抗审查、跨角色联合评审（架构/UX/
 ```bash
 python3 <本Skill目录>/scripts/gen_attack_tests.py docs/02-prd/<需求名>.spec.yaml \
   --playwright-out prototype/tests/redteam.spec.ts \
-  --pytest-out prototype/backend/test_spec_attacks.py
+  --pytest-out docs/03-redteam/test_spec_attacks.py
 ```
+> 注：默认将 Pytest 攻击套件生成到 `docs/03-redteam/test_spec_attacks.py`；仅当显式启用 `--with-backend` 真实全栈联调时才输出至 `prototype/backend/test_spec_attacks.py`。
 
 ## 4. 分级输出与闭环回写
 

@@ -7,6 +7,7 @@ param(
     [string]$Repo = $(if ($env:PM_OS_REPO) { $env:PM_OS_REPO } else { "eltonliz/pm-os" }),
     [string]$Branch = $(if ($env:PM_OS_BRANCH) { $env:PM_OS_BRANCH } else { "main" }),
     [switch]$All,
+    [switch]$AutoUpdate,
     [switch]$DryRun,
     [switch]$Uninstall
 )
@@ -30,6 +31,8 @@ $PmOsSkills = @(
     "pm-prd",
     "pm-prototype",
     "pm-redteam",
+    "pm-run",
+    "pm-upgrade",
     "pm-ux",
     "pm-workflow"
 )
@@ -42,7 +45,8 @@ $PmOsCommands = @(
     "pm-qa.md",
     "pm-redteam.md",
     "pm-run.md",
-    "pm-save.md"
+    "pm-save.md",
+    "pm-upgrade.md"
 )
 $PmOsAgents = @(
     "ai-eval-reviewer.md",

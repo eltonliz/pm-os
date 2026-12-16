@@ -714,6 +714,41 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 "原型内嵌 PRD_PAGE_SPECS 缺少结构化交互行为表或字段字典",
                 "参照 html-starter/prototype-shell.html 为所有页面补全 4-Tab 页面级规格。",
             )
+    elif (proto_dir / "package.json").exists():
+        # React/Vue 工程栈：同步强制检查工程级 PRD 抽屉、多端显式切换与离线 dist 单文件可开性
+        if "PrdDrawer" not in joined_proto or (
+            "导出 MD" not in joined_proto and "导出完整 MD" not in joined_proto
+        ) or ("PRD_PAGE_SPECS" not in joined_proto and "pageSpecs" not in joined_proto):
+            report.add(
+                "PROTO-PRD-01",
+                "P1",
+                str(proto_dir),
+                "React/Vue 工程原型缺少标杆级 4-Tab PrdDrawer（含结构化页面规格、导出 MD 与权限矩阵）",
+                "复用 skills/pm-prototype/assets/react-kit/PrdDrawer.tsx 并补全每页 PRD_PAGE_SPECS。",
+            )
+        dist_html = proto_dir / "dist" / "index.html"
+        if dist_html.exists():
+            dist_txt = dist_html.read_text(encoding="utf-8", errors="ignore")
+            if re.search(r'<script[^>]+src=["\']\.?/assets/', dist_txt) or re.search(r'<link[^>]+href=["\']\.?/assets/', dist_txt):
+                report.add(
+                    "PROTO-FILE-01",
+                    "P1",
+                    str(dist_html),
+                    "React 打包产物 dist/index.html 仍外链 ./assets/ JS/CSS，双击 file:// 会因 CORS 白屏",
+                    "在 package.json build 中接入 react-starter/inline-dist.mjs 内联打包产物为单文件。",
+                )
+
+    meta_obj = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+    systems_decl = [s for s in (meta_obj.get("systems") or []) if isinstance(s, dict)]
+    if len(systems_decl) >= 2:
+        if "hdr-system-select" not in joined_proto and "currentSystem" not in joined_proto:
+            report.add(
+                "PROTO-SYS-01",
+                "P1",
+                str(proto_dir),
+                f"Spec 声明了 {len(systems_decl)} 个系统/端，但原型顶栏未检测到显式系统切换器（hdr-system-select / currentSystem）",
+                "在顶栏增加系统/端切换下拉，让评审人 1 键切换运营后台与工作台/H5。",
+            )
         from html.parser import HTMLParser
         html_only = (proto_dir / "index.html").read_text(encoding="utf-8").split("<script>")[0]
         class _TagGuard(HTMLParser):

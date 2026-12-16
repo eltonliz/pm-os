@@ -102,11 +102,16 @@ def generate_playwright_spec(spec: Dict[str, Any]) -> str:
         title = str(uc.get("title", ""))
         test_name_lit = json.dumps(f"[{uc_id}] 验收卡锚点与交互路径存在：{title}", ensure_ascii=False)
         ui_target = str(uc.get("ui_target", ""))
+        ui_target_lit = json.dumps(ui_target, ensure_ascii=False)
         lines.extend(
             [
                 f"  test({test_name_lit}, async ({{ page }}) => {{",
                 "    await page.goto(QA_URL, { waitUntil: 'networkidle' });",
                 f"    // 目标锚点: {ui_target}",
+                f"    const navBtn = page.locator(`[data-nav-id=\"${{{ui_target_lit}}}\"]`).first();",
+                "    if (await navBtn.count() > 0 && await navBtn.isVisible()) {",
+                "      await navBtn.click();",
+                "    }",
                 f"    const badge = page.locator(`[data-uc=\"${{{uc_id_lit}}}\"]`).first();",
                 "    await expect(badge).toBeAttached();",
                 "  });",
@@ -126,6 +131,12 @@ def generate_playwright_spec(spec: Dict[str, Any]) -> str:
                         "    const pageErrors: string[] = [];",
                         "    page.on('pageerror', (err) => pageErrors.push(err.message));",
                         "    await page.goto(QA_URL, { waitUntil: 'networkidle' });",
+                        f"    const navBtn = page.locator(`[data-nav-id=\"${{{ui_target_lit}}}\"]`).first();",
+                        "    if (await navBtn.count() > 0 && await navBtn.isVisible()) {",
+                        "      await navBtn.click();",
+                        "    } else {",
+                        f"      await page.evaluate((pid) => {{ (window as any).navigateTo?.(pid); }}, {ui_target_lit});",
+                        "    }",
                         f"    const anchor = page.locator(`[data-uc=\"${{{uc_id_lit}}}\"]`).first();",
                         "    await expect(anchor).toBeAttached();",
                         f"    const actionBtn = page.locator(`[data-uc-action=\"${{{uc_id_lit}}}\"]`).first();",

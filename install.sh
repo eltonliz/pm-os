@@ -15,18 +15,21 @@ BRANCH="${PM_OS_BRANCH:-main}"
 INSTALL_ALL=false
 DRY_RUN=false
 UNINSTALL=false
+AUTO_UPDATE=false
 
 for arg in "$@"; do
   case "$arg" in
     --all) INSTALL_ALL=true ;;
     --dry-run) DRY_RUN=true ;;
     --uninstall) UNINSTALL=true ;;
+    --auto-update) AUTO_UPDATE=true ;;
     -h|--help)
-      echo "用法: install.sh [--all] [--dry-run] [--uninstall]"
-      echo "  默认自动检测本机已安装的 AI IDE 目录并安装全部 12 个 PM Skills（Claude Code 同步安装 Commands + Subagents）。"
-      echo "  --all       : 强制安装到所有支持的全局 IDE 技能目录。"
-      echo "  --dry-run   : 仅预览将执行的操作，不修改任何文件。"
-      echo "  --uninstall : 从已安装的 IDE 目录卸载 PM-OS 的 pm-* Skills / Commands / Subagents。"
+      echo "用法: install.sh [--all] [--dry-run] [--auto-update] [--uninstall]"
+      echo "  默认自动检测本机已安装的 AI IDE 目录并安装全部 PM-OS Skills（Claude Code 同步安装 Commands + Subagents）。"
+      echo "  --all         : 强制安装到所有支持的全局 IDE 技能目录。"
+      echo "  --auto-update : 同步写入 ~/.pm-os-update.json 开启每 24h 自动后台检查升级。"
+      echo "  --dry-run     : 仅预览将执行的操作，不修改任何文件。"
+      echo "  --uninstall   : 从已安装的 IDE 目录卸载 PM-OS 的 pm-* Skills / Commands / Subagents。"
       exit 0
       ;;
     *)
@@ -47,6 +50,8 @@ PM_OS_SKILLS=(
   "pm-prd"
   "pm-prototype"
   "pm-redteam"
+  "pm-run"
+  "pm-upgrade"
   "pm-ux"
   "pm-workflow"
 )
@@ -60,6 +65,7 @@ PM_OS_COMMANDS=(
   "pm-redteam.md"
   "pm-run.md"
   "pm-save.md"
+  "pm-upgrade.md"
 )
 PM_OS_AGENTS=(
   "ai-eval-reviewer.md"
@@ -243,6 +249,16 @@ if [ -d "$HOME/.claude" ] || [ "$INSTALL_ALL" = true ]; then
     fi
   fi
 fi
+
+  # 同步保留 ~/.pm-os-updater/pm_os_update.py 供跨端自更新（并按 --auto-update 写入策略）
+  if [ -f "$SRC_ROOT/scripts/pm_os_update.py" ] && [ "$DRY_RUN" = false ]; then
+    mkdir -p "$HOME/.pm-os-updater"
+    cp "$SRC_ROOT/scripts/pm_os_update.py" "$HOME/.pm-os-updater/pm_os_update.py"
+    [ -f "$SRC_ROOT/VERSION" ] && cp "$SRC_ROOT/VERSION" "$HOME/.pm-os-updater/VERSION"
+    if [ "$AUTO_UPDATE" = true ]; then
+      python3 "$HOME/.pm-os-updater/pm_os_update.py" --enable-auto || true
+    fi
+  fi
 
 echo ""
 echo "💡 提示：本脚本安装 Skills / Rules / Commands / Subagents；如需完整 5 层原生插件（含 Hooks + Playwright/Context7 MCP）："
