@@ -5,15 +5,30 @@ description: 存量需求变更管理（Brownfield 基线提取 + 结构化 Spec
 
 # PM Change — Brownfield 基线提取、结构化 Diff 与变更影响控盘
 
-> 核心铁律：**存量改需求严禁靠“拍脑袋扫文档”猜影响面。必须先提取代码/Spec 真实基线 → 跑确定性 `spec_diff.py` 算出影响半径与自动定级 → 经 PM 确认后再三方同步（Spec → PRD/OpenAPI/TS → 原型/测试）。**
+> 核心铁律：**拒绝“用户说什么就盲目改什么，更严禁改 A 时误删改 B/C”。任何修改必须先经过意图与闭环裁决，改前锁定快照与白名单，改后 Spec → PRD → 原型 `PrdDrawer` 三端同源同步并通过 `change_scope_guard.py` 范围锁。**
 
-## 1. Step 1：存量项目先提取基线（无 `baseline.spec.yaml` 时必做）
+## 0. Step 0：修改意图表决裁判官（防越改越乱、先纠偏再动手）
+
+收到原型或文档修改意见时，**严禁直接动手改代码**，先做深度理解与三级裁决：
+- **🟢 安全微调**（改中文文案、调列顺序、加筛选条件/提示）：直接锁范围修改。
+- **🟡 结构同步**（增删字段、改校验/展示规则、调整页面流转）：明确受影响的 PRD 章节与 `PrdDrawer` 模块，确认后通过 Spec-IR 三端同源重编。
+- **🔴 破坏闭环/矛盾高危（必须先拦住）**：若用户指令会导致**状态机死胡同（如跳过审核直接发放）、删掉下游页面依赖字段、破坏制审分离或账务不守恒**：
+  1. **暂停执行**：先用大白话指出「如果直接这样改，具体哪个页面/流程会断链或对账不平」；
+  2. **给出 2 个双赢替代方案**（既满足用户真实意图，又保住业务闭环），由用户拍板；
+  3. **坚持保留风险口径时**：写入 `meta.accepted_risks`，并在修改后写入避坑指南。
+
+## 1. Step 1：改前建快照 + 提取存量基线
 
 运行本 Skill 自带的零依赖 Brownfield 基线提取器，自动扫描 OpenAPI 3.x / Swagger 2.0、SQL DDL、Prisma Schema、TS Interface、FastAPI/Express 路由与前端 `data-uc` 锚点：
 ```bash
 python3 <本Skill目录>/scripts/baseline_extract.py <现有项目目录> -o docs/00-discover/baseline.spec.yaml
 ```
 若项目已有上期 `*.spec.yaml`，直接以该文件作为 `baseline`。
+
+**修改原型或需求前必须先打快照，锁定允许改动范围（支持一键后悔药）：**
+```bash
+python3 <本Skill目录>/scripts/change_scope_guard.py snapshot --project-root . --label "<本次修改简述>"
+```
 
 ## 2. Step 2：结构化 Spec Diff 与硬性变更定级
 
@@ -41,5 +56,12 @@ python3 <本Skill目录>/scripts/spec_diff.py <baseline.spec.yaml> <target.spec.
 
 PM 确认 Delta 变更包后一次性闭环执行：
 1. 运行 `python3 ../pm-prd/scripts/spec_lint.py <target.spec.yaml>` 确认 **0 P0 阻断项**；
-2. 运行 `python3 ../pm-prd/scripts/spec_to_prd.py` 同步重编 Markdown/HTML PRD、OpenAPI 契约、TS Guard 与测试用例；
-3. 按 `spec_diff.py` 标出的 `affected_ui_targets` 精准更新原型页面并执行回归测试（`HEAVY` 变更同步重跑 `gen_attack_tests.py`）。
+2. 运行 `python3 ../pm-prd/scripts/spec_to_prd.py` **同源重编** Markdown/HTML PRD、OpenAPI 契约、`spec-generated.ts`（含 `GENERATED_PAGE_SPECS` 与 `ACCEPTED_RISKS`，确保删减字段/改规则时主 PRD 与原型抽屉 100% 同步）；
+3. 仅在本次允许改动的文件白名单内更新原型页面，并运行**外科手术范围锁**校验（防改 A 误伤/误删无关页面 B/C）：
+```bash
+python3 <本Skill目录>/scripts/change_scope_guard.py verify \
+  --project-root . --snapshot latest \
+  --allow "docs/02-prd/*,docs/06-handoff/*,prototype/src/spec-generated.ts,<本次目标页面文件>" \
+  --auto-restore-stray
+```
+如遇修改方向不如上一版，可执行 `change_scope_guard.py rollback --snapshot <id>` 一键恢复；通用型返工同步调用 `pitfall_engine.py --add` 沉淀进全局避坑指南。

@@ -121,7 +121,7 @@ jobs:
               assert ha == hb, f"Shared file drift detected: {a} != {b}"
 
           cmds = sorted((root / "commands").glob("pm-*.md"))
-          assert len(cmds) == 10, f"Expected 10 commands, found {len(cmds)}"
+          assert len(cmds) == 12, f"Expected 12 commands, found {len(cmds)}"
           for cmd in cmds:
               txt = cmd.read_text(encoding="utf-8")
               assert txt.startswith("---\n"), f"Missing frontmatter in {cmd}"
@@ -141,7 +141,7 @@ jobs:
               assert {"Write", "Edit", "Bash"}.issubset(set(disallowed)), f"Reviewer agent missing disallowedTools: {ag}"
 
           skills = sorted((root / "skills").glob("pm-*/SKILL.md"))
-          assert len(skills) == 14, f"Expected 14 skills, found {len(skills)}"
+          assert len(skills) == 15, f"Expected 15 skills, found {len(skills)}"
           major_minor = ".".join(ver_file.split(".")[:2])
           for doc_rel in ("README.md", "docs/ARCHITECTURE.md", "docs/USER-GUIDE.md"):
               doc_txt = (root / doc_rel).read_text(encoding="utf-8")
@@ -271,4 +271,10 @@ jobs:
           python3 skills/pm-redteam/scripts/gen_attack_tests.py skills/pm-prd/assets/example-order-refund-points.spec.yaml --playwright-out /tmp/rt.spec.ts --pytest-out /tmp/test_rt.py
           python3 skills/pm-redteam/scripts/gen_attack_tests.py skills/pm-prd/assets/example-ai-enterprise-rag-agent.spec.yaml --playwright-out /tmp/ai_rt.spec.ts --pytest-out /tmp/test_ai_rt.py
           python3 -m py_compile /tmp/test_rt.py /tmp/test_ai_rt.py && test -s /tmp/rt.spec.ts && test -s /tmp/ai_rt.spec.ts && test -s /tmp/delta.md
+
+          # Verify v3.3.0 engines: pitfall_engine, change_scope_guard, doc_ingest
+          PM_OS_HOME=/tmp/pm-pit-test python3 scripts/pitfall_engine.py --add --stage prototype --mistake "test_mistake" --rule "test_rule" --pattern "FORBIDDEN_TEST_TOK" --pattern-type forbidden_regex --target prototype_jsx
+          PM_OS_HOME=/tmp/pm-pit-test python3 scripts/pitfall_engine.py --brief --stage prototype | grep -q "PIT-001"
+          python3 skills/pm-domain-learn/scripts/doc_ingest.py docs/ -o /tmp/learn-rep.md && test -s /tmp/learn-rep.md
+          rm -rf /tmp/pm-pit-test /tmp/learn-rep.md
           echo "All CLI, Spec Engine, Brownfield Diff, RedTeam & Hook regression tests passed!"

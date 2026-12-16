@@ -33,6 +33,32 @@ IGNORE_DIRS = {".git", "node_modules", "__pycache__", "dist", "build", ".next", 
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 SPEC_LINT_PATH = PLUGIN_ROOT / "skills" / "pm-prd" / "scripts" / "spec_lint.py"
+PITFALL_ENGINE_PATH = PLUGIN_ROOT / "scripts" / "pitfall_engine.py"
+
+
+def _load_pitfall_mod():
+    if not PITFALL_ENGINE_PATH.exists():
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("pm_os_pitfall_engine", PITFALL_ENGINE_PATH)
+        if spec is None or spec.loader is None:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+
+
+def _guess_project_root(file_path: Path) -> Optional[Path]:
+    cur = file_path.parent
+    for _ in range(5):
+        if (cur / "docs").is_dir() or (cur / "prototype").is_dir():
+            return cur
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    return None
 
 
 def is_spec_file(path: Path) -> bool:
@@ -99,12 +125,19 @@ def inspect_prd(path: Path) -> List[str]:
                 open_fence = 0
     if open_fence != 0:
         warnings.append("检测到未闭合的 Markdown/Mermaid 代码块围栏")
+
+    pm = _load_pitfall_mod()
+    if pm is not None:
+        proj = _guess_project_root(path)
+        for pf in pm.scan_text_against_pitfalls(scan_text, stage="prd", target_kind="prd_md", project_root=proj):
+            warnings.append(pf["message"])
     return warnings
 
 
 def inspect_spec(path: Path) -> List[str]:
     if not path.exists() or not path.is_file() or not SPEC_LINT_PATH.exists():
         return []
+    warnings: List[str] = []
     try:
         spec = importlib.util.spec_from_file_location("pm_os_spec_lint", SPEC_LINT_PATH)
         if spec is None or spec.loader is None:
@@ -112,17 +145,25 @@ def inspect_spec(path: Path) -> List[str]:
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         report = mod.lint_spec(path)
-        if not report.findings:
-            return []
-        p0s = [f for f in report.findings if f["severity"] == "P0"]
-        top = (p0s or report.findings)[:5]
-        summary = [f"[{f['code']}][{f['severity']}] {f['location']}: {f['message']}" for f in top]
-        extra = f"（共 {report.p0_count} 个 P0 / {report.p1_count} 个 P1）"
-        if report.p0_count > 0:
-            return [f"Spec 静态校验未通过 {extra}：" + " | ".join(summary)]
-        return [f"Spec 存在 P1 优化建议 {extra}：" + " | ".join(summary)]
+        if report.findings:
+            p0s = [f for f in report.findings if f["severity"] == "P0"]
+            top = (p0s or report.findings)[:5]
+            summary = [f"[{f['code']}][{f['severity']}] {f['location']}: {f['message']}" for f in top]
+            extra = f"（共 {report.p0_count} 个 P0 / {report.p1_count} 个 P1）"
+            if report.p0_count > 0:
+                warnings.append(f"Spec 静态校验未通过 {extra}：" + " | ".join(summary))
+            else:
+                warnings.append(f"Spec 存在 P1 优化建议 {extra}：" + " | ".join(summary))
     except Exception as exc:
-        return [f"Spec YAML 解析或校验异常：{exc}"]
+        warnings.append(f"Spec YAML 解析或校验异常：{exc}")
+
+    pm = _load_pitfall_mod()
+    if pm is not None:
+        raw_txt = path.read_text(encoding="utf-8", errors="ignore")
+        proj = _guess_project_root(path)
+        for pf in pm.scan_text_against_pitfalls(raw_txt, stage="prd", target_kind="spec_yaml", project_root=proj):
+            warnings.append(pf["message"])
+    return warnings
 
 
 def inspect_target(path: Path) -> List[str]:
@@ -241,6 +282,11 @@ def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
         return {}
 
     msg = "[PM-OS 质量护栏自动检测] 存在待修复项：" + " || ".join(all_warns) + "。（非阻塞提示）"
+    pm = _load_pitfall_mod()
+    if pm is not None:
+        brief = pm.format_brief(stage="prd", project_root=cwd_path, limit=5)
+        if brief:
+            msg += "\n" + brief
     return {
         "injectSteps": [
             {

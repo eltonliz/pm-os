@@ -62,6 +62,13 @@ meta:
       owner_team: "支付渠道与法务"
       due_date: "上线前 T-5 工作日"
       fallback: "若延期则 Phase 1 降级为 T+1 人工对账冲正"
+  accepted_risks: # 可选：需求澄清/评审中已向用户提示风险但用户决定暂不调整的记录，将自动标注在 PRD 与原型抽屉中
+    - id: "RISK-001"
+      scene: "超限群发兜底策略"
+      user_decision: "用户要求首期暂不限制门店每日群发总次数"
+      risk: "高频触达客户易触发企业微信防骚扰限流或提升退订率"
+      suggestion: "建议上线后观察退订率 > 2% 时在配置中心开启每日群发频控上限"
+      ui_target: "mass-tasks" # 可选：关联页面锚点，留空则在全局与所有页面可见
 
 # 可选（当 meta.product_type: "ai" 时必填）：AI 产品工程规格，完整样例见 example-ai-enterprise-rag-agent.spec.yaml
 # ai_spec:

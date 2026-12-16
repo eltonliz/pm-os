@@ -24,7 +24,35 @@ if str(Path(__file__).resolve().parent) not in sys.path:
 from yaml_lite import loads_yaml
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
+PLUGIN_ROOT = SKILL_DIR.parent.parent
+PITFALL_ENGINE_PATH = PLUGIN_ROOT / "scripts" / "pitfall_engine.py"
 ASSERTIONS_FILE = SKILL_DIR / "references" / "domain-assertions.yml"
+
+
+def _scan_user_pitfalls(text: str, stage: str, target_kind: str, spec_path: Path, report: "LintReport") -> None:
+    if not PITFALL_ENGINE_PATH.is_file():
+        return
+    try:
+        import importlib.util
+        sp = importlib.util.spec_from_file_location("pm_os_pitfall_engine", PITFALL_ENGINE_PATH)
+        if sp is None or sp.loader is None:
+            return
+        pm = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(pm)
+        proj_root = spec_path.parent
+        for _ in range(4):
+            if (proj_root / "docs").is_dir() or (proj_root / "prototype").is_dir():
+                break
+            if proj_root.parent == proj_root:
+                break
+            proj_root = proj_root.parent
+        for pf in pm.scan_text_against_pitfalls(text, stage=stage, target_kind=target_kind, project_root=proj_root):
+            # PIT-BASE-01 / 04 already covered with richer messages by PROTO-LANG-01 / PROTO-DIAGRAM-01
+            if str(pf.get("code", "")).startswith("PIT-BASE-"):
+                continue
+            report.add(pf["code"], pf["severity"], f"{stage}:{target_kind}", pf["message"], "参照全局/项目避坑指南修复。")
+    except Exception:
+        pass
 
 PLACEHOLDER_RE = re.compile(r"\b(?:TODO|TBD|FIXME)\b|待补充|待完善|详见独立产物|详见单独文件")
 MONEY_FIELD_RE = re.compile(r"(?:amount|price|fee|balance|cost|money|yuan|fen|金额|余额|费用|单价|实付|退款额)", re.IGNORECASE)
@@ -647,7 +675,7 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> List[st
     return triggered
 
 
-def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: LintReport) -> Dict[str, Any]:
+def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: LintReport, spec_path: Path | None = None) -> Dict[str, Any]:
     p0_ucs = [str(u.get("id")) for u in (spec.get("use_cases") or []) if isinstance(u, dict) and str(u.get("priority", "")).upper() == "P0"]
     found_ucs: Set[str] = set()
     if not proto_dir.exists() or not proto_dir.is_dir():
@@ -784,6 +812,8 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                         f"数据列表页 {tf.name} 缺少标准企业级控件：{', '.join(missing_ctrl)}",
                         "复用 react-kit/FilterBar.tsx 与 PaginationBar.tsx 补齐查询、重置与分页。",
                     )
+            if spec_path is not None:
+                _scan_user_pitfalls(ui_text, stage="prototype", target_kind="prototype_jsx", spec_path=spec_path, report=report)
 
     meta_obj = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     systems_decl = [s for s in (meta_obj.get("systems") or []) if isinstance(s, dict)]
@@ -932,7 +962,8 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
                     "使用 spec_to_prd.py 重新编译，改为 ![图名](./diagrams/xxx.svg) 直接内嵌纯矢量图。",
                 )
 
-    proto_cov = check_prototype_coverage(spec, proto_dir, report) if proto_dir is not None else None
+    _scan_user_pitfalls(spec_path.read_text(encoding="utf-8", errors="ignore"), stage="prd", target_kind="spec_yaml", spec_path=spec_path, report=report)
+    proto_cov = check_prototype_coverage(spec, proto_dir, report, spec_path=spec_path) if proto_dir is not None else None
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
 
     report.stats = {

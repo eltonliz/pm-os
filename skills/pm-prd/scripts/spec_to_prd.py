@@ -192,6 +192,21 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
             out.append(f"- {item}")
         out.append("")
 
+    accepted_risks = [r for r in (meta.get("accepted_risks") or []) if isinstance(r, dict)]
+    if accepted_risks:
+        out.append("### ⚠️ 业务风险提示与后续优化建议（已告知风险台账）")
+        out.append("> 以下需求边界经评估存在一定业务或体验风险，因需求方确认本期按当前口径推进，特此在文档与原型抽屉同步标注建议，供评审与后续迭代参考。")
+        out.append("")
+        out.append("| 风险编号 | 需求场景与当前口径 | 潜在业务/合规风险 | 建议后续优化方案 | 关联页面 |")
+        out.append("| :--- | :--- | :--- | :--- | :--- |")
+        for idx, rk in enumerate(accepted_risks, 1):
+            rid = rk.get("id") or f"RISK-{idx:03d}"
+            out.append(
+                f"| `{_md_cell(rid)}` | **{_md_cell(rk.get('scene', '-'))}**：{_md_cell(rk.get('user_decision', '-'))} | "
+                f"{_md_cell(rk.get('risk', '-'))} | {_md_cell(rk.get('suggestion', '-'))} | `{_md_cell(rk.get('ui_target') or '全局')}` |"
+            )
+        out.append("")
+
     rollout = meta.get("rollout") or {}
     if isinstance(rollout, dict) and rollout:
         out.append("### 存量兼容、灰度开关与回滚方案")
@@ -1068,6 +1083,90 @@ def compile_typescript(spec: Dict[str, Any]) -> str:
         lines.append(f"  return ({sm_name}Transitions[from] || []).includes(to);")
         lines.append("}")
         lines.append("")
+
+    # 同源编译：导出 ACCEPTED_RISKS 与 GENERATED_PAGE_SPECS，确保修改 Spec-IR 后 PRD 与原型抽屉 100% 同步
+    accepted_risks_ts = [
+        {
+            "id": str(r.get("id") or f"RISK-{idx:03d}"),
+            "scene": str(r.get("scene") or ""),
+            "userDecision": str(r.get("user_decision") or ""),
+            "risk": str(r.get("risk") or ""),
+            "suggestion": str(r.get("suggestion") or ""),
+            "uiTarget": str(r.get("ui_target") or ""),
+        }
+        for idx, r in enumerate(meta.get("accepted_risks") or [], 1)
+        if isinstance(r, dict)
+    ]
+    lines.append("export interface SpecAcceptedRisk {")
+    lines.append("  id: string; scene: string; userDecision: string; risk: string; suggestion: string; uiTarget?: string;")
+    lines.append("}")
+    lines.append(f"export const ACCEPTED_RISKS: SpecAcceptedRisk[] = {json.dumps(accepted_risks_ts, ensure_ascii=False, indent=2)};")
+    lines.append("")
+
+    page_specs_map: Dict[str, Dict[str, Any]] = {}
+    for grp in spec.get("page_ledger") or []:
+        if not isinstance(grp, dict):
+            continue
+        for pg in grp.get("pages") or []:
+            if isinstance(pg, dict) and pg.get("id"):
+                pid = str(pg["id"])
+                page_specs_map[pid] = {
+                    "title": str(pg.get("name") or pid),
+                    "summary": str(pg.get("summary") or pg.get("description") or f"{pg.get('name', pid)}业务办理页面"),
+                    "actions": [],
+                    "exceptions": [],
+                    "fields": [],
+                    "bizRules": [],
+                    "acList": [],
+                }
+    for uc in spec.get("use_cases") or []:
+        if not isinstance(uc, dict):
+            continue
+        pid = str(uc.get("ui_target") or "").strip()
+        if not pid:
+            continue
+        bucket = page_specs_map.setdefault(
+            pid,
+            {"title": pid, "summary": "", "actions": [], "exceptions": [], "fields": [], "bizRules": [], "acList": []},
+        )
+        ex_list = [ex for ex in (uc.get("exceptions") or []) if isinstance(ex, dict)]
+        first_ex = ex_list[0] if ex_list else {}
+        bucket["actions"].append(
+            {
+                "btn": str(uc.get("title") or uc.get("id")),
+                "trigger": f"在「{bucket['title']}」触发执行",
+                "precondition": "；".join(str(x) for x in (uc.get("preconditions") or [])) or "满足角色权限与单据状态要求",
+                "result": "；".join(str(x) for x in (uc.get("postconditions") or [])) or "单据状态更新并记录日志",
+                "postcondition": "；".join(str(x) for x in (uc.get("postconditions") or [])) or "单据状态更新并记录日志",
+                "nextStep": str(uc.get("next_step") or "刷新当前页面状态并展示最新结果"),
+                "errorDisplay": str(first_ex.get("user_message") or "") if first_ex else "",
+                "solution": str(first_ex.get("solution") or first_ex.get("handling") or "") if first_ex else "",
+            }
+        )
+        for ex in ex_list:
+            bucket["exceptions"].append(
+                {
+                    "scene": str(ex.get("scenario") or "业务异常"),
+                    "display": str(ex.get("user_message") or ex.get("handling") or "操作失败，请核对后重试"),
+                    "solution": str(ex.get("solution") or ex.get("handling") or "按提示修正后重新提交"),
+                }
+            )
+        for fld in uc.get("input_fields") or []:
+            if isinstance(fld, dict):
+                bucket["fields"].append(
+                    {
+                        "label": str(fld.get("label") or fld.get("name") or "-"),
+                        "type": str(fld.get("type") or "文本"),
+                        "required": "必填" if fld.get("required") else "选填",
+                        "source": str(fld.get("source") or "用户输入"),
+                        "rule": str(fld.get("rule") or "-"),
+                    }
+                )
+        for ac in uc.get("acceptance_criteria") or []:
+            bucket["acList"].append(str(ac))
+
+    lines.append(f"export const GENERATED_PAGE_SPECS: Record<string, any> = {json.dumps(page_specs_map, ensure_ascii=False, indent=2)};")
+    lines.append("")
 
     return "\n".join(lines)
 

@@ -68,6 +68,15 @@ export interface PrdRoleMeta {
   allowedPages?: string[];
 }
 
+export interface PrdAcceptedRiskItem {
+  id?: string;
+  scene: string;
+  userDecision: string;
+  risk: string;
+  suggestion: string;
+  uiTarget?: string;
+}
+
 export interface PrdDrawerProps {
   open: boolean;
   onClose: () => void;
@@ -77,6 +86,7 @@ export interface PrdDrawerProps {
   currentRoleId?: string;
   activeUcId?: string | null;
   projectTitle?: string;
+  acceptedRisks?: PrdAcceptedRiskItem[];
   onNavigate?: (pageId: string) => void;
 }
 
@@ -91,6 +101,7 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
   currentRoleId = '',
   activeUcId = null,
   projectTitle = '企业级原型',
+  acceptedRisks = [],
   onNavigate,
 }) => {
   const [tab, setTab] = useState<PrdTabKey>('page');
@@ -129,6 +140,10 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
       solution: e.handle,
     }))),
   ];
+
+  const pageRisks = (acceptedRisks || []).filter(
+    (rk) => !rk.uiTarget || rk.uiTarget === '全局' || rk.uiTarget === activePageId,
+  );
 
   const handleExportMd = () => {
     const mdSections = Object.entries(pageSpecs)
@@ -248,6 +263,19 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
           </div>
           {spec.summary && <div className="text-[11px] text-slate-600 mt-1 leading-relaxed">{spec.summary}</div>}
         </div>
+
+        {pageRisks.length > 0 && (
+          <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 space-y-1.5 text-[11px]">
+            <div className="font-semibold text-amber-900">⚠️ 业务风险提示与后续优化建议（{pageRisks.length} 项）</div>
+            {pageRisks.map((rk, idx) => (
+              <div key={rk.id || idx} className="pt-1 border-t border-amber-200/70 first:border-t-0 first:pt-0 space-y-0.5">
+                <div className="font-medium text-amber-950">{rk.scene}：{rk.userDecision}</div>
+                <div className="text-rose-700">风险说明：{rk.risk}</div>
+                <div className="text-slate-700">建议方案：{rk.suggestion}</div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {tab === 'page' && (
           <div className="space-y-3.5">
