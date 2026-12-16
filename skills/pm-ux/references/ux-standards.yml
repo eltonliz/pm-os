@@ -4,6 +4,10 @@
 # ============================================
 version: "4.0.0"
 
+visual_design_engine:
+  primary_skill: "ui-ux-pro-max"
+  guidance: "默认激活 ui-ux-pro-max 选择行业匹配风格、配色、字体层级与图表规范，确保对比度 >= 4.5:1、focus-visible 与 reduced-motion"
+
 enterprise_workspace_shell:
   topbar: "64px 固定白底顶栏：品牌徽标 + 万能 Omnibox 搜索（菜单与单号直达） + 组织/Scope 切换 + 待办角标 + 右侧联动 PRD 抽屉开关 + RBAC 角色切换 + 重置数据"
   sidebar: "248px 左侧 3 级可折叠菜单树（L1 -> L2 -> L3）+ 角色可见页数徽章；<1024px 自动切换抽屉"

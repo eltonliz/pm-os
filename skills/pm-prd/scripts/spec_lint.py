@@ -286,6 +286,26 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
     evt_map = {str(e.get("id")): e for e in (spec.get("events") or []) if isinstance(e, dict) and e.get("id")}
     sm_ids = {str(s.get("id")) for s in (spec.get("state_machines") or []) if isinstance(s, dict) and s.get("id")}
 
+    # 0. 实体幂等键与字段一致性和父子关系校验
+    ent_ids = {str(e.get("id")) for e in (spec.get("entities") or []) if isinstance(e, dict) and e.get("id")}
+    for ent in spec.get("entities") or []:
+        if not isinstance(ent, dict) or not ent.get("id"):
+            continue
+        eid = str(ent["id"])
+        fnames = {str(f.get("name")) for f in (ent.get("fields") or []) if isinstance(f, dict) and f.get("name")}
+        idem = str(ent.get("idempotency_key") or "").strip()
+        if idem and re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", idem) and idem not in fnames:
+            report.add(
+                "ENT-KEY-FIELD-01",
+                "P1",
+                f"entities.{eid}.idempotency_key",
+                f"实体 '{eid}' 声明的幂等键字段 '{idem}' 未在 fields 中定义，前后端建表易脱节",
+                f"在 entities.{eid}.fields 中补全 '{idem}' 字段定义。",
+            )
+        parent_ref = str(ent.get("parent_entity") or "").strip()
+        if parent_ref and parent_ref not in ent_ids:
+            report.add("ENT-PARENT-01", "P0", f"entities.{eid}.parent_entity", f"子表引用了未定义的父实体：{parent_ref}")
+
     # 1. 事件正逆配对与引用检查
     for eid, ev in evt_map.items():
         sm_ref = ev.get("state_machine")

@@ -25,23 +25,28 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 
 每进入一阶段先展示一行进度条（如 `[███░░░] Stage 3/6：独立红队并行评审`），前一阶段未满足过关门禁不得强行跳入下一阶段：
 
-1. **Stage 1：探索与范围切片**（`pm-discover` + `pm-plan` → `docs/00-discover/`、`docs/01-plan/`）
+1. **Stage 1：行业对标探索与范围切片**（`pm-discover` + `pm-plan` → `docs/00-discover/`、`docs/01-plan/`）
+   - *行业标杆检索*：联网搜索 2~3 个同赛道成熟产品（如聚水潭/旺店通/金蝶等）的功能结构与标准命名，叠加 `domain_match.py` 输出《行业对标功能地图与初步页面总账（L1/L2/L3）》。
    - *过关门禁*：已明确北极星 + 护栏指标、VCU 闭环含最小逆向兜底、`Out of Scope` 与外部阻塞项清晰。
    - **★ 拍板点 ①**：请 PM 确认 `P0` 范围、本期不做清单与核心方案分歧。
-2. **Stage 2：精简 Spec-IR 建模与静态校验**（`pm-prd` → `docs/02-prd/`）
-   - *算力保护铁律（严防前重后轻）*：Standard/Deep 档先写结构紧凑的 `*.spec.yaml`（聚焦核心实体、状态机、角色权限、P0 用例与菜单骨架，**禁止在原型还没做出来前一口气手写或爆吐数百 KB 冗长文本耗尽上下文**）→ 跑通 `spec_lint.py`（0 P0 阻断）→ 仅生成精简 PRD 供红队审查（重型 OpenAPI 与交接包留到 Stage 6 由脚本确定性编译）。
-   - *过关门禁*：`spec_lint.py` 退出码 `0`（0 个 P0 死锁/孤岛/行业红线错误），零水词零占位符。
+2. **Stage 2：冻结业务基线（完整 Spec-IR + 五类图）**（`pm-prd` → `docs/02-prd/`）
+   - *黄金第一步（冻结业务基线）*：先写紧凑完整的 `*.spec.yaml`（**必须同步补齐主数据、单据主子表、算法公式、财务三单/分录口径、量化 SLA 与真回滚，承诺的能力必须落成实体/用例或写入 `out_of_scope`**）→ 跑 `spec_lint.py` 清零 P0 错误 → 编译含**全部 5 类图（业务功能树 / 跨角色泳道流程图 / 系统数据流架构图 / 主子表 ER 图 / 状态机图）**的完整 PRD，并**默认调用 `diagram-design` Skill** 生成高保真独立 HTML/SVG 图表至 `docs/02-prd/diagrams/`。
+   - *过关门禁*：`spec_lint.py` 退出码 `0`（0 个 P0 错误），五类图齐全，标题承诺无缺口。
 3. **Stage 3：独立只读评审团（4 常驻 + 2 按需）+ 攻击面收敛**（`pm-redteam` → `docs/03-redteam/`）
    - *执行*：并行拉起 4 个常驻只读 Subagent（`redteam-breaker` / `redteam-bypasser` / `arch-reviewer` / `ux-reviewer`），AI 需求追加 `ai-eval-reviewer`、强监管 B 端追加 `compliance-reviewer`。
-   - **★ 拍板点 ②**：请 PM 对 `P0` 漏洞逐条拍板 → 回写 `*.spec.yaml` 并重跑 `spec_lint.py`；按需生成可执行攻防测试套件。
-4. **Stage 4：页面级 UX 施工蓝图 + 开箱即用企业级原型（算力重心所在）**（`pm-ux` + `pm-prototype` → `docs/04-ux/`、`prototype/`）
-   - *执行*：先由 `pm-ux` 输出完整 `L1/L2/L3` 菜单树、每页表格列/搜索筛选/表单字段/详情溯源及四维 RBAC 矩阵；再基于 `pm-prototype` 的 `prototype-shell.html` 生成**双击直接可用的单文件 `prototype/index.html`**（若模块 > 5 个，强制按「Step A 应用壳+共享数据内核 → Step B 按业务域逐域实现完整 CRUD 与联动 → Step C 全局联动自检」分批施工）。
-   - *过关门禁*：无黑底测试壳与研发黑话、通过反假原型红线（无 `<select>` 假上传、无 `[0]` 硬抓单、无静态对账数字、`ROLE_ADMIN` 正常可用）、`spec_lint.py --prototype-dir prototype/` 确认 `P0` 用例 `data-uc` 覆盖率 `100%`。
-5. **Stage 5：单文件真浏览器验收与逐 UC 确认**（`pm-demo-qa` → `docs/05-demo/`）
-   - *执行*：直接打开 `prototype/index.html`（或起本地静态服务）执行真浏览器实测：零 `console.error`、Omnibox 搜索、真实新建/筛选/状态流转/`F5` 刷新持久化、全角色权限与反假原型核查，发现问题**原地修复并重测**（严禁删掉测试目录跳过）。
+   - **★ 拍板点 ②**：请 PM 对 `P0` 漏洞逐条拍板 → 回写 `*.spec.yaml` 并重跑 `spec_lint.py` 冻结最终业务基线。
+4. **Stage 4：黄金 7 步工程化原型施工（`pm-ux` + `ui-ux-pro-max` + `pm-prototype` → `docs/04-ux/`、`prototype/`）**
+   - **Step ② 冻结页面总账**：激活 `ui-ux-pro-max` Skill 选定行业配色/排版/无障碍规范，基于 Stage 1 标杆对标冻结《页面总账（L1/L2/L3）》及每页四维规格卡（页面规则 / 字段字典 / 业务与状态机 / 权限与验收）。
+   - **Step ③ 搭建全局框架**：基于 `../pm-prototype/assets/html-starter/prototype-shell.html` 搭建 `prototype/index.html` 全局壳（Omnibox、多页签、RBAC 隔离锁定、4-Tab 内嵌 PRD 抽屉、动态对账/KPI 内核）。
+   - **Step ④ 按业务闭环分批出原型**：按业务域分批补齐基础资料与每页完整 CRUD（增/删/改/查/主子表明细/真 `<input type="file">` 解析/批量联动/双向溯源），禁止一步糊完留空壳。
+   - **Step ⑤ 自动补异常与四维权限**：补齐四维 RBAC（切角踢出无权 Tab、锁定 Scope、成本脱敏、制审拦截）与 4-Tab 内嵌 PRD 完整内容。
+   - *过关门禁*：通过反假原型红线与 `spec_lint.py --prototype-dir prototype/` `P0` 覆盖率 `100%`。
+5. **Stage 5：多角色真浏览器走查（Step ⑥）+ 高保真打磨（Step ⑦）**（`pm-demo-qa` → `docs/05-demo/`）
+   - **Step ⑥ 多角色场景走查**：打开 `prototype/index.html` 逐角色真点击验证所有 `P0` 用例，断言零控制台报错、零红字账实差异、零越权残留与 `F5` 刷新持久化（严禁填“已接入状态机”敷衍过关）。
+   - **Step ⑦ `ui-ux-pro-max` 高保真打磨**：核查窄屏防换行、图表整数刻度、对比度与截断对齐，截图留证无瑕后再进拍板点。
    - **★ 拍板点 ③**：按 `LIGHT / STANDARD / HEAVY` 批量收敛反馈（`STANDARD+` 走 `pm-change` 生成 Delta 三方同步）。
 6. **Stage 6：全量确定性编译 + HTML PRD 与研发交接包**（`pm-handoff` → `docs/06-handoff/`）
-   - *过关门禁*：运行 `spec_to_prd.py` 与 `build_handoff.py` 一次性编译完整 Markdown/HTML PRD、OpenAPI 3.0.3、TS 状态机 Guard、技术评审级《研发交接说明》及防复发复盘规则。
+   - *过关门禁*：运行 `spec_to_prd.py` 与 `build_handoff.py` 编译完整 Markdown/HTML PRD、OpenAPI 3.0.3、状态机 Guard、适配单文件/工程栈的《研发交接说明》及防复发复盘规则。
 
 ## 3. 中途切入与跳步规则
 

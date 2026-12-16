@@ -37,14 +37,30 @@ def build_handoff_markdown(spec: Dict[str, Any], spec_path: Path, project_root: 
     version = meta.get("version", "v1.0")
     today = dt.date.today().isoformat()
 
+    proto_dir = project_root / "prototype"
+    is_singlefile = (proto_dir / "index.html").exists() and not (proto_dir / "package.json").exists()
+    has_guard = (proto_dir / "src" / "spec-generated.ts").exists()
+    if is_singlefile and not has_guard:
+        try:
+            has_guard = "STATE_MACHINES" in (proto_dir / "index.html").read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            has_guard = False
+
     checks = [
         ("Spec-IR 规格", spec_path.exists()),
         ("HTML PRD", any((project_root / "docs" / "06-handoff").glob("*.html")) if (project_root / "docs" / "06-handoff").is_dir() else False),
         ("OpenAPI 契约", (project_root / "docs" / "06-handoff" / "openapi.yaml").exists()),
-        ("TS 状态机 Guard", (project_root / "prototype" / "src" / "spec-generated.ts").exists()),
-        ("可运行原型", (project_root / "prototype").is_dir()),
+        ("状态机 Guard", has_guard),
+        ("可运行原型", (proto_dir / "index.html").exists() if is_singlefile else proto_dir.is_dir()),
     ]
     check_line = " ｜ ".join(f"{'✅' if ok else '⚠️ 缺'} {name}" for name, ok in checks)
+
+    if is_singlefile:
+        launch_cmd = "`open prototype/index.html`（双击直开零构建单文件；或 `python3 -m http.server 5173 --directory prototype`）"
+    else:
+        launch_cmd = "`cd prototype && npm install && npm run dev`" + (
+            "（后端：`cd prototype/backend && python3 main.py`）" if (proto_dir / "backend" / "main.py").exists() else ""
+        )
 
     lines: List[str] = [
         f"# {title} 研发与测试交接说明（{version}）",
@@ -53,7 +69,7 @@ def build_handoff_markdown(spec: Dict[str, Any], spec_path: Path, project_root: 
         "",
         "## 1. 交付产物齐套性检查与本地启动",
         f"- **齐套性扫描**：{check_line}",
-        "- **原型启动**：`cd prototype && npm install && npm run dev`（Deep 档后端：`cd prototype/backend && python3 main.py`）",
+        f"- **原型启动**：{launch_cmd}",
         "",
         "## 2. 后端架构与数据库硬清单",
         "| 实体 ID | 幂等键 / 唯一约束 | 金额/精度字段 | 异步事件与补偿 |",
@@ -120,10 +136,18 @@ def build_handoff_markdown(spec: Dict[str, Any], spec_path: Path, project_root: 
 
     rollout = meta.get("rollout") if isinstance(meta.get("rollout"), dict) else {}
     oos = meta.get("out_of_scope") or []
+    qa_cmd_parts = []
+    if is_singlefile:
+        qa_cmd_parts.append("Playwright 真浏览器打开 `prototype/index.html` 全闭环验收 + `spec_lint.py --prototype-dir prototype/`")
+    if (proto_dir / "tests" / "redteam.spec.ts").exists():
+        qa_cmd_parts.append("`cd prototype && npx playwright test`")
+    if (proto_dir / "backend" / "test_spec_attacks.py").exists():
+        qa_cmd_parts.append("`pytest prototype/backend/test_spec_attacks.py`")
+    qa_cmd = " + ".join(qa_cmd_parts) or "对照 `docs/03-redteam/test-cases.json` 执行回归测试"
     lines.extend([
         "",
         "## 4. QA 回归重点与灰度 1 分钟回滚",
-        "- **自动化回归**：`cd prototype && npx playwright test` + `pytest prototype/backend/test_spec_attacks.py`",
+        f"- **自动化回归**：{qa_cmd}",
         f"- **灰度开关（Feature Flag）**：`{rollout.get('feature_flag', '待配置')}`",
         f"- **存量兼容策略**：{rollout.get('legacy_migration', '-')}",
         f"- **1 分钟回滚预案**：{rollout.get('rollback_plan', '-')}",

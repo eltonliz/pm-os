@@ -291,6 +291,125 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
             out.append(f"- **回归评测节奏**：{df.get('eval_regression_cadence', '-')}")
             out.append("")
 
+    out.append(next_h2("系统全景与五类核心视图（默认调用 `diagram-design` 精绘）"))
+    out.append(
+        "> **默认绘图规范**：以上五类图由 `spec_to_prd.py` 确定性编译 Mermaid 结构基准；"
+        "团队评审与交付时默认调用 `diagram-design` Skill 将其输出为品牌化独立 HTML/SVG 矢量图表至 `docs/02-prd/diagrams/`。"
+    )
+    out.append("")
+
+    # DIAG-01: 业务功能树与页面总账视图
+    out.append("### DIAG-01：业务功能树与页面总账视图（Tree / Sitemap）")
+    page_ledger = spec.get("page_ledger") or []
+    out.append("```mermaid")
+    out.append("flowchart LR")
+    root_lbl = str(title).replace('"', "'")
+    out.append(f'  ROOT["{root_lbl}"]')
+    if page_ledger:
+        for l1_idx, grp in enumerate(page_ledger):
+            if not isinstance(grp, dict):
+                continue
+            l1_id = f"L1_{l1_idx}"
+            l1_lbl = str(grp.get("l1") or f"模块{l1_idx + 1}").replace('"', "'")
+            l2_lbl = str(grp.get("l2") or "").replace('"', "'")
+            grp_title = f"{l1_lbl} / {l2_lbl}" if l2_lbl else l1_lbl
+            out.append(f'  ROOT --> {l1_id}["{grp_title}"]')
+            for p_idx, pg in enumerate(grp.get("pages") or []):
+                if not isinstance(pg, dict):
+                    continue
+                pid = f"PG_{l1_idx}_{p_idx}"
+                pname = str(pg.get("name") or pg.get("id") or "页面").replace('"', "'")
+                out.append(f'  {l1_id} --> {pid}["{pname}"]')
+    else:
+        terms_map: Dict[str, List[Dict[str, Any]]] = {}
+        for uc in spec.get("use_cases") or []:
+            if isinstance(uc, dict):
+                term = str(uc.get("terminal") or uc.get("role") or "核心功能")
+                terms_map.setdefault(term, []).append(uc)
+        for t_idx, (term, ulist) in enumerate(terms_map.items()):
+            tid = f"MOD_{t_idx}"
+            out.append(f'  ROOT --> {tid}["{term.replace(chr(34), chr(39))}"]')
+            for u_idx, uc in enumerate(ulist[:12]):
+                uid = re.sub(r"[^A-Za-z0-9_]", "_", str(uc.get("id", f"U{u_idx}")))
+                ulbl = f"{uc.get('id')}: {str(uc.get('title', ''))[:24]}".replace('"', "'")
+                out.append(f'  {tid} --> {uid}["{ulbl}"]')
+    out.append("```")
+    out.append("")
+
+    if page_ledger:
+        out.append("| 一级域 (L1) | 二级模块 (L2) | 页面 ID | 页面名称 | 关联用例 |")
+        out.append("| :--- | :--- | :--- | :--- | :--- |")
+        for grp in page_ledger:
+            if not isinstance(grp, dict):
+                continue
+            for pg in grp.get("pages") or []:
+                if not isinstance(pg, dict):
+                    continue
+                refs = ", ".join(f"`{r}`" for r in (pg.get("uc_refs") or [])) or "-"
+                out.append(
+                    f"| {_md_cell(grp.get('l1', '-'))} | {_md_cell(grp.get('l2', '-'))} | "
+                    f"`{_md_cell(pg.get('id', '-'))}` | {_md_cell(pg.get('name', '-'))} | {refs} |"
+                )
+        out.append("")
+
+    # DIAG-02: 端到端跨角色业务泳道流程图
+    ucs_all = [u for u in (spec.get("use_cases") or []) if isinstance(u, dict)]
+    roles_all = [r for r in (spec.get("roles") or []) if isinstance(r, dict)]
+    events_all = [e for e in (spec.get("events") or []) if isinstance(e, dict)]
+    out.append("### DIAG-02：端到端跨角色业务泳道流程图（Swimlane / Flowchart）")
+    out.append("```mermaid")
+    out.append("flowchart TD")
+    role_name_map = {str(r.get("id")): str(r.get("name") or r.get("id")) for r in roles_all if r.get("id")}
+    lane_ucs: Dict[str, List[Dict[str, Any]]] = {}
+    for uc in ucs_all:
+        rid = str(uc.get("role") or "SYSTEM")
+        lane_ucs.setdefault(rid, []).append(uc)
+    ordered_nodes: List[str] = []
+    for rid, ulist in lane_ucs.items():
+        safe_rid = re.sub(r"[^A-Za-z0-9_]", "_", rid)
+        rname = role_name_map.get(rid, rid).replace('"', "'")
+        out.append(f'  subgraph LANE_{safe_rid}["{rname} ({rid})"]')
+        for uc in ulist:
+            nid = re.sub(r"[^A-Za-z0-9_]", "_", str(uc.get("id", "UC")))
+            lbl = f"{uc.get('id')} {str(uc.get('title', ''))[:26]}".replace('"', "'")
+            out.append(f'    {nid}["{lbl}"]')
+            ordered_nodes.append(nid)
+        out.append("  end")
+    for idx in range(len(ordered_nodes) - 1):
+        out.append(f"  {ordered_nodes[idx]} --> {ordered_nodes[idx + 1]}")
+    rev_evts = [e for e in events_all if e.get("direction") == "reverse"]
+    if ordered_nodes and rev_evts:
+        ev0 = rev_evts[0]
+        elbl = str(ev0.get("name") or ev0.get("id")).replace('"', "'")
+        out.append(f'  {ordered_nodes[-1]} -.->|逆向异常补偿| REV_COMP["{elbl}"]')
+    out.append("```")
+    out.append("")
+
+    # DIAG-03: 系统边界与同步/异步数据流架构图
+    out.append("### DIAG-03：系统边界与同步/异步数据流架构图（Data Flow / Architecture）")
+    out.append("```mermaid")
+    out.append("flowchart LR")
+    out.append('  UI["多端交互入口 (Web / 小程序 / PDA)"] -->|"HTTPS + Idempotency-Key"| SVC["核心业务服务层 (RBAC + 状态机 Guard)"]')
+    ents_all = [e for e in (spec.get("entities") or []) if isinstance(e, dict)]
+    if ents_all:
+        ent_lbl = " / ".join(str(e.get("id")) for e in ents_all[:4])
+        out.append(f'  SVC -->|"本地事务 + 乐观锁"| DB[("主业务表与不可篡改账本\\n{ent_lbl}")]' )
+    else:
+        out.append('  SVC -->|"本地事务 + 乐观锁"| DB[("主业务库与审计账本")]')
+    if events_all:
+        out.append('  SVC -->|"Outbox 本地消息表"| MQ["异步事件总线 (指数退避 + DLQ)"]')
+        fwd_cnt = sum(1 for e in events_all if e.get("direction") == "forward")
+        rev_cnt = sum(1 for e in events_all if e.get("direction") == "reverse")
+        out.append(f'  MQ -->|"正向 {fwd_cnt} / 逆向 {rev_cnt}"| COMP["下游履约 / 对账 / 补偿执行器"]')
+    if isinstance(spec.get("ai_spec"), dict) and spec.get("ai_spec"):
+        out.append('  SVC -->|"Pre-filter ACL + Token 熔断"| LLM["AI 推理与 RAG / Agent 执行网关"]')
+    deps_all = meta.get("dependencies") or []
+    if deps_all:
+        dep0 = str(deps_all[0].get("item", "外部渠道/税控/物流")).replace('"', "'")[:24] if isinstance(deps_all[0], dict) else "外部依赖"
+        out.append(f'  SVC <-->|"事务外调用 + 幂等回调"| EXT["{dep0}"]')
+    out.append("```")
+    out.append("")
+
     roles = spec.get("roles") or []
     if roles:
         out.append(next_h2("角色权限矩阵（RBAC 四维）"))
@@ -309,9 +428,11 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
 
     entities = spec.get("entities") or []
     if entities:
-        out.append(next_h2("核心数据实体与约束（ENT）"))
+        out.append(next_h2("核心数据实体、主子表关系与约束（DIAG-04：ER 图）"))
         out.append("```mermaid")
         out.append("erDiagram")
+        ent_id_set = {str(e.get("id")) for e in entities if isinstance(e, dict) and e.get("id")}
+        er_relations: List[str] = []
         for ent in entities:
             if not isinstance(ent, dict):
                 continue
@@ -334,6 +455,20 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
                         key_tag = " UK"
                 out.append(f"    {_er_type(str(f.get('type', 'string')))} {fname}{key_tag}")
             out.append("  }")
+            parent_ref = str(ent.get("parent_entity") or "").strip()
+            if parent_ref and parent_ref in ent_id_set and parent_ref != eid:
+                er_relations.append(f"  {parent_ref} ||--o{{ {eid} : contains")
+            else:
+                for f in fields_list:
+                    fn = str(f.get("name"))
+                    if fn.endswith("_id") and not f.get("unique"):
+                        cand_parent = "ENT_" + fn[:-3].upper()
+                        if cand_parent in ent_id_set and cand_parent != eid:
+                            rel_line = f"  {cand_parent} ||--o{{ {eid} : links"
+                            if rel_line not in er_relations:
+                                er_relations.append(rel_line)
+        for rel in er_relations:
+            out.append(rel)
         out.append("```")
         out.append("")
         out.append("| 实体 | 幂等键 | 字段名 | 类型 / 精度 | 必填 | 说明 |")
@@ -358,7 +493,7 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
 
     sms = spec.get("state_machines") or []
     if sms:
-        out.append(next_h2("状态机与时间驱动规则"))
+        out.append(next_h2("状态机与时间驱动规则（DIAG-05：正逆状态流转图）"))
         for sm in sms:
             if not isinstance(sm, dict):
                 continue
@@ -558,6 +693,55 @@ def compile_markdown(spec: Dict[str, Any]) -> str:
                 f"事件 {', '.join(f'`{e}`' for e in (uc.get('events') or [])) or '-'}"
             )
             out.append("")
+
+    # 补充生产级交付章节（主数据、核心算法、业财分录与量化 SLA）
+    mdata = spec.get("master_data") or []
+    if mdata:
+        out.append(next_h2("基础资料（MDM）维护范围"))
+        out.append("| 关联实体 | 数据域说明 | 允许操作 |")
+        out.append("| :--- | :--- | :--- |")
+        for md_item in mdata:
+            if not isinstance(md_item, dict):
+                continue
+            ops = "、".join(str(x) for x in (md_item.get("crud_ops") or []))
+            out.append(f"| `{_md_cell(md_item.get('entity_ref', '-'))}` | {_md_cell(md_item.get('scope', '-'))} | {_md_cell(ops)} |")
+        out.append("")
+
+    algs = spec.get("algorithms") or []
+    if algs:
+        out.append(next_h2("核心业务算法与计算公式（ALG）"))
+        out.append("| 算法 ID | 算法名称 | 输入参数 | 精确公式 | 极值与边界处理 |")
+        out.append("| :--- | :--- | :--- | :--- | :--- |")
+        for alg in algs:
+            if not isinstance(alg, dict):
+                continue
+            ins = "、".join(str(x) for x in (alg.get("inputs") or []))
+            out.append(
+                f"| `{_md_cell(alg.get('id', '-'))}` | {_md_cell(alg.get('name', '-'))} | "
+                f"{_md_cell(ins)} | {_md_cell(alg.get('formula', '-'))} | {_md_cell(alg.get('edge_cases', '-'))} |"
+            )
+        out.append("")
+
+    acc = spec.get("accounting_rules") or []
+    if acc:
+        out.append(next_h2("业财一体化凭证规则与三单匹配容差"))
+        out.append("| 业务场景 | 借方科目 (Debit) | 贷方科目 (Credit) | 容差与尾差规则 |")
+        out.append("| :--- | :--- | :--- | :--- |")
+        for ar in acc:
+            if not isinstance(ar, dict):
+                continue
+            out.append(
+                f"| {_md_cell(ar.get('scene', '-'))} | {_md_cell(ar.get('debit', '-'))} | "
+                f"{_md_cell(ar.get('credit', '-'))} | {_md_cell(ar.get('tolerance_rule', '-'))} |"
+            )
+        out.append("")
+
+    nfr = spec.get("nfr_sla") or {}
+    if isinstance(nfr, dict) and nfr:
+        out.append(next_h2("非功能指标（性能 / 容量 / 灾备 / 硬件弱网 SLA）"))
+        for k, v in nfr.items():
+            out.append(f"- **`{k}`**：{v}")
+        out.append("")
 
     return "\n".join(out)
 

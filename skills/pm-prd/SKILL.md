@@ -5,7 +5,7 @@ description: 专业 PRD 撰写与 Spec-IR 确定性业务建模引擎，自带 2
 
 # PM PRD — Spec-IR 确定性建模与可编码级 PRD 引擎
 
-> 铁律：**PRD 的读者不是写作文的评委，而是要直接建表、写状态机、写接口、写单测的研发与测试。Standard / Deep 档必须先产出单一事实源 `*.spec.yaml` → 跑通 `spec_lint.py`（0 个 P0 阻断项）→ 由 `spec_to_prd.py` 确定性编译 PRD、OpenAPI、TS Guard 与测试用例；严禁出现水词和未完成占位符。**
+> 铁律：**PRD 的读者不是写作文的评委，而是要直接建表、写状态机、写接口、写单测的研发与测试。必须覆盖业务闭环、主数据、主子表模型、算法公式、财务分录、NFR 与完整 5 类视图——禁止产出“只写了技术锁和状态机、业务缺东少西”的技术草案！**
 
 ## 1. 动笔前双门禁（先查行业底座，再锁工程边界）
 
@@ -23,18 +23,26 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
 4. **逆向与极值兜底**：退款/取消/降级时，关联的积分、优惠券、库存、分账如何逆向回滚？若积分已花光、余额不足或原路退回失败，具体怎么兜底？
 5. **存量兼容与灰度回滚**：上线时在途老订单/历史数据怎么处理（双轨兼容还是批量迁移）？灰度开关（Feature Flag）与异常一键回滚方案是什么？
 
-## 2. Spec-IR 编译流水线（Standard / Deep 档强制）
+## 2. Spec-IR 完整业务建模 + 五类图（默认调用 `diagram-design`）
 
-1. **编写结构化 Spec IR**：严格参考 `assets/spec-schema.yaml`（通用交易 Deep 档样例见 `assets/example-order-refund-points.spec.yaml`；AI 产品 RAG/Agent 样例见 `assets/example-ai-enterprise-rag-agent.spec.yaml`），写入 `docs/02-prd/<需求名>.spec.yaml`。
-   - 若为 AI/大模型/RAG/Agent 需求，必须设置 `meta.product_type: "ai"` 并补齐 `ai_spec`（模型路由/RAG Pre-filtering ACL/Agent Human-in-the-loop/Eval 门禁/Token 预算熔断）。
-   - 依赖纯标准库解析器 `scripts/yaml_lite.py`，在无 PyYAML 环境下同样可运行。
-2. **确定性静态校验（图论 + 引用完整性 + 行业红线断言）**：
+1. **严禁“标题承诺、正文落空”的业务断点检查**：
+   - 凡在背景/目标或模块标题中承诺的核心能力（如拆合单、库位 WMS、盘点、智能采购、三单匹配、平台对账），**必须**在 Spec-IR 中落实对应的 `entities`（含主表+明细子表 `line_items`）、`master_data`、`state_machines`、`algorithms` / `accounting_rules` 与 `use_cases`，否则必须显式移入 `meta.out_of_scope`。
+   - 每个核心单据的 `idempotency_key` 与唯一约束字段必须真实存在于该实体的 `fields` 定义中。
+   - **完整生产级结构**：严格参考 `assets/spec-schema.yaml`（推荐补齐 `page_ledger`、`master_data`、`algorithms`、`accounting_rules`、`nfr_sla`、`rollout` 及 8 维验收 AC）。写入 `docs/02-prd/<需求名>.spec.yaml`。
+   - 若为 AI/大模型/RAG/Agent 需求，必须设置 `meta.product_type: "ai"` 并补齐 `ai_spec`。
+2. **默认调用 `diagram-design` Skill 绘制 PRD 五类核心视图**（参见 `references/uml-standards.yml`）：
+   - 编译 PRD 时，**默认激活本机已安装的 `diagram-design` Skill** 生成以下 5 类高保真独立 HTML/SVG 图表保存至 `docs/02-prd/diagrams/` 并在 PRD 中链接引用（同时保留 `spec_to_prd.py` 编译的内联 Mermaid 源码作结构基准与离线兜底；若环境未安装 `diagram-design` 则自动降级仅保留 Mermaid）：
+     1. **业务功能树与页面总账视图**（`DIAG-01`：`L1 → L2 → L3` Sitemap）
+     2. **端到端跨角色业务泳道流程图**（`DIAG-02`：正逆全链路 + 异常处理）
+     3. **系统边界与同步/异步数据流架构图**（`DIAG-03`：交互端/核心服务/DB/MQ/外部系统）
+     4. **核心实体 ER 与主子表关系图**（`DIAG-04`：Header + Line Items + PK/UK/1:N）
+     5. **核心实体状态机与正逆流转图**（`DIAG-05`：Initial/Normal/Intermediate 超时/Warning/Terminal）
+3. **确定性静态校验（图论 + 引用完整性 + 行业红线断言）**：
    ```bash
    python3 <本Skill目录>/scripts/spec_lint.py docs/02-prd/<需求名>.spec.yaml
    ```
-   自动校验状态机孤岛/死锁/中间态超时兜底、正逆事件配对、二维决策矩阵完整性，以及 `references/domain-assertions.yml` 中的行业红线（资金禁浮点、必含幂等键、退款积分负分兜底等），直至 **0 P0 阻断错误**。
-   > 原型开发完成后，追加 `--prototype-dir prototype/` 自动校验 `P0` 用例 `data-uc` 覆盖率。
-3. **一键确定性编译（PRD + HTML + OpenAPI + TS Guard + 测试集）**：
+   自动校验状态机孤岛/死锁/中间态超时兜底、正逆事件配对、二维决策矩阵完整性、实体主键/幂等键字段真实存在性，以及 `references/domain-assertions.yml` 19 条行业红线，直至 **0 P0 阻断错误**。
+4. **一键确定性编译（Markdown PRD + HTML + OpenAPI + TS Guard + 测试集）**：
    ```bash
    python3 <本Skill目录>/scripts/spec_to_prd.py docs/02-prd/<需求名>.spec.yaml \
      -o docs/02-prd/PRD-<需求名>-v1.0.md \
@@ -43,6 +51,7 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
      --ts-out prototype/src/spec-generated.ts \
      --tests-out docs/03-redteam/test-cases.json
    ```
+   > 算力保护原则：在 `pm-workflow` 流水线中，Stage 2 可先执行 `-o docs/02-prd/PRD-<需求名>-v1.0.md` 供红队评审；重型 OpenAPI 与 HTML 交付包在原型验收通过后的 Stage 6 一次性编全，避免过早耗尽上下文。
 
 ## 3. 反水词黑名单（严禁以下写法进入 Spec 或 PRD）
 

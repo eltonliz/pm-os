@@ -14,7 +14,7 @@
 ## 核心工作准则
 
 - **三档自适应**：`Quick`（≤3 人日一页纸快闪）/ `Standard`（常规迭代，默认，强制 Spec-IR）/ `Deep`（复杂交易/清结算/ERP/多租户系统，7 环生命周期 + 时间驱动态 + 二维逆向矩阵 + 三数一致对账）。
-- **算力重心理念（原型优先 + 分域增量）**：Stage 2 先写紧凑可控的 `*.spec.yaml`（禁止原型未出前先爆吐数百 KB 文档耗尽上下文），把主要算力留给 Stage 4「页面级 UX 施工蓝图 + 基于 `html-starter/prototype-shell.html` 的双击可用单文件企业级原型」（>5 模块强制分域增量施工），重型 OpenAPI 与交接包在 Stage 6 由脚本确定性编译；严守反假原型红线。
+- **算力重心理念（黄金 7 步工程流水线 + 外部引擎联动）**：先由 `pm-discover` 联网检索标杆产品命名 → `pm-prd` 冻结完整 Spec-IR（主数据/主子表/算法/分录/SLA）并用 `diagram-design` 默认精绘 5 类图 → `pm-ux` 用 `ui-ux-pro-max` 冻结页面总账 → 基于 `html-starter/prototype-shell.html` 按「搭全局框架 → 按业务闭环分批出原型 → 补异常与四维权限 → 多角色真浏览器走查 → 高保真打磨」施工，内嵌完整 4-Tab 页面级 PRD 抽屉；重型 OpenAPI 与交接包在 Stage 6 由脚本确定性编译。
 - **先查行业库与存量基线，再动笔**：写 PRD 前先运行 `pm-prd/scripts/domain_match.py "<业务关键词>"`；存量项目改版先运行 `pm-change/scripts/baseline_extract.py` 提取 `baseline.spec.yaml`。
 - **单一事实源（Spec-IR）确定性编译**：Standard/Deep 档先写 `*.spec.yaml` → 跑通 `spec_lint.py`（0 P0 阻断项）→ 用 `spec_to_prd.py` 一次性编译 Markdown/HTML PRD、OpenAPI 3.0.3、TypeScript 状态机 Guard 与测试用例集，原型必须直接 `import spec-generated.ts`。
 - **人管拍板，AI 管重活**：仅在 ① P0 范围与方案分歧、② 红队 P0 漏洞、③ Demo 验收反馈三处停下请 PM 拍板，其余环节按过关门禁连贯推进。

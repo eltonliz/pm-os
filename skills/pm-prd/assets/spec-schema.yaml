@@ -112,6 +112,11 @@ entities:
         required: true
         unique: true
         description: "订单全局唯一主键"
+      - name: "out_trade_no"
+        type: "string"
+        required: true
+        unique: true
+        description: "外部交易幂等单号"
       - name: "tenant_id"
         type: "string"
         required: true
@@ -273,3 +278,45 @@ use_cases:
       - "给定他人订单 ID，当直接调用退款接口，则服务端返回 HTTP 403 与 ERR_ORDER_FORBIDDEN"
     rules: ["BR-002"]
     events: ["EVT-002"]
+
+# ============================================
+# 以下为生产级 PRD 完整结构块（Standard / Deep 推荐按需补齐）
+# ============================================
+page_ledger: # 冻结的 L1/L2/L3 页面总账（对齐行业标杆产品菜单命名）
+  - l1: "工作台"
+    l2: "经营概览"
+    pages:
+      - id: "dashboard"
+        name: "经营驾驶舱"
+        uc_refs: ["UC-001"]
+  - l1: "订单与交易"
+    l2: "售后管理"
+    pages:
+      - id: "refunds"
+        name: "售后退款单"
+        uc_refs: ["UC-001"]
+
+master_data: # 基础资料清单（SKU/SPU/条码/单位/仓区库位/供应商/客户/店铺/税率/费率卡等）
+  - entity_ref: "ENT_ORDER"
+    scope: "平台交易主数据"
+    crud_ops: ["查询", "详情", "导出"]
+
+algorithms: # 核心业务算法公式（如建议采购量、库存可用量、拆合单路由、移动加权成本、毛利分摊）
+  - id: "ALG-001"
+    name: "可退金额与积分逆向分摊算法"
+    inputs: ["实付金额分", "已退金额分", "不可退运费分", "已发积分"]
+    formula: "可退上限 = 实付 - 已退 - 运费；扣回积分 = ceil(已发积分 × 本次退款 / 实付)"
+    edge_cases: "积分余额不足时记负分并冻结后续兑换"
+
+accounting_rules: # 业财一体化规则（三单匹配容差、凭证模板与借贷分录）
+  - scene: "售后全额退款"
+    debit: "主营业务收入 / 应付暂估"
+    credit: "银行存款 / 第三方支付通道"
+    tolerance_rule: "金额严格按分精确冲回，不允许 0.01 元尾差挂账"
+
+nfr_sla: # 量化非功能指标与硬件/弱网要求
+  peak_tps: "订单锁定与扣减峰值 >= 1,000 TPS"
+  latency_p95: "核心列表/详情接口 P95 <= 300ms，写接口 P99 <= 500ms"
+  import_throughput: "单批 10,000 行 CSV 异步导单 <= 30s，支持错误行导出与幂等重跑"
+  rto_rpo: "RTO <= 15 分钟，RPO == 0（同城双活 + 事务日志归档）"
+  weak_network: "PDA/移动端弱网下提交带幂等键缓存，禁止断网重连重复扣数"

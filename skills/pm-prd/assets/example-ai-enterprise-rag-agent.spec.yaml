@@ -112,6 +112,11 @@ entities:
         required: true
         unique: true
         description: "任务执行主键"
+      - name: "run_req_no"
+        type: "string"
+        required: true
+        unique: true
+        description: "幂等请求号"
       - name: "tenant_id"
         type: "string"
         required: true

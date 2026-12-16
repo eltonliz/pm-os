@@ -35,7 +35,9 @@
       font-size: 11px; font-weight: 600; text-align: left; padding: 9px 10px;
       border-bottom: 1px solid var(--border); white-space: nowrap;
     }
-    table.erp-tbl tbody td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    table.erp-tbl tbody td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; white-space: nowrap; }
+    table.erp-tbl tbody td.wrap-cell { white-space: normal; min-width: 160px; }
+    table.erp-tbl button { white-space: nowrap; }
     table.erp-tbl tbody tr:hover { background: #f8fafc; }
     .field-err { border-color: #dc2626 !important; background: #fef2f2 !important; }
     .field-err-msg { color: #dc2626; font-size: 11px; margin-top: 3px; }
@@ -124,19 +126,20 @@
       <div id="main-content" class="flex-1 overflow-y-auto p-4 lg:p-5"></div>
     </main>
 
-    <!-- 右侧停靠式实时联动 PRD 面板 -->
-    <aside id="prd-drawer" class="hidden w-96 border-l border-slate-200 bg-white flex flex-col shrink-0 z-20">
+    <!-- 右侧停靠式实时联动 PRD 规格抽屉（四维完整文档：页面规则/字段字典/业务规则与状态机/权限与验收） -->
+    <aside id="prd-drawer" class="hidden border-l border-slate-200 bg-white flex flex-col shrink-0 z-20" style="width:440px;">
       <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
         <div>
-          <div class="font-semibold text-sm text-slate-900">联动 PRD 规格条款</div>
-          <div class="text-[11px] text-slate-500">点击主区任意业务按钮自动定位对应规则</div>
+          <div class="font-semibold text-sm text-slate-900">页面级 PRD 规格说明书</div>
+          <div class="text-[11px] text-slate-500">随当前页面自动切换 · 点击按钮高亮对应规则</div>
         </div>
         <div class="flex items-center gap-1.5">
-          <button id="btn-export-prd-md" class="px-2 py-1 text-[11px] rounded border border-slate-200 hover:bg-slate-50">导出 MD</button>
+          <button id="btn-export-prd-md" class="px-2 py-1 text-[11px] rounded border border-slate-200 hover:bg-slate-50">导出完整 MD</button>
           <button id="btn-close-prd" class="p-1 rounded hover:bg-slate-100 text-slate-500">✕</button>
         </div>
       </div>
-      <div id="prd-drawer-body" class="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs"></div>
+      <div id="prd-drawer-tabs" class="px-3 pt-2 border-b border-slate-200 flex items-center gap-1 bg-slate-50/70 text-[11px]"></div>
+      <div id="prd-drawer-body" class="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs"></div>
     </aside>
   </div>
 
@@ -233,10 +236,75 @@
       return Array.isArray(m[from]) && m[from].includes(to);
     }
 
-    // 4. 联动 PRD 条款库（点击主区 [data-uc] / [data-prd-rule] 自动高亮）
+    // 4. 完整页面级内嵌 PRD 规格书（页面规则 / 字段字典 / 业务规则与状态机 / 权限与验收）
     const PRD_RULES = [
-      { id: 'UC-001', title: '新建业务单据与状态流转', module: '业务单据台账', spec: '提交时强制校验必填字段与防连点锁，状态仅允许按 STATE_MACHINES 合法迁移。' },
+      { id: 'UC-001', pageId: 'orders', title: '新建业务单据与状态流转', module: '业务单据台账', spec: '提交时强制校验必填字段与防连点锁，状态仅允许按 STATE_MACHINES 合法迁移。' },
     ];
+    const PRD_PAGE_SPECS = {
+      dashboard: {
+        title: '经营驾驶舱',
+        pageRules: [
+          'KPI 卡片按当前 Scope（组织/仓库）与有效状态动态聚合计算，严禁写死静态数值。',
+          '点击「累计单据数」「待审核单据」支持直接穿透跳转至对应业务台账或待办中心。',
+        ],
+        fields: [
+          { name: 'totalAmt', label: '有效业务总额', type: 'bigint(分)', required: '计算项', rule: '剔除 cancelled 状态单据后实时汇总展示' },
+          { name: 'pendingCnt', label: '待审核单据数', type: 'int', required: '计算项', rule: '同步驱动顶栏待办角标动态刷新' },
+        ],
+        bizRules: ['BR-DASH-01：所有统计口径必须与台账筛选视图严格对齐，切换 Scope 即刻重算。'],
+        stateMatrix: ['汇总视图为只读分析态，支持穿透跳转与图表整数刻度渲染（stepSize=1）。'],
+        rbacAndAc: [
+          '所有角色可见本仓/本权限范围内汇总；切换仓库角色时顶部 Scope 自动锁定。',
+          'AC：新建或审核单据后切回驾驶舱，KPI 数字与柱状图必须实时联动变化。',
+        ],
+      },
+      orders: {
+        title: '业务单据台账',
+        pageRules: [
+          '支持按单据编号/摘要关键词实时检索（输入保留光标焦点）、状态下拉过滤、表头排序、分页与一键重置筛选。',
+          '点击「+ 新建单据」弹出模态框录入；未保存直接关闭触发顶部二次确认防呆条；点击任意单号弹窗展示上下游单据溯源（openDocTrace）。',
+          '批量审核逐条校验证态合法性并汇总成功/拦截条数，同步写入系统审计日志与 localStorage。',
+        ],
+        fields: [
+          { name: 'id', label: '单据编号', type: 'string', required: '系统生成', rule: 'SO+YYYYMMDD+3位序号，全局唯一主键' },
+          { name: 'title', label: '业务摘要', type: 'string', required: '必填', rule: '非空文本，空提交触发字段级红框报错并聚焦' },
+          { name: 'amountCent', label: '业务金额', type: 'bigint(分)', required: '必填(>0)', rule: '前端元录入转整数分，严禁浮点运算误差' },
+          { name: 'costCent', label: '参考成本', type: 'bigint(分)', required: '自动计算', rule: 'maskCost=true 角色全站脱敏为 ***（含表格/溯源/CSV）' },
+          { name: 'owner', label: '负责人', type: 'string', required: '必填', rule: '默认带出当前业务经办人' },
+        ],
+        bizRules: [
+          'BR-ORD-01：提交按钮带 withSubmitLock() 防连点锁定（10s 超时自解锁），避免双击产生重复单据。',
+          'BR-ORD-02：CSV 导出统一携带 UTF-8 BOM 并按当前角色 maskCost 状态同步脱敏。',
+        ],
+        stateMatrix: [
+          'SM_ORDER：draft → pending → approved → completed；仅 pending/approved 允许作废 cancelled；终态禁出边。',
+        ],
+        rbacAndAc: [
+          '仅授权角色可见菜单与按钮；切换无权角色自动关闭本页 Tab 并拒绝 navigateTo("orders") 穿透。',
+          'AC：新建单据 → 审核通过 → F5 刷新页面数据不丢失，且审计日志完整记录。',
+        ],
+      },
+      todos: {
+        title: '待办任务中心',
+        pageRules: ['实时聚合所有 pending 待审核单据，点击审核通过即时流转并消除顶栏待办角标。'],
+        fields: [{ name: 'status', label: '过滤条件', type: 'enum', required: '固定', rule: 'status === pending 且匹配当前 Scope' }],
+        bizRules: ['BR-TODO-01：审核通过后单据进入 approved，不再出现于待办列表中。'],
+        stateMatrix: ['pending → approved（审核通过）。'],
+        rbacAndAc: ['无权角色不可访问或不可执行审批操作。'],
+      },
+      audit_logs: {
+        title: '操作审计日志',
+        pageRules: ['Append-Only 不可篡改审计流水，按时间倒序展示并支持按关键词检索与 CSV 导出。'],
+        fields: [
+          { name: 'time', label: '操作时间', type: 'datetime', required: '自动', rule: 'ISO 时间戳' },
+          { name: 'role', label: '操作角色', type: 'string', required: '自动', rule: '记录操作当下角色名称' },
+          { name: 'action', label: '动作类型', type: 'string', required: '自动', rule: '新建/审核/完成/作废/批量审核等' },
+        ],
+        bizRules: ['BR-AUD-01：禁止编辑或物理删除任何历史审计日志。'],
+        stateMatrix: ['只读归档态。'],
+        rbacAndAc: ['AC：任意核心写操作执行后，本台账立即可查对应审计记录。'],
+      },
+    };
 
     // 5. 初始业务种子数据与持久化
     function buildInitialState() {
@@ -246,6 +314,7 @@
         activeTab: 'dashboard',
         openTabs: ['dashboard'],
         prdOpen: false,
+        prdTab: 'page',
         activePrdId: null,
         tableState: {},
         orders: [
@@ -656,10 +725,17 @@
       return items;
     }
     window.navigateTo = (pageId) => {
+      const visibleIds = new Set(getAllNavItems().map(i => i.id));
+      if (!visibleIds.has(pageId)) {
+        showToast('当前角色无权访问该页面', 'warn');
+        return;
+      }
       if (pageDirtyGuard && !confirm('当前页面有未保存内容，确认切换页面吗？')) return;
       pageDirtyGuard = false;
       if (!state.openTabs.includes(pageId)) state.openTabs.push(pageId);
       state.activeTab = pageId;
+      const matchedRule = PRD_RULES.find(r => r.pageId === pageId);
+      if (matchedRule) state.activePrdId = matchedRule.id;
       render();
     };
     window.closeTab = (pageId, e) => {
@@ -678,27 +754,71 @@
       chartInstances.push(new Chart(canvas, {
         type: 'bar',
         data: { labels: ['待审核', '已审核', '已完成', '已作废'], datasets: [{ label: '单据数量', data: counts, backgroundColor: ['#f59e0b', '#3b82f6', '#10b981', '#ef4444'], borderRadius: 6 }] },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0, stepSize: 1 } } },
+        },
       }));
     }
 
+    window.switchPrdTab = (tabKey) => { state.prdTab = tabKey; renderPrdDrawer(); };
     function renderPrdDrawer() {
       const drawer = document.getElementById('prd-drawer');
       drawer.classList.toggle('hidden', !state.prdOpen);
       if (!state.prdOpen) return;
-      document.getElementById('prd-drawer-body').innerHTML = PRD_RULES.map(r => `
-        <div class="p-3 rounded-lg border ${state.activePrdId === r.id ? 'border-blue-600 bg-blue-50/70' : 'border-slate-200 bg-slate-50'}">
-          <div class="flex items-center justify-between mb-1">
-            <span class="font-mono font-semibold text-blue-800">${esc(r.id)}</span>
-            <span class="text-[11px] text-slate-500">${esc(r.module)}</span>
-          </div>
-          <div class="font-medium text-slate-900 mb-1">${esc(r.title)}</div>
-          <div class="text-slate-600 leading-relaxed">${esc(r.spec)}</div>
-        </div>`).join('');
+      const curTab = state.prdTab || 'page';
+      const tabs = [
+        { id: 'page', label: '1.页面规则' },
+        { id: 'fields', label: '2.字段字典' },
+        { id: 'biz', label: '3.规则与状态机' },
+        { id: 'rbac', label: '4.权限与验收' },
+      ];
+      document.getElementById('prd-drawer-tabs').innerHTML = tabs.map(t => `
+        <button onclick="switchPrdTab('${t.id}')" class="px-2.5 py-1.5 rounded-t border-b-2 transition ${curTab === t.id ? 'border-blue-700 text-blue-800 font-semibold bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}">${t.label}</button>`).join('');
+
+      const spec = PRD_PAGE_SPECS[state.activeTab] || { title: state.activeTab, pageRules: [], fields: [], bizRules: [], stateMatrix: [], rbacAndAc: [] };
+      const relatedRules = PRD_RULES.filter(r => !r.pageId || r.pageId === state.activeTab || r.id === state.activePrdId);
+      let html = `<div class="p-2.5 rounded-lg bg-blue-50/70 border border-blue-200 flex items-center justify-between"><span class="font-semibold text-blue-900">当前页：${esc(spec.title)}</span><span class="font-mono text-[11px] text-blue-700">${esc(state.activeTab)}</span></div>`;
+
+      if (curTab === 'page') {
+        html += `<div class="space-y-2"><div class="font-semibold text-slate-800">页面交互与联动规则</div>` +
+          (spec.pageRules.length ? spec.pageRules.map((x, i) => `<div class="p-2.5 rounded bg-slate-50 border border-slate-200">${i + 1}. ${esc(x)}</div>`).join('') : '<div class="text-slate-400">暂无补充页面规则</div>') +
+          `</div>`;
+      } else if (curTab === 'fields') {
+        html += `<div class="font-semibold text-slate-800 mb-1.5">核心字段数据字典</div>` +
+          (spec.fields.length ? `<div class="border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]"><thead class="bg-slate-50 text-slate-500"><tr><th class="p-2 text-left">字段</th><th class="p-2 text-left">类型/必填</th><th class="p-2 text-left">校验与约束</th></tr></thead><tbody>` +
+            spec.fields.map(f => `<tr class="border-t border-slate-100"><td class="p-2 font-mono text-blue-800">${esc(f.name)}<div class="text-slate-500 font-sans">${esc(f.label)}</div></td><td class="p-2">${esc(f.type)}<div class="text-slate-500">${esc(f.required)}</div></td><td class="p-2 text-slate-700">${esc(f.rule)}</td></tr>`).join('') +
+            `</tbody></table></div>` : '<div class="text-slate-400">暂无字段字典</div>');
+      } else if (curTab === 'biz') {
+        html += `<div class="space-y-2"><div class="font-semibold text-slate-800">业务规则与状态机约束</div>` +
+          [...(spec.bizRules || []), ...(spec.stateMatrix || [])].map(x => `<div class="p-2.5 rounded bg-slate-50 border border-slate-200 leading-relaxed">${esc(x)}</div>`).join('') +
+          `<div class="font-semibold text-slate-800 pt-1">触发用例定位（点击主区按钮高亮）</div>` +
+          relatedRules.map(r => `<div class="p-2.5 rounded-lg border ${state.activePrdId === r.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200 bg-white'}"><div class="font-mono font-semibold text-blue-800">${esc(r.id)} · ${esc(r.title)}</div><div class="text-slate-600 mt-1">${esc(r.spec)}</div></div>`).join('') +
+          `</div>`;
+      } else {
+        html += `<div class="space-y-2"><div class="font-semibold text-slate-800">四维权限与验收准则（AC）</div>` +
+          (spec.rbacAndAc.length ? spec.rbacAndAc.map(x => `<div class="p-2.5 rounded bg-slate-50 border border-slate-200 leading-relaxed">${esc(x)}</div>`).join('') : '<div class="text-slate-400">暂未配置权限/AC</div>') +
+          `</div>`;
+      }
+      document.getElementById('prd-drawer-body').innerHTML = html;
     }
 
     function render() {
       destroyCharts();
+
+      // 强制 RBAC 权限与 Scope 隔离守卫（防止切角色越权停留在无权页签或自由切换仓库）
+      const roleObj = getRoleObj();
+      const visibleItems = getAllNavItems();
+      const visibleSet = new Set(visibleItems.map(i => i.id));
+      state.openTabs = state.openTabs.filter(t => visibleSet.has(t));
+      if (!state.openTabs.length && visibleItems.length) state.openTabs = [visibleItems[0].id];
+      if (!visibleSet.has(state.activeTab)) state.activeTab = state.openTabs[0] || (visibleItems[0]?.id || 'dashboard');
+      if (roleObj.scopeAccess && roleObj.scopeAccess !== 'ALL') {
+        state.currentScope = roleObj.scopeAccess;
+      }
+
       saveState();
 
       // Header controls
@@ -706,12 +826,12 @@
       roleSel.innerHTML = ROLES.map(r => `<option value="${r.id}" ${r.id === state.currentRole ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
       const scopeSel = document.getElementById('hdr-scope-select');
       scopeSel.innerHTML = SCOPES.map(s => `<option value="${s.id}" ${s.id === state.currentScope ? 'selected' : ''}>${esc(s.label)}</option>`).join('');
-      document.getElementById('hdr-todo-badge').textContent = state.orders.filter(o => o.status === 'pending').length;
+      scopeSel.disabled = Boolean(roleObj.scopeAccess && roleObj.scopeAccess !== 'ALL');
+      scopeSel.classList.toggle('opacity-70', scopeSel.disabled);
+      document.getElementById('hdr-todo-badge').textContent = state.orders.filter(o => o.status === 'pending' && (state.currentScope === 'ALL' || !o.scope || o.scope === state.currentScope)).length;
 
       // Sidebar
-      const visibleItems = getAllNavItems();
-      const visibleSet = new Set(visibleItems.map(i => i.id));
-      document.getElementById('sidebar-role-hint').textContent = getRoleObj().label;
+      document.getElementById('sidebar-role-hint').textContent = roleObj.label;
       document.getElementById('sidebar-page-count').textContent = `${visibleItems.length}页`;
       document.getElementById('sidebar-nav').innerHTML = MENU_TREE.map(l1 => {
         const gHtml = l1.groups.map(l2 => {
@@ -762,9 +882,13 @@
     document.getElementById('btn-dirty-discard').onclick = () => closeModal(true);
 
     document.getElementById('btn-export-prd-md').onclick = () => {
-      const md = `# ${PROJECT_TITLE} — 规格说明书\n\n` + PRD_RULES.map(r => `## ${r.id} ${r.title}\n- 模块：${r.module}\n- 规则：${r.spec}\n`).join('\n');
+      const sections = Object.entries(PRD_PAGE_SPECS).map(([pid, sp]) => {
+        const fRows = (sp.fields || []).map(f => `| \`${f.name}\` | ${f.label} | ${f.type} | ${f.required} | ${f.rule} |`).join('\n');
+        return `## ${sp.title} (\`${pid}\`)\n\n### 页面交互规则\n${(sp.pageRules || []).map(x => `- ${x}`).join('\n') || '- 无'}\n\n### 字段数据字典\n| 字段 | 中文名 | 类型 | 必填 | 校验/规则 |\n| :--- | :--- | :--- | :--- | :--- |\n${fRows}\n\n### 业务规则与状态机\n${[...(sp.bizRules || []), ...(sp.stateMatrix || [])].map(x => `- ${x}`).join('\n') || '- 无'}\n\n### 权限与验收标准\n${(sp.rbacAndAc || []).map(x => `- ${x}`).join('\n') || '- 无'}\n`;
+      }).join('\n---\n\n');
+      const md = `# ${PROJECT_TITLE} — 完整页面级 PRD 规格说明书\n\n${sections}`;
       const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${PROJECT_TITLE}-PRD.md`; a.click();
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${PROJECT_TITLE}-完整PRD.md`; a.click();
     };
 
     // 捕获阶段监听主区带 data-uc 的按钮，实时高亮联动 PRD 抽屉

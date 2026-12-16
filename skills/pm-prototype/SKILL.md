@@ -13,8 +13,8 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 2. **默认推荐栈：`html-singlefile`（零构建单文件企业级 HTML，首选）**：
    - 直接基于 `assets/html-starter/prototype-shell.html`（及规范 `assets/html-starter/ENGINE-GUIDE.md`）生成 `prototype/index.html`：
    - **双击 `file://` 直接可用**（Tailwind 3.4 + Lucide + Chart.js UMD，零 ES Module / CORS 白屏，自带 `localStorage` 持久化与顶栏一键重置）。
-   - **内置 6 大企业级引擎**：`64px` 桌面顶栏（含 Omnibox 万能搜索、Scope 隔离、待办角标、RBAC 角色切换）+ `248px` 3级菜单树 + 多页签面包屑 + 统一高密度表格（搜索/筛选/排序/分页/批量/脱敏 CSV 导出）+ 表单防连点与脏拦截 + 单据双向溯源（`openDocTrace`）+ **右侧停靠式实时联动 PRD 抽屉**。
-   - **复杂多域系统（>5 个模块）强制 3 步增量施工**：先写应用壳与种子数据内核（Step A）→ 按业务域分批补全每页完整 CRUD 与联动（Step B）→ 全局汇总 KPI/图表/溯源并浏览器实测（Step C），禁止一次糊完导致空壳。
+   - **内置企业级内核与 4-Tab 完整内嵌 PRD 抽屉**：`64px` 桌面顶栏（Omnibox 万能搜索、Scope 自动锁定、待办角标、RBAC 角色切换）+ `248px` 3级菜单树 + 多页签面包屑 + 统一高密度表格（防换行挤压、搜索焦点保留、脱敏 CSV 导出）+ 表单防连点与脏拦截 + 单据双向溯源（`openDocTrace`）+ **4-Tab 页面级内嵌 PRD 抽屉**（1.页面规则、2.字段字典、3.业务规则与状态机、4.权限与验收，严禁只放 1 句话摘要）。
+   - **黄金分步施工（防缺地基、防烂尾）**：按「先冻结业务基线与账务守恒公式 → 冻结标杆对标页面总账 → 搭全局框架 → 按业务闭环分批补齐每页完整 CRUD（含编辑更新、主子表、多行扫描而非只验 `[0]`）→ 补异常与四维权限 → 多角色走查 → 用 `ui-ux-pro-max` 高保真打磨」依次落地。
 3. **可选工程栈**：
    - `--stack react`：复用 `assets/react-starter/`（已配 `base: './'`、Tailwind、Vite、`UseCaseBadge`、`ErrorBoundary`）与 `assets/react-kit/`。
    - `--stack vue`：复用 `assets/vue-resilience/`（Vue 3 + Element Plus）。

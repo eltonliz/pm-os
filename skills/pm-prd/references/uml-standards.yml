@@ -1,32 +1,49 @@
 # ============================================
-# PM-OS 3.0 UML 与 Spec-IR 图表标准（精简对齐版）
-# 严格对齐 spec-schema.yaml 与 spec_to_prd.py 支持的 Mermaid 语法
+# PM-OS 4.0 PRD 五类核心图表与绘图引擎规范
 # ============================================
-version: "3.0.0"
+version: "4.0.0"
 
-supported_diagrams:
+default_renderer:
+  primary_skill: "diagram-design"
+  output_dir: "docs/02-prd/diagrams/"
+  fallback: "Mermaid（由 spec_to_prd.py 确定性编译 5 类完整源码，既可离线渲染，也可作为 diagram-design 的结构化输入）"
+
+five_required_diagrams:
+  - id: "DIAG-01"
+    name: "业务功能树与页面总账视图"
+    diagram_design_type: "Tree / Story Map / Sitemap"
+    purpose: "明确 L1 业务域 → L2 模块分组 → L3 标准页面完整清单，杜绝功能漏项与页面孤岛"
+  - id: "DIAG-02"
+    name: "端到端跨角色业务泳道流程图"
+    diagram_design_type: "Swimlane / Flowchart"
+    purpose: "展示业务主闭环与逆向异常流（含前置校验、异步补偿与人工兜底）"
+  - id: "DIAG-03"
+    name: "系统边界与同步/异步数据流架构图"
+    diagram_design_type: "Architecture / Data Flow"
+    purpose: "标清交互端、核心服务、本地事务表、异步 MQ 与外部系统集成边界"
+  - id: "DIAG-04"
+    name: "核心实体 ER 与主子表关系图"
+    diagram_design_type: "ER / Data Model"
+    purpose: "标清主单据、明细子表（Line Items）、PK/UK 与 1:N 外键关联基数"
+  - id: "DIAG-05"
+    name: "核心实体状态机与正逆流转图"
+    diagram_design_type: "State Machine"
+    purpose: "覆盖 initial、normal、intermediate（含超时规则）、warning 与 terminal 终态"
+
+mermaid_fallback_guardrails:
   state_machine:
     syntax: "stateDiagram-v2"
     rules:
-      - "扁平状态建模，与 *.spec.yaml 的 state_machines 1:1 映射"
       - "必须包含 [*] --> initial，所有 terminal 状态必须有 term --> [*]"
-      - "禁止出现从 initial 不可达的孤岛状态，禁止非终态无出边死锁"
       - "intermediate 中间态必须配置 timeout_rule 与失败/超时逃生边"
-
+      - "状态转移 label 禁止出现换行与未转义英文冒号"
   entity_relation:
     syntax: "erDiagram"
     rules:
-      - "仅使用基础数据类型名（string/bigint/int/decimal/boolean），禁止在类型里写括号如 decimal(12,2)"
-      - "每张表至少标记 1 个主键 PK，其余唯一字段标 UK"
-
-  sequence_diagram:
-    syntax: "sequenceDiagram"
-    rules:
-      - "用于展示跨角色/跨第三方（如支付回调、MQ 异步补偿、RAG Pre-filtering ACL）的时序交互"
-      - "必须标出异步回调乱序、超时重试与幂等拦截分支（alt / opt）"
-
+      - "仅使用基础数据类型名（string/bigint/int/decimal/boolean），禁止括号"
+      - "每张表至少标记 1 个 PK，其余唯一字段标 UK；显式绘制主子表 1:N 关系"
   flowchart:
     syntax: "flowchart TD / LR"
     rules:
       - "节点文案包含括号或特殊字符时必须用双引号包裹，如 id[\"步骤(说明)\"]"
-      - "严禁在 Mermaid 节点中使用 HTML 标签或未闭合围栏"
+      - "严禁使用 HTML 标签或未闭合代码块围栏"

@@ -16,12 +16,19 @@
    - 每次 `render()` 自动写入 `localStorage`（`STORAGE_KEY`）；内置状态机守卫 `canTransition(smId, from, to)` 与操作审计日志 `addAudit()`。
 5. **单据双向溯源引擎（`openDocTrace`）**：
    - 全站点击任意单据号弹窗展示明细及上下游单据跳转，消除信息孤岛。
-6. **右侧停靠式实时联动 PRD 抽屉（原型即文档）**：
-   - 通过捕获阶段事件监听主区 `[data-uc]` 元素，点击业务按钮时右侧抽屉自动高亮对应规则，并支持一键导出 Markdown 规格说明。
+6. **右侧停靠式 4-Tab 完整内嵌 PRD 抽屉（原型即文档）**：
+   - 切页自动同步定位 `PRD_PAGE_SPECS[pageId]`，分 4 个 Tab 完整展示：**1. 页面规则、2. 字段数据字典、3. 业务规则与状态机、4. 权限矩阵与验收 AC**；点击主区 `[data-uc]` 按钮高亮对应规则，并支持一键导出完整多页 Markdown PRD。
+7. **底座内置 RBAC 隔离与排版守卫**：
+   - `render()` 自动踢出切角色后无权的 `openTabs`，若 `role.scopeAccess !== 'ALL'` 则强制锁定顶部 Scope 下拉框，`navigateTo()` 禁止跨权穿透；
+   - `.erp-tbl` 内置 `white-space: nowrap` 防窄屏挤压变形，柱状图强制 `stepSize: 1` 整数刻度。
 
-## 2. 复杂多域系统（> 5 模块）3 步增量施工规范
+## 2. 黄金 7 步工程施工与分域增量规范
 
-切勿在单个回合里把 10+ 页面的代码糊在一起！必须按以下顺序基于 `prototype/index.html` 增量扩展：
-- **Step A（搭骨架与数据内核）**：复制 `prototype-shell.html` 到 `prototype/index.html`，替换占位符（`__PROJECT_TITLE__`、`__BRAND_SHORT__`、`__STORAGE_KEY__`），填满真实 `ROLES`、`SCOPES`、`MENU_TREE`、`STATE_MACHINES`、`PRD_RULES` 与 `buildInitialState()` 关联种子数据（每张核心表 `5~10` 条逼真记录）。
-- **Step B（分业务域逐域填充）**：按 L1 业务域分批编写页面渲染函数与真实 CRUD / 审批 / 业务联动动作（每页必须用 `renderDataTable` 并包含真实新建/编辑表单或业务操作弹窗、详情溯源，禁止任何硬编码 `[0]` 自动抓单与 `<select>` 冒充上传）。
-- **Step C（全站联动与自检）**：接通 Dashboard KPI 与待办扫描函数、核对 `openDocTrace` 覆盖全部单据类型，用 Playwright 打开 `prototype/index.html` 跑通冒烟测试。
+切勿跳过地基直接在单个回合里糊整个系统！必须严格按以下顺序施工：
+1. **冻结业务基线**：先核定业务规则、公式、状态机、主子表实体、账实/资金对账基数公式（**禁止硬编码魔法常量，必须按当前 Scope 动态算期初基数，跨库调拨不重复记净货值，退货质检同步记货值与流水**）。
+2. **冻结页面总账**：按 `pm-discover` 对标结果锁定 `MENU_TREE` 与 `PRD_PAGE_SPECS`（含全部基础资料页、主单据 CRUD 与报表页）。
+3. **搭建全局框架**：复制 `prototype-shell.html` 到 `prototype/index.html`，替换占位符并填满真实 `ROLES`、`SCOPES`、`MENU_TREE`、`STATE_MACHINES` 与初始关联数据。
+4. **按业务闭环分批出原型**：按 L1 业务域分批补齐每页完整 CRUD（增/删/改/查/细节抽屉/单据溯源）、真实 `<input type="file">` 上传与批量状态流转（批量操作必须复用单笔库存释放/流水逻辑）。
+5. **自动补异常与四维权限**：补齐 `PRD_PAGE_SPECS` 的四维字段字典、状态机、异常提示与多角色裁剪/脱敏/制审拦截。
+6. **多角色场景真浏览器走查**：用 Playwright 逐角色实测新建、编辑、搜索、流转、刷新持久化，确认零红字账务差异、零越权残留与零报错 Toast。
+7. **调用 `ui-ux-pro-max` 高保真打磨**：复核配色对比度、图表整数刻度、窄屏自适应（开 PRD 抽屉不挤压按钮）与微交互细节。

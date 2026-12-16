@@ -249,6 +249,7 @@ jobs:
           PY
 
           python3 skills/pm-prd/scripts/spec_to_prd.py skills/pm-prd/assets/example-order-refund-points.spec.yaml -o /tmp/spec-prd.md --html /tmp/spec-prd.html --openapi-out /tmp/openapi.yaml --ts-out /tmp/spec.ts --tests-out /tmp/spec-tests.json
+          python3 -c 'txt=open("/tmp/spec-prd.md").read(); assert all(k in txt for k in ("DIAG-01","DIAG-02","DIAG-03","DIAG-04","DIAG-05")), "Missing 5-diagram outputs"'
           python3 skills/pm-prd/scripts/spec_to_prd.py skills/pm-prd/assets/example-ai-enterprise-rag-agent.spec.yaml -o /tmp/ai-spec-prd.md --html /tmp/ai-spec-prd.html
           python3 skills/pm-handoff/scripts/render_prd.py skills/pm-prd/assets/prd-ai-template.md -o /tmp/test-ai-prd.html
           python3 skills/pm-handoff/scripts/build_handoff.py skills/pm-prd/assets/example-order-refund-points.spec.yaml -o /tmp/handoff-test.md
