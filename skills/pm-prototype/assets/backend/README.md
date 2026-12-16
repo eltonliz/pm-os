@@ -23,6 +23,6 @@ python3 main.py
 
 ## 数据持久化
 
-本模板内置 Python 标准库 `sqlite3`（默认生成同级 `prototype.db`，可通过 `DB_PATH` 环境变量覆盖），启动自动建表并写入演示种子数据，前端顶部演示栏可直接调用 `POST /api/reset` 一键恢复初始状态。
+本模板内置 Python 标准库 `sqlite3`（默认生成同级 `prototype.db`，可通过 `DB_PATH` 环境变量覆盖），启动自动建表并写入演示种子数据，前端顶栏「重置数据」按钮可调用 `POST /api/reset` 一键恢复初始状态。
 
 扩展复杂表结构与状态机校验请参考 `references/backend-sim-standards.yml`。

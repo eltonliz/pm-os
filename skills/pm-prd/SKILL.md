@@ -24,7 +24,7 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
 4. **逆向与极值兜底**：退款/取消/降级时，关联的积分、优惠券、库存、分账如何逆向回滚？若积分已花光、余额不足或原路退回失败，具体怎么兜底？
 5. **存量兼容与灰度回滚**：上线时在途老订单/历史数据怎么处理（双轨兼容还是批量迁移）？灰度开关（Feature Flag）与异常一键回滚方案是什么？
 
-## 2. Spec-IR 完整业务建模 + 五类图（默认调用 `diagram-design`）
+## 2. Spec-IR 完整业务建模 + 六类矢量图（默认调用 `diagram-design` / 内置 `diagram_svg.py`）
 
 1. **严禁“标题承诺、正文落空”的业务断点检查**：
    - 凡在背景/目标或模块标题中承诺的核心能力（如拆合单、库位 WMS、盘点、智能采购、三单匹配、平台对账），**必须**在 Spec-IR 中落实对应的 `entities`（含主表+明细子表 `line_items`）、`master_data`、`state_machines`、`algorithms` / `accounting_rules` 与 `use_cases`，否则必须显式移入 `meta.out_of_scope`。

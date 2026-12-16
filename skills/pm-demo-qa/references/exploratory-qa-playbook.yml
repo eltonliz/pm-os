@@ -48,7 +48,7 @@ human_qa_scenarios:
     name: "弱网延迟、接口超时与错误态恢复"
     persona: "地铁/电梯里的弱网用户"
     actions:
-      - "打开顶部演示栏的『接口错误态/Loading 态』开关，或使用 Playwright route 拦截模拟 500/超时"
+      - "通过 `?pm_qa=1` 验收模式（或右侧 PRD 抽屉底部折叠的四态调试区）切换『接口错误态/Loading 态』，或用 Playwright route 拦截模拟 500/超时"
       - "在报错后点击『重试』或恢复正常网络再次提交"
     expected:
       - "展示友好的错误提示与重试 CTA，严禁卡死在无限 Loading 或白屏"
