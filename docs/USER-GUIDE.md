@@ -1,4 +1,4 @@
-# PM-OS 3.1 产品经理保姆级使用手册
+# PM-OS 3.2 产品经理保姆级使用手册
 
 > 面向技术型产品经理、AI 辅助产品团队与业务负责人：用自然语言驱动 AI 完成交互式定制访谈、VCU 切片、Spec-IR 确定性建模与可编码 PRD、独立只读评审团（4 常驻 + 2 按需）与攻击测试、UX 规范、离线可双击打开的高保真原型与研发交接包（运行 Playwright 实测或 Deep 档全栈后端需本机具备 Node.js 与 Python 环境）。
 
@@ -23,13 +23,13 @@
   - 或在任意对话输入 **`/pm-upgrade --enable-auto`**（随用随升；不开启则仅在有新版时提醒一行，绝不擅自改写配置）。
   - 想立刻手动升级时，直接输入 **`/pm-upgrade`** 即可一键更新本机全部插件与 14 个 Skills。
 
-> **零依赖提示**：全仓 9 大核心 Python 引擎（领域检索、Spec 图论/红线/原型门禁校验、PRD/OpenAPI/TS 编译器、Brownfield 基线与 Diff、攻击测试生成、HTML PRD 渲染、研发交接编译、跨端自升级）均内置纯标准库 `yaml_lite.py`，仅需系统 Python 3；React 原型构建后会通过 `inline-dist.mjs` 内联全部资源为单文件 `prototype/dist/index.html`，双击即可离线使用，无需强制启动本地服务器。
+> **零依赖提示**：全仓核心 Python 引擎（领域检索、Spec 图论/红线/原型门禁校验、纯中文 PRD 与 6 类纯矢量 `.svg` 编译器、Brownfield 基线与 Diff、攻击测试生成、离线 HTML PRD 渲染、研发交接编译、跨端自升级）均内置纯标准库 `yaml_lite.py`，仅需系统 Python 3；生成的 6 类矢量图在任意 AI 工具 Markdown 预览与离线 HTML 中均直接清晰展示；React 原型构建后会通过 `inline-dist.mjs` 内联全部资源为单文件 `prototype/dist/index.html`，双击即可离线使用。
 
 ---
 
 ## 二、30 秒选对工作流档位（不用杀鸡用牛刀）
 
-PM-OS 3.1 共提供 **10 个快捷指令** 与 **14 个工程级 Skills**，根据需求复杂度自动匹配三种深度，也可随时手动指定：
+PM-OS 3.2 共提供 **10 个快捷指令** 与 **14 个工程级 Skills**，根据需求复杂度自动匹配三种深度，也可随时手动指定：
 
 | 档位 | 什么时候用 | AI 会为你做什么 | 拍板次数 |
 | :--- | :--- | :--- | :---: |
@@ -48,9 +48,9 @@ PM-OS 3.1 共提供 **10 个快捷指令** 与 **14 个工程级 Skills**，根�
 AI 会按 **Stage 0 → Stage 1~6** 推进并实时展示进度：
 1. **Stage 0（先访谈、后定制）**：用 3~4 道单选/多选题（均自带「其他」自由输入）先问清你的具体痛点、最想做的核心玩法与定制模式（垂直极简 / 行业底座+局部定制 / 先看标杆再勾选），严格按 **`P0 用户个性化定制` > `P1 行业知识库防呆红线` > `P2 竞品标杆参考`** 裁剪范围，绝不强塞你不想要的模板模块。
 2. **Stage 1（探索与切片）**：输出证据分级 OST 与含最小逆向兜底的 VCU 切片 → **拍板点 ①**。
-3. **Stage 2（Spec-IR 建模与编译）**：锁定 5 项工程边界 → 编写 `*.spec.yaml` 并调用 `diagram-design` 默认精绘 5 类图 → 跑通 `spec_lint.py` 0 P0 报错 → 一键编译 Markdown PRD、HTML PRD、OpenAPI 3.0.3、TS 状态机 Guard 与测试集。
+3. **Stage 2（Spec-IR 建模与纯中文 PRD + 6 类 SVG 矢量图编译）**：锁定 5 项工程边界 → 编写 `*.spec.yaml` 并自动生成 6 类纯中文 `.svg` 矢量图（功能树、跨角色泳道流程图、核心业务交互时序图、系统架构图、核心实体 ER 图、状态机图）直嵌 Markdown PRD → 跑通 `spec_lint.py` 0 P0 报错 → 一键编译纯中文业务 PRD（研发错误码与配置键沉底附录）、离线内联 HTML PRD、OpenAPI 3.0.3、TS 状态机 Guard 与测试集。
 4. **Stage 3（独立只读评审团 + 路由级攻击测试）**：并行拉起 4 个常驻专家（`redteam-breaker`、`redteam-bypasser`、`arch-reviewer`、`ux-reviewer`），按需追加 `ai-eval-reviewer` / `compliance-reviewer`，自动生成先跳转目标页面 `[data-nav-id]` 再连击的 Playwright/Pytest 攻击脚本（输出到 `docs/03-redteam/`）→ **拍板点 ②**，确认后回写 `*.spec.yaml` 重编。
-5. **Stage 4（UX + 离线单文件仿真原型）**：用 `ui-ux-pro-max` 冻结页面总账与多系统顶栏切换，按业务闭环搭建 React/Vue 或单文件 HTML 原型，直连 `spec-generated.ts` 并内置 4-Tab `PrdDrawer`（页规则/字段/状态机/权限+验收清单），跑通 `PROTO-PRD-01` / `PROTO-FILE-01` / `PROTO-SYS-01` 门禁校验。
+5. **Stage 4（花瓣/一线中后台级 UX + 离线单文件仿真原型）**：用 `ui-ux-pro-max` 冻结页面总账与多系统顶栏切换，按业务闭环搭建 React/Vue 或单文件 HTML 原型：内置 6 类图可视化切换的 `BlueprintGalleryPage`、标配「查询/重置/分页」的 `FilterBar` + `PaginationBar`、移动端 390px 真机壳 `MobilePhoneFrame` 以及包含「前置条件 / 后置结果 / 下一步去哪 / 异常与解决方案」的纯中文 4-Tab `PrdDrawer`，跑通 `PROTO-PRD-01` / `PROTO-FILE-01` / `PROTO-SYS-01` / `PROTO-LANG-01` / `PROTO-FILTER-01` / `PROTO-DIAGRAM-01` 全部门禁校验。
 6. **Stage 5（自动冒烟 + 逐 UC 验收）**：AI 先用真浏览器跑完 6 项冒烟与攻击测试（支持 URL 加 `?pm_qa=1` 激活验收角标），再逐条核对 `UC-xxx` → **拍板点 ③** 批量回流修复。
 7. **Stage 6（净空检核 + 研发开干交接包）**：自动拦截临时补丁脚本或空 `backend/` 占位目录，输出单文件交互式 HTML PRD、技术评审级《研发与测试交接说明》与防复发规则。
 

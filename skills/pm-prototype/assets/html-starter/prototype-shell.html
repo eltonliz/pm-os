@@ -893,22 +893,29 @@
       document.getElementById('prd-drawer-tabs').innerHTML = tabs.map(t => `
         <button onclick="switchPrdTab('${t.id}')" class="px-2.5 py-1.5 rounded-t border-b-2 transition ${curTab === t.id ? 'border-blue-700 text-blue-800 font-semibold bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}">${t.label}</button>`).join('');
 
-      const spec = PRD_PAGE_SPECS[state.activeTab] || { title: state.activeTab };
+      const spec = PRD_PAGE_SPECS[state.activeTab] || { title: '当前业务页面' };
       const relatedRules = PRD_RULES.filter(r => !r.pageId || r.pageId === state.activeTab || r.id === state.activePrdId);
       let html = `<div class="p-2.5 rounded-lg bg-blue-50/70 border border-blue-200">
-        <div class="flex items-center justify-between"><span class="font-semibold text-blue-900">当前页：${esc(spec.title)}</span><span class="font-mono text-[11px] text-blue-700">${esc(state.activeTab)}</span></div>
+        <div class="flex items-center justify-between"><span class="font-semibold text-blue-900">当前页面：${esc(spec.title)}</span><button onclick="openPage('blueprint')" class="text-[11px] text-blue-700 hover:underline">查看全景视图 →</button></div>
         ${spec.summary ? `<div class="text-[11px] text-slate-600 mt-1">${esc(spec.summary)}</div>` : ''}
       </div>`;
 
       if (curTab === 'page') {
         const actions = spec.actions || [];
+        const exceptions = spec.exceptions || (spec.errorCodes || []).map(e => ({ scene: e.scene || '业务拦截', display: e.msg, solution: e.handle }));
         const states = spec.sevenStates || [];
         const legacyRules = spec.pageRules || [];
         html += `<div class="space-y-2.5">
-          ${actions.length ? `<div class="font-semibold text-slate-800">交互按钮与触发行为表</div><div class="border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]"><thead class="bg-slate-50 text-slate-500"><tr><th class="p-1.5 text-left">按钮/入口</th><th class="p-1.5 text-left">前置校验</th><th class="p-1.5 text-left">结果与异常兜底</th></tr></thead><tbody>` +
-            actions.map(a => `<tr class="border-t border-slate-100"><td class="p-1.5 font-medium text-blue-800">${esc(a.btn)}<div class="text-[10px] text-slate-400">${esc(a.trigger)}</div></td><td class="p-1.5 text-slate-700">${esc(a.guard)}</td><td class="p-1.5 text-slate-700">${esc(a.result)}<div class="text-[10px] text-rose-600">${esc(a.error || '')}</div></td></tr>`).join('') +
-            `</tbody></table></div>` : ''}
-          ${states.length ? `<div class="font-semibold text-slate-800 pt-1">页面多态兜底清单</div>` + states.map(s => `<div class="p-2 rounded bg-slate-50 border border-slate-200 text-[11px]"><strong class="text-slate-800">${esc(s.state)}：</strong>${esc(s.desc)}</div>`).join('') : ''}
+          ${actions.length ? `<div class="font-semibold text-slate-800">1.1 操作流转（前置条件 → 后置结果 → 下一步去哪）</div>` +
+            actions.map(a => `<div class="p-2.5 rounded-lg border border-slate-200 bg-white space-y-1 text-[11px]">
+              <div class="flex items-center justify-between"><strong class="text-blue-800">${esc(a.btn)}</strong><span class="text-[10px] text-slate-500">${esc(a.trigger)}</span></div>
+              <div><strong>前置条件：</strong>${esc(a.precondition || a.guard || '满足角色权限与单据状态要求')}</div>
+              <div><strong>后置结果：</strong>${esc(a.postcondition || a.result)}</div>
+              <div class="text-emerald-800 bg-emerald-50/70 px-2 py-1 rounded"><strong>下一步去哪：</strong>${esc(a.nextStep || '留在当前页刷新状态')}</div>
+              ${(a.errorDisplay || a.error || a.solution) ? `<div class="text-rose-800 bg-rose-50/70 px-2 py-1 rounded"><div><strong>异常提示：</strong>${esc(a.errorDisplay || a.error || '')}</div>${a.solution ? `<div class="text-slate-700"><strong>如何解决：</strong>${esc(a.solution)}</div>` : ''}</div>` : ''}
+            </div>`).join('') : ''}
+          ${exceptions.length ? `<div class="font-semibold text-slate-800 pt-1">1.2 异常与边界处理方案</div>` + exceptions.map(ex => `<div class="p-2 rounded bg-amber-50/60 border border-amber-200 text-[11px] space-y-0.5"><div class="font-semibold text-amber-900">异常场景：${esc(ex.scene)}</div><div class="text-rose-700">页面显示：${esc(ex.display)}</div><div class="text-slate-700">解决方案：${esc(ex.solution)}</div></div>`).join('') : ''}
+          ${states.length ? `<div class="font-semibold text-slate-800 pt-1">1.3 页面状态兜底清单</div>` + states.map(s => `<div class="p-2 rounded bg-slate-50 border border-slate-200 text-[11px]"><strong class="text-slate-800">${esc(s.state)}：</strong>${esc(s.desc)}</div>`).join('') : ''}
           ${legacyRules.length ? `<div class="font-semibold text-slate-800 pt-1">补充交互规则</div>` + legacyRules.map((x, i) => `<div class="p-2 rounded bg-slate-50 border border-slate-200">${i + 1}. ${esc(x)}</div>`).join('') : ''}
         </div>`;
       } else if (curTab === 'fields') {

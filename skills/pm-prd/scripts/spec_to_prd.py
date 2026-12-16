@@ -29,6 +29,7 @@ from typing import Any, Dict, List
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from yaml_lite import dumps_yaml, loads_yaml
+from diagram_svg import ensure_svg_diagrams
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 RENDER_PRD_SCRIPT = SKILL_DIR.parent / "pm-handoff" / "scripts" / "render_prd.py"
@@ -103,11 +104,12 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
         sec_no += 1
         return f"## {sec_no}. {heading}"
 
+    tier_cn = {"quick": "快闪版", "standard": "标准版", "deep": "深度版"}.get(str(meta.get("tier", "standard")).lower(), tier)
     out: List[str] = [
-        f"# {title} 产品需求文档（{tier} PRD）",
+        f"# {title} 产品需求文档（{tier_cn}）",
         "",
-        f"> Spec ID：`{meta.get('id', '-')}` ｜ 版本：`{version}` ｜ 档位：`{tier}` ｜ 生成日期：`{today}`{meta_extra}  ",
-        f"> **命中领域底座**：`{domains}`（由 `spec_to_prd.py` 从单一事实源确定性编译）",
+        f"> 文档编号：`{meta.get('id', '-')}` ｜ 版本：`{version}` ｜ 档位：{tier_cn} ｜ 生成日期：`{today}`{meta_extra}  ",
+        f"> **适用业务领域**：{domains}",
         "",
         next_h2("背景、方案选型与核心指标"),
         f"- **业务背景**：{meta.get('background', '-')}",
@@ -117,7 +119,7 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
 
     glossary = meta.get("glossary") or []
     if glossary:
-        out.append("### 名词解释（Glossary）")
+        out.append("### 名词解释")
         out.append("| 术语 | 定义与口径 |")
         out.append("| :--- | :--- |")
         for g in glossary:
@@ -167,23 +169,25 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
 
     systems = meta.get("systems") or []
     if systems:
-        out.append("### 系统边界与多端架构声明（Systems & Terminals）")
-        out.append("| 系统 ID | 系统名称 | 终端形态 | 路由前缀 | 目标岗位 | 职责边界说明 |")
+        out.append("### 系统边界与多端架构")
+        out.append("| 系统编号 | 系统名称 | 终端形态 | 路由前缀 | 目标岗位 | 职责边界说明 |")
         out.append("| :--- | :--- | :---: | :--- | :--- | :--- |")
         for sys_item in systems:
             if not isinstance(sys_item, dict):
                 continue
             roles_str = "、".join(str(x) for x in (sys_item.get("target_roles") or [])) or "-"
+            term_map = {"PC_WEB": "电脑端管理后台", "H5_MOBILE": "手机端网页", "MINI_PROGRAM": "小程序端", "PDA": "手持终端"}
+            term_cn = term_map.get(str(sys_item.get("terminal", "PC_WEB")), str(sys_item.get("terminal", "电脑端")))
             out.append(
                 f"| `{_md_cell(sys_item.get('id', '-'))}` | {_md_cell(sys_item.get('name', '-'))} | "
-                f"`{_md_cell(sys_item.get('terminal', 'PC_WEB'))}` | `{_md_cell(sys_item.get('route_prefix', '/'))}` | "
+                f"{_md_cell(term_cn)} | `{_md_cell(sys_item.get('route_prefix', '/'))}` | "
                 f"{_md_cell(roles_str)} | {_md_cell(sys_item.get('description', '-'))} |"
             )
         out.append("")
 
     oos = meta.get("out_of_scope") or []
     if oos:
-        out.append("### 本期明确不做（Out of Scope）")
+        out.append("### 本期明确不做")
         for item in oos:
             out.append(f"- {item}")
         out.append("")
@@ -192,7 +196,7 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
     if isinstance(rollout, dict) and rollout:
         out.append("### 存量兼容、灰度开关与回滚方案")
         if rollout.get("feature_flag"):
-            out.append(f"- **灰度开关（Feature Flag）**：`{rollout['feature_flag']}`")
+            out.append(f"- **灰度开关**：`{rollout['feature_flag']}`")
         if rollout.get("legacy_migration"):
             out.append(f"- **存量兼容与迁移**：{rollout['legacy_migration']}")
         if rollout.get("rollback_plan"):
@@ -312,29 +316,41 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
             out.append(f"- **回归评测节奏**：{df.get('eval_regression_cadence', '-')}")
             out.append("")
 
-    out.append(next_h2("系统全景与五类核心视图（默认调用 `diagram-design` 精绘）"))
-    out.append(
-        "> **默认绘图规范**：以上五类图由 `spec_to_prd.py` 确定性编译 Mermaid 结构基准；"
-        "团队评审与交付时默认调用 `diagram-design` Skill 将其输出为品牌化独立 HTML/SVG 矢量图表至 `docs/02-prd/diagrams/`。"
-    )
-    if diagrams_dir and diagrams_dir.is_dir():
-        diag_files = sorted(diagrams_dir.glob("*.html"))
-        if diag_files:
+    svg_map: Dict[str, str] = ensure_svg_diagrams(spec, diagrams_dir) if diagrams_dir else {}
+
+    def _emit_diagram_block(diag_id: str, alt_title: str, mermaid_lines: List[str]) -> None:
+        svg_name = svg_map.get(diag_id)
+        if svg_name:
+            out.append(f"![{alt_title}](./diagrams/{svg_name})")
             out.append("")
-            out.append("### 已生成的 `diagram-design` 独立精绘矢量图表")
-            out.append("| 序号 | 图表文件 | 相对链接（HTML PRD 已自动内嵌 SVG） |")
-            out.append("| :---: | :--- | :--- |")
-            for idx, df in enumerate(diag_files, 1):
-                out.append(f"| `{idx:02d}` | `{df.name}` | [查看独立矢量图](diagrams/{df.name}) |")
+            out.append("<details>")
+            out.append("<summary>展开查看图表定义源码（供二次编辑）</summary>")
+            out.append("")
+            out.append("```mermaid")
+            out.extend(mermaid_lines)
+            out.append("```")
+            out.append("")
+            out.append("</details>")
+            out.append("")
+        else:
+            out.append("```mermaid")
+            out.extend(mermaid_lines)
+            out.append("```")
+            out.append("")
+
+    out.append(next_h2("系统全景与六类核心业务视图"))
+    out.append(
+        "> **图表阅读说明**：以下六类视图（功能树、跨角色泳道流程图、核心交互时序图、系统边界与数据流架构图、核心实体关系图、状态机正逆流转图）"
+        "已全部生成独立纯矢量 SVG 图片并直接内嵌展示，在任意 AI 工具与浏览器中均可直接清晰浏览。"
+    )
     out.append("")
 
     # DIAG-01: 业务功能树与页面总账视图
-    out.append("### DIAG-01：业务功能树与页面总账视图（Tree / Sitemap）")
+    out.append("### DIAG-01：业务功能树与页面总账视图")
     page_ledger = spec.get("page_ledger") or []
-    out.append("```mermaid")
-    out.append("flowchart LR")
+    m_d1: List[str] = ["flowchart LR"]
     root_lbl = str(title).replace('"', "'")
-    out.append(f'  ROOT["{root_lbl}"]')
+    m_d1.append(f'  ROOT["{root_lbl}"]')
     if page_ledger:
         for l1_idx, grp in enumerate(page_ledger):
             if not isinstance(grp, dict):
@@ -343,13 +359,13 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
             l1_lbl = str(grp.get("l1") or f"模块{l1_idx + 1}").replace('"', "'")
             l2_lbl = str(grp.get("l2") or "").replace('"', "'")
             grp_title = f"{l1_lbl} / {l2_lbl}" if l2_lbl else l1_lbl
-            out.append(f'  ROOT --> {l1_id}["{grp_title}"]')
+            m_d1.append(f'  ROOT --> {l1_id}["{grp_title}"]')
             for p_idx, pg in enumerate(grp.get("pages") or []):
                 if not isinstance(pg, dict):
                     continue
                 pid = f"PG_{l1_idx}_{p_idx}"
                 pname = str(pg.get("name") or pg.get("id") or "页面").replace('"', "'")
-                out.append(f'  {l1_id} --> {pid}["{pname}"]')
+                m_d1.append(f'  {l1_id} --> {pid}["{pname}"]')
     else:
         terms_map: Dict[str, List[Dict[str, Any]]] = {}
         for uc in spec.get("use_cases") or []:
@@ -358,13 +374,12 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
                 terms_map.setdefault(term, []).append(uc)
         for t_idx, (term, ulist) in enumerate(terms_map.items()):
             tid = f"MOD_{t_idx}"
-            out.append(f'  ROOT --> {tid}["{term.replace(chr(34), chr(39))}"]')
+            m_d1.append(f'  ROOT --> {tid}["{term.replace(chr(34), chr(39))}"]')
             for u_idx, uc in enumerate(ulist[:12]):
                 uid = re.sub(r"[^A-Za-z0-9_]", "_", str(uc.get("id", f"U{u_idx}")))
                 ulbl = f"{uc.get('id')}: {str(uc.get('title', ''))[:24]}".replace('"', "'")
-                out.append(f'  {tid} --> {uid}["{ulbl}"]')
-    out.append("```")
-    out.append("")
+                m_d1.append(f'  {tid} --> {uid}["{ulbl}"]')
+    _emit_diagram_block("DIAG-01", "DIAG-01 业务功能树与页面总账视图", m_d1)
 
     if page_ledger:
         has_sys = any(isinstance(g, dict) and g.get("system_id") for g in page_ledger)
@@ -398,9 +413,8 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
     ucs_all = [u for u in (spec.get("use_cases") or []) if isinstance(u, dict)]
     roles_all = [r for r in (spec.get("roles") or []) if isinstance(r, dict)]
     events_all = [e for e in (spec.get("events") or []) if isinstance(e, dict)]
-    out.append("### DIAG-02：端到端跨角色业务泳道流程图（Swimlane / Flowchart）")
-    out.append("```mermaid")
-    out.append("flowchart TD")
+    out.append("### DIAG-02：端到端跨角色业务泳道流程图")
+    m_d2: List[str] = ["flowchart TD"]
     role_name_map = {str(r.get("id")): str(r.get("name") or r.get("id")) for r in roles_all if r.get("id")}
     lane_ucs: Dict[str, List[Dict[str, Any]]] = {}
     for uc in ucs_all:
@@ -410,52 +424,71 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
     for rid, ulist in lane_ucs.items():
         safe_rid = re.sub(r"[^A-Za-z0-9_]", "_", rid)
         rname = role_name_map.get(rid, rid).replace('"', "'")
-        out.append(f'  subgraph LANE_{safe_rid}["{rname} ({rid})"]')
+        m_d2.append(f'  subgraph LANE_{safe_rid}["{rname}"]')
         for uc in ulist:
             nid = re.sub(r"[^A-Za-z0-9_]", "_", str(uc.get("id", "UC")))
-            lbl = _short_lbl(f"{uc.get('id')} {uc.get('title', '')}", 52)
-            out.append(f'    {nid}["{lbl}"]')
+            lbl = _short_lbl(f"{uc.get('title', uc.get('id'))}", 44)
+            m_d2.append(f'    {nid}["{lbl}"]')
             ordered_nodes.append(nid)
-        out.append("  end")
+        m_d2.append("  end")
     for idx in range(len(ordered_nodes) - 1):
-        out.append(f"  {ordered_nodes[idx]} --> {ordered_nodes[idx + 1]}")
+        m_d2.append(f"  {ordered_nodes[idx]} --> {ordered_nodes[idx + 1]}")
     rev_evts = [e for e in events_all if e.get("direction") == "reverse"]
     if ordered_nodes and rev_evts:
         ev0 = rev_evts[0]
         elbl = str(ev0.get("name") or ev0.get("id")).replace('"', "'")
-        out.append(f'  {ordered_nodes[-1]} -.->|逆向异常补偿| REV_COMP["{elbl}"]')
-    out.append("```")
-    out.append("")
+        m_d2.append(f'  {ordered_nodes[-1]} -.->|逆向异常补偿| REV_COMP["{elbl}"]')
+    _emit_diagram_block("DIAG-02", "DIAG-02 端到端跨角色业务泳道流程图", m_d2)
 
-    # DIAG-03: 系统边界与同步/异步数据流架构图
-    out.append("### DIAG-03：系统边界与同步/异步数据流架构图（Data Flow / Architecture）")
-    out.append("```mermaid")
-    out.append("flowchart LR")
-    out.append('  UI["多端交互入口 (Web / 小程序 / PDA)"] -->|"HTTPS + Idempotency-Key"| SVC["核心业务服务层 (RBAC + 状态机 Guard)"]')
+    # DIAG-03: 核心业务交互时序图
+    out.append("### DIAG-03：核心业务交互时序图")
+    first_role = role_name_map.get(str(ucs_all[0].get("role")), "业务操作人") if ucs_all else "业务操作人"
+    first_act = _short_lbl(ucs_all[0].get("title", "提交核心业务单据"), 28) if ucs_all else "提交核心业务单据"
+    m_d3: List[str] = [
+        "sequenceDiagram",
+        f"  participant User as {first_role}",
+        "  participant Web as 业务应用界面",
+        "  participant Svc as 核心业务服务",
+        "  participant Store as 业务数据与审计账本",
+        f"  User->>Web: 1. 发起「{first_act}」",
+        "  Web->>Svc: 2. 提交请求并校验权限与必填项",
+        "  Svc->>Store: 3. 校验业务状态流转并保存单据与日志",
+        "  Store-->>Svc: 4. 返回保存成功与最新状态",
+        "  Svc-->>Web: 5. 返回处理结果与下一步流转指引",
+        "  Web-->>User: 6. 刷新页面状态并提示操作完成",
+    ]
+    if rev_evts:
+        rev_name = _short_lbl(rev_evts[0].get("name", "逆向回滚与冲正"), 24)
+        m_d3.append(f"  Note over Svc,Store: 异常/逆向兜底：{rev_name}")
+    _emit_diagram_block("DIAG-03", "DIAG-03 核心业务交互时序图", m_d3)
+
+    # DIAG-04: 系统边界与同步/异步数据流架构图
+    out.append("### DIAG-04：系统边界与数据流架构图")
+    m_d4: List[str] = ["flowchart LR"]
+    m_d4.append('  UI["多端业务入口（管理后台 / 移动端）"] -->|"请求校验与防重提交"| SVC["核心业务服务（权限校验 + 状态控制）"]')
     ents_all = [e for e in (spec.get("entities") or []) if isinstance(e, dict)]
     if ents_all:
-        ent_lbl = " / ".join(str(e.get("id")) for e in ents_all[:4])
-        out.append(f'  SVC -->|"本地事务 + 乐观锁"| DB[("主业务表与不可篡改账本\\n{ent_lbl}")]' )
+        ent_lbl = " / ".join(str(e.get("name") or e.get("id")) for e in ents_all[:4])
+        m_d4.append(f'  SVC -->|"事务持久化"| DB[("主业务库与审计账本\\n{ent_lbl}")]')
     else:
-        out.append('  SVC -->|"本地事务 + 乐观锁"| DB[("主业务库与审计账本")]')
+        m_d4.append('  SVC -->|"事务持久化"| DB[("主业务库与审计账本")]')
     if events_all:
-        out.append('  SVC -->|"Outbox 本地消息表"| MQ["异步事件总线 (指数退避 + DLQ)"]')
+        m_d4.append('  SVC -->|"可靠异步消息"| MQ["异步事件队列（失败重试与异常兜底）"]')
         fwd_cnt = sum(1 for e in events_all if e.get("direction") == "forward")
         rev_cnt = sum(1 for e in events_all if e.get("direction") == "reverse")
-        out.append(f'  MQ -->|"正向 {fwd_cnt} / 逆向 {rev_cnt}"| COMP["下游履约 / 对账 / 补偿执行器"]')
+        m_d4.append(f'  MQ -->|"正向 {fwd_cnt} 类 / 逆向 {rev_cnt} 类"| COMP["下游履约、对账与逆向补偿"]')
     if isinstance(spec.get("ai_spec"), dict) and spec.get("ai_spec"):
-        out.append('  SVC -->|"Pre-filter ACL + Token 熔断"| LLM["AI 推理与 RAG / Agent 执行网关"]')
+        m_d4.append('  SVC -->|"权限过滤与额度管控"| LLM["智能推理与知识检索网关"]')
     deps_all = meta.get("dependencies") or []
     if deps_all:
-        dep0 = _short_lbl(deps_all[0].get("item", "外部渠道/税控/物流"), 48) if isinstance(deps_all[0], dict) else "外部依赖"
-        out.append(f'  SVC <-->|"事务外调用 + 幂等回调"| EXT["{dep0}"]')
-    out.append("```")
-    out.append("")
+        dep0 = _short_lbl(deps_all[0].get("item", "外部渠道与协同系统"), 40) if isinstance(deps_all[0], dict) else "外部依赖"
+        m_d4.append(f'  SVC <-->|"幂等回调与同步"| EXT["{dep0}"]')
+    _emit_diagram_block("DIAG-04", "DIAG-04 系统边界与数据流架构图", m_d4)
 
     roles = spec.get("roles") or []
     if roles:
-        out.append(next_h2("角色权限矩阵（RBAC 四维）"))
-        out.append("| 角色 ID | 角色名称 | 功能权限 | 数据隔离范围 | 敏感字段脱敏 | 审批分离要求 |")
+        out.append(next_h2("角色与四维权限矩阵"))
+        out.append("| 角色编号 | 角色名称 | 功能权限 | 数据隔离范围 | 敏感字段脱敏 | 审批分离要求 |")
         out.append("| :--- | :--- | :--- | :--- | :--- | :--- |")
         for r in roles:
             if not isinstance(r, dict):
@@ -470,16 +503,15 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
 
     entities = spec.get("entities") or []
     if entities:
-        out.append(next_h2("核心数据实体、主子表关系与约束（DIAG-04：ER 图）"))
-        out.append("```mermaid")
-        out.append("erDiagram")
+        out.append(next_h2("核心业务实体、主子表关系与约束（DIAG-05：实体关系图）"))
+        m_d5: List[str] = ["erDiagram"]
         ent_id_set = {str(e.get("id")) for e in entities if isinstance(e, dict) and e.get("id")}
         er_relations: List[str] = []
         for ent in entities:
             if not isinstance(ent, dict):
                 continue
             eid = str(ent.get("id", "ENTITY"))
-            out.append(f"  {eid} {{")
+            m_d5.append(f"  {eid} {{")
             fields_list = [f for f in (ent.get("fields") or []) if isinstance(f, dict) and f.get("name")]
             has_id_pk = any(
                 f.get("unique") and (str(f.get("name")) == "id" or str(f.get("name")).endswith("_id"))
@@ -495,8 +527,8 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
                         pk_assigned = True
                     else:
                         key_tag = " UK"
-                out.append(f"    {_er_type(str(f.get('type', 'string')))} {fname}{key_tag}")
-            out.append("  }")
+                m_d5.append(f"    {_er_type(str(f.get('type', 'string')))} {fname}{key_tag}")
+            m_d5.append("  }")
             parent_ref = str(ent.get("parent_entity") or "").strip()
             if parent_ref and parent_ref in ent_id_set and parent_ref != eid:
                 er_relations.append(f"  {parent_ref} ||--o{{ {eid} : contains")
@@ -509,10 +541,8 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
                             rel_line = f"  {cand_parent} ||--o{{ {eid} : links"
                             if rel_line not in er_relations:
                                 er_relations.append(rel_line)
-        for rel in er_relations:
-            out.append(rel)
-        out.append("```")
-        out.append("")
+        m_d5.extend(er_relations)
+        _emit_diagram_block("DIAG-05", "DIAG-05 核心实体 ER 与主子表关系图", m_d5)
         out.append("| 实体 | 幂等键 | 字段名 | 类型 / 精度 | 必填 | 说明 |")
         out.append("| :--- | :--- | :--- | :--- | :---: | :--- |")
         for ent in entities:
@@ -535,11 +565,14 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
 
     sms = spec.get("state_machines") or []
     if sms:
-        out.append(next_h2("状态机与时间驱动规则（DIAG-05：正逆状态流转图）"))
+        out.append(next_h2("状态机与时间驱动规则（DIAG-06：正逆状态流转图）"))
+        if svg_map.get("DIAG-06"):
+            out.append(f"![DIAG-06 核心实体状态机与正逆流转图](./diagrams/{svg_map['DIAG-06']})")
+            out.append("")
         for sm in sms:
             if not isinstance(sm, dict):
                 continue
-            out.append(f"### `{sm.get('id')}` {sm.get('name')}（关联实体：`{sm.get('entity')}`）")
+            out.append(f"### {sm.get('name')}（关联实体：`{sm.get('entity')}`）")
             terms_ordered: List[str] = []
             for term in sm.get("terminals") or []:
                 if term and str(term) not in terms_ordered:
@@ -550,17 +583,22 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
                     if sid not in terms_ordered:
                         terms_ordered.append(sid)
 
-            out.append("```mermaid")
-            out.append("stateDiagram-v2")
-            out.append(f"  [*] --> {sm.get('initial')}")
+            m_sm: List[str] = ["stateDiagram-v2", f"  [*] --> {sm.get('initial')}"]
             for tr in sm.get("transitions") or []:
                 if not isinstance(tr, dict):
                     continue
-                trig = str(tr.get("trigger") or "").replace("\n", " ").replace(":", "：").strip() or "transition"
-                out.append(f"  {tr.get('from')} --> {tr.get('to')} : {trig}")
+                trig = str(tr.get("trigger") or "").replace("\n", " ").replace(":", "：").strip() or "流转"
+                m_sm.append(f"  {tr.get('from')} --> {tr.get('to')} : {trig}")
             for term in terms_ordered:
-                out.append(f"  {term} --> [*]")
+                m_sm.append(f"  {term} --> [*]")
+            out.append("<details>")
+            out.append("<summary>展开查看状态机 Mermaid 源码</summary>")
+            out.append("")
+            out.append("```mermaid")
+            out.extend(m_sm)
             out.append("```")
+            out.append("")
+            out.append("</details>")
             out.append("")
 
             timed = [st for st in (sm.get("states") or []) if isinstance(st, dict) and st.get("timeout_rule")]
@@ -674,72 +712,73 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
         out.append("")
 
     ucs = spec.get("use_cases") or []
+    tech_error_rows: List[Tuple[str, str, str, str]] = []
     if ucs:
-        out.append(next_h2("结构化用例详细说明（UC）"))
+        out.append(next_h2("功能用例与操作流转说明"))
         for uc in ucs:
             if not isinstance(uc, dict):
                 continue
+            rlabel = role_name_map.get(str(uc.get("role")), str(uc.get("role") or "-"))
             out.append(f"### `{uc.get('id')}` {uc.get('title')}（{uc.get('priority', 'P1')}）")
-            out.append(f"- **角色与终端**：`{uc.get('role')}` / {uc.get('terminal', '-')} ｜ **页面锚点**：`{uc.get('ui_target', '-')}`")
-            out.append(f"- **前置条件**：{'；'.join(str(x) for x in (uc.get('preconditions') or []))}")
-            out.append("- **基本流程**：")
+            out.append(f"- **使用角色与终端**：{rlabel} / {uc.get('terminal', '-')} ｜ **对应页面**：{uc.get('ui_target', '-')}")
+            out.append(f"- **前置条件**：{'；'.join(str(x) for x in (uc.get('preconditions') or [])) or '满足角色权限与单据状态要求'}")
+            out.append("- **操作步骤**：")
             for idx, step in enumerate(uc.get("steps") or [], 1):
                 out.append(f"  {idx}. {step}")
             in_fields = uc.get("input_fields") or []
             if in_fields:
-                out.append("- **入参字段与表单校验**：")
+                out.append("- **表单输入与校验规则**：")
                 out.append("")
-                out.append("  | 字段名 | 类型 | 必填 | 默认值 | 校验规则 | 异常提示 |")
+                out.append("  | 字段 | 类型 | 必填 | 默认值 | 校验规则 | 异常提示 |")
                 out.append("  | :--- | :--- | :---: | :--- | :--- | :--- |")
                 for fld in in_fields:
                     if not isinstance(fld, dict):
                         continue
                     req = "是" if fld.get("required") else "否"
                     out.append(
-                        f"  | `{_md_cell(fld.get('name', ''))}` | `{_md_cell(fld.get('type', ''))}` | {req} | "
+                        f"  | {_md_cell(fld.get('label') or fld.get('name', ''))} | {_md_cell(fld.get('type', ''))} | {req} | "
                         f"{_md_cell(fld.get('default', '-'))} | {_md_cell(fld.get('rule', '-'))} | {_md_cell(fld.get('error_tip', '-'))} |"
                     )
                 out.append("")
             if uc.get("interaction_notes"):
                 out.append(f"- **关键交互边界**：{uc['interaction_notes']}")
             excs = uc.get("exceptions") or []
-            has_code = any(isinstance(ex, dict) and (ex.get("error_code") or ex.get("user_message")) for ex in excs)
-            if has_code:
-                out.append("- **异常兜底四元组**：")
+            if excs:
+                out.append("- **异常场景、页面提示与解决方案**：")
                 out.append("")
-                out.append("  | 类别 | 异常场景 | 错误码 | 前端人话提示 | 后端处理与回滚 |")
-                out.append("  | :--- | :--- | :--- | :--- | :--- |")
+                out.append("  | 异常场景 | 页面提示文案 | 用户/系统解决方案 |")
+                out.append("  | :--- | :--- | :--- |")
                 for ex in excs:
                     if not isinstance(ex, dict):
                         continue
+                    ec = str(ex.get("error_code") or "").strip()
+                    umsg = str(ex.get("user_message") or ex.get("handling") or "-")
+                    sol = str(ex.get("solution") or ex.get("handling") or "按提示修正后重试")
+                    if ec:
+                        tech_error_rows.append((str(uc.get("id", "-")), ec, str(ex.get("scenario", "-")), umsg))
                     out.append(
-                        f"  | `{_md_cell(ex.get('category'))}` | {_md_cell(ex.get('scenario', '-'))} | "
-                        f"`{_md_cell(ex.get('error_code') or '-')}` | {_md_cell(ex.get('user_message') or '-')} | "
-                        f"{_md_cell(ex.get('handling', '-'))} |"
+                        f"  | {_md_cell(ex.get('scenario', '-'))} | {_md_cell(umsg)} | {_md_cell(sol)} |"
                     )
                 out.append("")
-            else:
-                out.append("- **备选与异常分支**：")
-                for ex in excs:
-                    if not isinstance(ex, dict):
-                        continue
-                    out.append(f"  - **`{ex.get('category')}`**（{ex.get('scenario')}）：{ex.get('handling')}")
-            out.append(f"- **后置状态**：{'；'.join(str(x) for x in (uc.get('postconditions') or []))}")
+            post_txt = "；".join(str(x) for x in (uc.get("postconditions") or [])) or "单据状态更新并记录操作日志"
+            next_step = str(uc.get("next_step") or "").strip()
+            out.append(f"- **后置条件（完成后结果）**：{post_txt}")
+            if next_step:
+                out.append(f"- **下一步流转去向**：{next_step}")
             acs = uc.get("acceptance_criteria") or []
             if acs:
-                out.append("- **验收标准（AC）**：")
+                out.append("- **验收标准**：")
                 for idx, ac in enumerate(acs, 1):
                     out.append(f"  - [ ] `{uc.get('id')}-AC-{idx}`：{ac}")
             out.append(
-                f"- **关联规则与事件**：规则 {', '.join(f'`{r}`' for r in (uc.get('rules') or [])) or '-'} ｜ "
-                f"事件 {', '.join(f'`{e}`' for e in (uc.get('events') or [])) or '-'}"
+                f"- **关联业务规则**：{', '.join(f'`{r}`' for r in (uc.get('rules') or [])) or '-'}"
             )
             out.append("")
 
     # 补充生产级交付章节（主数据、核心算法、业财分录与量化 SLA）
     mdata = spec.get("master_data") or []
     if mdata:
-        out.append(next_h2("基础资料（MDM）维护范围"))
+        out.append(next_h2("基础资料维护范围"))
         out.append("| 关联实体 | 数据域说明 | 允许操作 |")
         out.append("| :--- | :--- | :--- |")
         for md_item in mdata:
@@ -751,8 +790,8 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
 
     algs = spec.get("algorithms") or []
     if algs:
-        out.append(next_h2("核心业务算法与计算公式（ALG）"))
-        out.append("| 算法 ID | 算法名称 | 输入参数 | 精确公式 | 极值与边界处理 |")
+        out.append(next_h2("核心业务算法与计算公式"))
+        out.append("| 算法编号 | 算法名称 | 输入参数 | 精确公式 | 极值与边界处理 |")
         out.append("| :--- | :--- | :--- | :--- | :--- |")
         for alg in algs:
             if not isinstance(alg, dict):
@@ -767,7 +806,7 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
     acc = spec.get("accounting_rules") or []
     if acc:
         out.append(next_h2("业财一体化凭证规则与三单匹配容差"))
-        out.append("| 业务场景 | 借方科目 (Debit) | 贷方科目 (Credit) | 容差与尾差规则 |")
+        out.append("| 业务场景 | 借方科目 | 贷方科目 | 容差与尾差规则 |")
         out.append("| :--- | :--- | :--- | :--- |")
         for ar in acc:
             if not isinstance(ar, dict):
@@ -780,31 +819,30 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
 
     cfgs = spec.get("configs") or []
     if cfgs:
-        out.append(next_h2("集中业务配置清单（CONFIG）"))
-        out.append("| 配置键 (Key) | 配置项名称 | 分类 | 类型 | 默认值 | 取值范围/枚举 | 生效范围 | 业务影响说明 |")
-        out.append("| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
+        out.append(next_h2("集中业务配置清单"))
+        out.append("| 配置项名称 | 分类 | 默认值 | 取值范围与限制 | 生效范围 | 业务影响说明 |")
+        out.append("| :--- | :--- | :--- | :--- | :--- | :--- |")
         for c in cfgs:
             if not isinstance(c, dict):
                 continue
             out.append(
-                f"| `{_md_cell(c.get('key', '-'))}` | {_md_cell(c.get('name', '-'))} | "
-                f"{_md_cell(c.get('category', '-'))} | `{_md_cell(c.get('value_type', '-'))}` | "
-                f"`{_md_cell(c.get('default_value', '-'))}` | {_md_cell(c.get('range_or_enum', '-'))} | "
+                f"| {_md_cell(c.get('name', '-'))} | {_md_cell(c.get('category', '-'))} | "
+                f"{_md_cell(c.get('default_value', '-'))} | {_md_cell(c.get('range_or_enum', '-'))} | "
                 f"{_md_cell(c.get('scope', '-'))} | {_md_cell(c.get('effect', '-'))} |"
             )
         out.append("")
 
     mcats = spec.get("metrics_catalog") or []
     if mcats:
-        out.append(next_h2("全站统计指标口径表（METRIC）"))
-        out.append("| 指标 ID | 指标名称 | 所在页面 | 精确计算公式（分子/分母） | 统计粒度 | 刷新频率 | 归属域 |")
+        out.append(next_h2("全站统计指标口径表"))
+        out.append("| 指标编号 | 指标名称 | 所在页面 | 精确计算公式（分子/分母） | 统计粒度 | 刷新频率 | 归属域 |")
         out.append("| :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
         for mc in mcats:
             if not isinstance(mc, dict):
                 continue
             out.append(
                 f"| `{_md_cell(mc.get('id', '-'))}` | {_md_cell(mc.get('name', '-'))} | "
-                f"`{_md_cell(mc.get('page_ref', '-'))}` | {_md_cell(mc.get('formula', '-'))} | "
+                f"{_md_cell(mc.get('page_ref', '-'))} | {_md_cell(mc.get('formula', '-'))} | "
                 f"{_md_cell(mc.get('granularity', '-'))} | {_md_cell(mc.get('refresh_freq', '-'))} | "
                 f"{_md_cell(mc.get('owner', '-'))} |"
             )
@@ -812,10 +850,30 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None) -> 
 
     nfr = spec.get("nfr_sla") or {}
     if isinstance(nfr, dict) and nfr:
-        out.append(next_h2("非功能指标（性能 / 容量 / 灾备 / 硬件弱网 SLA）"))
+        out.append(next_h2("非功能与服务保障指标"))
         for k, v in nfr.items():
-            out.append(f"- **`{k}`**：{v}")
+            out.append(f"- **{k}**：{v}")
         out.append("")
+
+    if tech_error_rows or cfgs:
+        out.append(next_h2("附录：研发技术映射与错误码对照表"))
+        out.append("> 本附录仅供前后端研发与测试联调对照，前端界面提示与业务配置页严禁直接向终端用户暴露以下英文错误码或配置键。")
+        out.append("")
+        if tech_error_rows:
+            out.append("### 接口错误码对照")
+            out.append("| 关联用例 | 后端错误码 | 异常场景 | 前端标准中文提示 |")
+            out.append("| :--- | :--- | :--- | :--- |")
+            for ucid, ec, scen, msg in tech_error_rows:
+                out.append(f"| `{_md_cell(ucid)}` | `{_md_cell(ec)}` | {_md_cell(scen)} | {_md_cell(msg)} |")
+            out.append("")
+        if cfgs:
+            out.append("### 后端配置键对照")
+            out.append("| 配置项名称 | 后端配置键 | 数据类型 |")
+            out.append("| :--- | :--- | :--- |")
+            for c in cfgs:
+                if isinstance(c, dict):
+                    out.append(f"| {_md_cell(c.get('name', '-'))} | `{_md_cell(c.get('key', '-'))}` | `{_md_cell(c.get('value_type', '-'))}` |")
+            out.append("")
 
     return "\n".join(out)
 

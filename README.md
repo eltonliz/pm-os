@@ -1,4 +1,4 @@
-# PM-OS 3.1 — Spec-IR 驱动的五层一体 AI 产品经理工作流插件
+# PM-OS 3.2 — Spec-IR 驱动的五层一体 AI 产品经理工作流插件
 
 > **Spec-IR 脚本零第三方 Python 依赖（内置 `yaml_lite.py`），不绑定特定工作区。**  
 > 一套 **Spec-First 工程级五层工作流插件（10 个 Commands + 6 个独立只读评审 Subagent[4常驻+2按需] + 14 个工程级 Skills & 27 份行业知识库[15深度模型+12速查卡/23类活跃领域] + 3 个质量/记忆/自升级 Hooks + Playwright/Context7 MCP）**。  
@@ -110,7 +110,7 @@ AI 会自动识别新项目/存量项目及普通软件/AI 产品形态、检索
 
 ---
 
-## 💎 PM-OS 3.1 核心硬实力
+## 💎 PM-OS 3.2 核心硬实力
 
 1. **Spec-IR 确定性编译引擎（告别 AI 写水词）**：Standard/Deep 档先产结构化 `*.spec.yaml`，经 `spec_lint.py` 自动做图论死锁/孤岛/活锁检测、中间态超时检查、正逆事件配对和 19 条行业/AI/强监管 B 端红线断言，再一键编译 Markdown/HTML PRD、OpenAPI 3.0.3、TypeScript 状态机 Guard 与 QA 测试集。
 2. **普通软件 & AI 产品双轨 PRD 模板**：除 Quick/Standard/Deep 三档外，内置 AI 产品专版 `prd-ai-template.md` 与 `ai_spec` 工程区块（模型路由降级、RAG 检索权限、Agent 工具确认、Token SLA 与数据飞轮），兼顾大厂跨团队治理与研发可编码细节。
@@ -136,7 +136,7 @@ pm-os/
 ├── agents/                                      # Layer 2: 6 个独立只读专业评审 Subagent（4 常驻 + 2 按需）
 ├── skills/                                      # Layer 3: 14 个工程级 Skill + 8 大业务引擎脚本
 ├── scripts/pm_os_update.py                      # 跨端自升级引擎（同步 Antigravity / Claude / 8 大 IDE 目录）
-├── docs/                                        # 产品经理使用手册 & 3.1 架构扩展指南
+├── docs/                                        # 产品经理使用手册 & 3.2 架构扩展指南
 ├── rules/AGENTS.md                              # 跨平台核心协作规则
 ├── install.sh / install.ps1                     # macOS/Linux/Windows 零依赖一键安装脚本
 └── ecosystem/                                   # GitHub 互补开源插件清单与 MCP 示例

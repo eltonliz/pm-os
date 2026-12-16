@@ -3,13 +3,19 @@ import React, { useState, useEffect } from 'react';
 export interface PrdActionItem {
   btn: string;
   trigger: string;
-  guard: string;
+  precondition?: string;
+  guard?: string;
   result: string;
+  postcondition?: string;
+  nextStep?: string;
+  nextPageId?: string;
+  errorDisplay?: string;
+  solution?: string;
   error?: string;
 }
 
 export interface PrdFieldItem {
-  name: string;
+  name?: string;
   label: string;
   type: string;
   required: string;
@@ -27,8 +33,15 @@ export interface PrdTransitionItem {
   effect?: string;
 }
 
+export interface PrdExceptionItem {
+  scene: string;
+  display: string;
+  solution: string;
+}
+
 export interface PrdErrorItem {
-  code: string;
+  code?: string;
+  scene?: string;
   msg: string;
   handle: string;
 }
@@ -37,6 +50,7 @@ export interface PrdPageSpec {
   title: string;
   summary?: string;
   actions?: PrdActionItem[];
+  exceptions?: PrdExceptionItem[];
   sevenStates?: { state: string; desc: string }[];
   fields?: PrdFieldItem[];
   bizRules?: string[];
@@ -100,52 +114,69 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
 
   if (!open) return null;
 
-  const spec: PrdPageSpec = pageSpecs[activePageId] || { title: activePageId };
+  const spec: PrdPageSpec = pageSpecs[activePageId] || { title: '当前业务页面' };
   const acItems = [
     ...(spec.acList || []),
-    '切至无权角色时自动裁剪菜单与接口动作，绝不越权留存。',
+    '切换至无权岗位角色时自动裁剪无权菜单与操作按钮，不出现越权展示。',
   ];
   const passedCount = acItems.filter((_, idx) => checks[`${activePageId}:${idx}`]).length;
 
+  const mergedExceptions: PrdExceptionItem[] = [
+    ...(spec.exceptions || []),
+    ...((spec.errorCodes || []).map((e) => ({
+      scene: e.scene || '业务规则拦截',
+      display: e.msg,
+      solution: e.handle,
+    }))),
+  ];
+
   const handleExportMd = () => {
     const mdSections = Object.entries(pageSpecs)
-      .map(([pid, sp]) => {
+      .map(([, sp]) => {
         const aRows = (sp.actions || [])
-          .map((a) => `| ${a.btn} | ${a.trigger} | ${a.guard} | ${a.result} | ${a.error || '-'} |`)
+          .map(
+            (a) =>
+              `| ${a.btn} | ${a.precondition || a.guard || '-'} | ${a.postcondition || a.result} | ${a.nextStep || '留在当前页刷新状态'} | ${a.errorDisplay || a.error || '-'} | ${a.solution || '-'} |`,
+          )
+          .join('\n');
+        const exRows = (sp.exceptions || [])
+          .map((ex) => `| ${ex.scene} | ${ex.display} | ${ex.solution} |`)
           .join('\n');
         const fRows = (sp.fields || [])
-          .map((f) => `| \`${f.name}\` | ${f.label} | ${f.type} | ${f.required} | ${f.source || '-'} | ${f.display || '-'} | ${f.rule} |`)
+          .map((f) => `| ${f.label} | ${f.type} | ${f.required} | ${f.source || '-'} | ${f.display || '-'} | ${f.rule} |`)
           .join('\n');
         const tRows = (sp.transitions || [])
           .map((t) => `| ${t.from} | ${t.trigger} | ${t.role || '-'} | ${t.to} | ${t.effect || t.guard || '-'} |`)
           .join('\n');
-        return `## ${sp.title} (\`${pid}\`)\n${sp.summary ? `\n> ${sp.summary}\n` : ''}\n### 1. 交互行为与多态兜底\n${
-          aRows ? `| 按钮/入口 | 触发 | 前置校验 | 正常结果 | 异常兜底 |\n| :--- | :--- | :--- | :--- | :--- |\n${aRows}\n` : ''
-        }${(sp.sevenStates || []).map((s) => `- **${s.state}**：${s.desc}`).join('\n') || '- 无'}\n\n### 2. 字段数据字典\n| 字段 | 中文名 | 类型 | 必填 | 来源 | 展示 | 校验 |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n${fRows}\n\n### 3. 业务规则与状态迁移\n${
+        return `## ${sp.title}\n${sp.summary ? `\n> ${sp.summary}\n` : ''}\n### 1. 操作流转（前置条件 / 后置结果 / 下一步去哪）\n${
+          aRows ? `| 按钮/入口 | 前置条件 | 后置结果 | 下一步去哪 | 异常提示 | 解决方案 |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n${aRows}\n` : '- 无\n'
+        }${exRows ? `\n### 2. 异常与边界处理方案\n| 异常场景 | 页面提示 | 解决方案 |\n| :--- | :--- | :--- |\n${exRows}\n` : ''}\n### 3. 页面状态兜底\n${
+          (sp.sevenStates || []).map((s) => `- **${s.state}**：${s.desc}`).join('\n') || '- 无'
+        }\n\n### 4. 字段数据字典\n| 字段名称 | 类型 | 必填 | 来源 | 展示口径 | 校验规则 |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n${fRows}\n\n### 5. 核心业务规则与状态流转\n${
           (sp.bizRules || []).map((b) => `- ${b}`).join('\n') || '- 无'
-        }\n${tRows ? `\n| 源状态 | 触发 | 角色 | 目标状态 | 后置动作 |\n| :--- | :--- | :--- | :--- | :--- |\n${tRows}\n` : ''}\n### 4. 权限矩阵与验收准则\n${(sp.rbac || []).map((r) => `- ${r}`).join('\n')}\n${(sp.acList || []).map((a) => `- [ ] ${a}`).join('\n')}\n`;
+        }\n${tRows ? `\n| 原状态 | 触发动作 | 操作岗位 | 目标状态 | 后置结果 |\n| :--- | :--- | :--- | :--- | :--- |\n${tRows}\n` : ''}\n### 6. 权限与验收标准\n${(sp.rbac || []).map((r) => `- ${r}`).join('\n')}\n${(sp.acList || []).map((a) => `- [ ] ${a}`).join('\n')}\n`;
       })
       .join('\n---\n\n');
-    const blob = new Blob([`# ${projectTitle} — 完整页面级 PRD 规格说明书\n\n${mdSections}`], {
+    const blob = new Blob([`# ${projectTitle} — 完整页面需求规格说明书\n\n${mdSections}`], {
       type: 'text/markdown;charset=utf-8;',
     });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `${projectTitle}-完整PRD.md`;
+    a.download = `${projectTitle}-页面需求规格说明书.md`;
     a.click();
   };
 
   return (
     <aside
       id="prd-drawer"
-      className="flex flex-col border-l border-slate-200 bg-white shrink-0 z-30"
-      style={{ width: wide ? '640px' : '410px' }}
+      className="flex flex-col border-l border-slate-200 bg-white shrink-0 z-30 shadow-sm"
+      style={{ width: wide ? '680px' : '440px' }}
     >
-      <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
+      <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
-          <div className="font-semibold text-sm text-white truncate">页面级 PRD 规格说明书</div>
+          <div className="font-semibold text-sm text-white truncate">页面需求规格说明书</div>
           <div className="text-[11px] text-slate-300 truncate">
-            {activeUcId ? `联动用例：${activeUcId}` : '随当前页面自动切换 · 四维工程规格'}
+            {activeUcId ? `当前联动用例：${activeUcId}` : '随当前页面自动切换 · 前后置条件与异常方案全闭环'}
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -153,7 +184,7 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
             id="btn-prd-wide"
             type="button"
             onClick={() => setWide((w) => !w)}
-            className="px-2 py-1 text-[11px] rounded bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 whitespace-nowrap"
+            className="px-2.5 py-1 text-[11px] rounded bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 whitespace-nowrap"
           >
             {wide ? '窄屏' : '宽屏'}
           </button>
@@ -161,14 +192,15 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
             id="btn-export-prd-md"
             type="button"
             onClick={handleExportMd}
-            className="px-2 py-1 text-[11px] rounded bg-blue-700 hover:bg-blue-600 text-white whitespace-nowrap"
+            className="px-2.5 py-1 text-[11px] rounded bg-blue-600 hover:bg-blue-500 text-white whitespace-nowrap"
           >
-            导出 MD
+            导出文档
           </button>
           <button
             id="btn-close-prd"
             type="button"
             onClick={onClose}
+            aria-label="关闭需求抽屉"
             className="p-1 rounded hover:bg-slate-800 text-slate-300"
           >
             ✕
@@ -176,12 +208,12 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
         </div>
       </div>
 
-      <div id="prd-drawer-tabs" className="px-3 pt-2 border-b border-slate-200 flex items-center gap-1 bg-slate-50/70 text-[11px] shrink-0">
+      <div id="prd-drawer-tabs" className="px-3 pt-2 border-b border-slate-200 flex items-center gap-1 bg-slate-50/80 text-xs shrink-0">
         {(
           [
-            ['page', '1.页面规则'],
+            ['page', '1.页面与流转'],
             ['fields', '2.字段字典'],
-            ['biz', '3.规则与状态机'],
+            ['biz', '3.规则与状态'],
             ['rbac', '4.权限与验收'],
           ] as [PrdTabKey, string][]
         ).map(([k, label]) => (
@@ -191,7 +223,7 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
             onClick={() => setTab(k)}
             className={`px-2.5 py-1.5 rounded-t border-b-2 transition ${
               tab === k
-                ? 'border-blue-700 text-blue-800 font-semibold bg-white'
+                ? 'border-blue-600 text-blue-700 font-semibold bg-white'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
@@ -200,92 +232,130 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
         ))}
       </div>
 
-      <div id="prd-drawer-body" className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs min-h-0">
-        <div className="p-2.5 rounded-lg bg-blue-50/70 border border-blue-200">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-blue-900">当前页：{spec.title}</span>
-            <span className="font-mono text-[11px] text-blue-700">{activePageId}</span>
+      <div id="prd-drawer-body" className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs min-h-0">
+        <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-blue-900">当前页面：{spec.title}</span>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('blueprint')}
+                className="text-[11px] text-blue-700 hover:underline shrink-0"
+              >
+                查看全景视图 →
+              </button>
+            )}
           </div>
-          {spec.summary && <div className="text-[11px] text-slate-600 mt-1">{spec.summary}</div>}
+          {spec.summary && <div className="text-[11px] text-slate-600 mt-1 leading-relaxed">{spec.summary}</div>}
         </div>
 
         {tab === 'page' && (
-          <div className="space-y-2.5">
+          <div className="space-y-3.5">
             {!!spec.actions?.length && (
-              <>
-                <div className="font-semibold text-slate-800">1.1 交互按钮与触发行为表</div>
-                <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                  <table className="w-full text-[11px] min-w-[360px]">
-                    <thead className="bg-slate-50 text-slate-500">
-                      <tr>
-                        <th className="p-1.5 text-left">按钮/入口</th>
-                        <th className="p-1.5 text-left">前置校验</th>
-                        <th className="p-1.5 text-left">结果与异常兜底</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {spec.actions.map((a, idx) => (
-                        <tr key={idx} className="border-t border-slate-100">
-                          <td className="p-1.5 font-medium text-blue-800">
-                            {a.btn}
-                            <div className="text-[10px] text-slate-400">{a.trigger}</div>
-                          </td>
-                          <td className="p-1.5 text-slate-700">{a.guard}</td>
-                          <td className="p-1.5 text-slate-700">
-                            {a.result}
-                            {a.error && <div className="text-[10px] text-rose-600">{a.error}</div>}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
+              <div className="space-y-2">
+                <div className="font-semibold text-slate-800">1.1 操作流转（前置条件 → 后置结果 → 下一步去哪）</div>
+                {spec.actions.map((a, idx) => (
+                  <div key={idx} className="p-2.5 rounded-lg border border-slate-200 bg-white space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-blue-800">{a.btn}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{a.trigger}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-700">
+                      <span className="font-semibold text-slate-800">前置条件：</span>
+                      {a.precondition || a.guard || '满足当前角色权限及页面数据状态要求'}
+                    </div>
+                    <div className="text-[11px] text-slate-700">
+                      <span className="font-semibold text-slate-800">后置结果：</span>
+                      {a.postcondition || a.result}
+                    </div>
+                    <div className="text-[11px] text-emerald-800 bg-emerald-50/70 px-2 py-1 rounded flex items-center justify-between gap-2">
+                      <span>
+                        <strong>下一步去哪：</strong>
+                        {a.nextStep || '刷新当前列表状态并停留在当前页面'}
+                      </span>
+                      {a.nextPageId && onNavigate && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(a.nextPageId!)}
+                          className="text-blue-700 font-medium hover:underline shrink-0"
+                        >
+                          前往该页 →
+                        </button>
+                      )}
+                    </div>
+                    {(a.errorDisplay || a.error || a.solution) && (
+                      <div className="text-[11px] text-rose-800 bg-rose-50/70 px-2 py-1.5 rounded space-y-0.5">
+                        <div>
+                          <strong>异常提示：</strong>
+                          {a.errorDisplay || a.error}
+                        </div>
+                        {a.solution && (
+                          <div className="text-slate-700">
+                            <strong>如何解决：</strong>
+                            {a.solution}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
+
+            {!!mergedExceptions.length && (
+              <div className="space-y-1.5">
+                <div className="font-semibold text-slate-800">1.2 异常与边界处理方案</div>
+                {mergedExceptions.map((ex, idx) => (
+                  <div key={idx} className="p-2.5 rounded-lg bg-amber-50/60 border border-amber-200 text-[11px] space-y-1">
+                    <div className="font-semibold text-amber-900">异常场景：{ex.scene}</div>
+                    <div className="text-rose-700">页面显示：{ex.display}</div>
+                    <div className="text-slate-700">解决方案：{ex.solution}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {!!spec.sevenStates?.length && (
-              <>
-                <div className="font-semibold text-slate-800 pt-1">1.2 页面多态兜底清单</div>
+              <div className="space-y-1.5">
+                <div className="font-semibold text-slate-800">1.3 页面状态兜底说明</div>
                 {spec.sevenStates.map((s, idx) => (
                   <div key={idx} className="p-2 rounded bg-slate-50 border border-slate-200 text-[11px]">
                     <strong className="text-slate-800">{s.state}：</strong>
                     {s.desc}
                   </div>
                 ))}
-              </>
+              </div>
             )}
           </div>
         )}
 
         {tab === 'fields' && (
           <div>
-            <div className="font-semibold text-slate-800 mb-1.5">
-              2.1 字段级数据字典（{spec.fields?.length || 0} 项）
+            <div className="font-semibold text-slate-800 mb-2">
+              2.1 页面字段说明（共 {spec.fields?.length || 0} 项）
             </div>
             {spec.fields?.length ? (
               <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                <table className="w-full text-[11px] min-w-[460px]">
-                  <thead className="bg-slate-50 text-slate-500">
+                <table className="w-full text-[11px] min-w-[420px]">
+                  <thead className="bg-slate-50 text-slate-600">
                     <tr>
-                      <th className="p-1.5 text-left">字段/中文名</th>
-                      <th className="p-1.5 text-left">类型/必填</th>
-                      <th className="p-1.5 text-left">数据来源</th>
-                      <th className="p-1.5 text-left">展示与校验规则</th>
+                      <th className="p-2 text-left">字段名称</th>
+                      <th className="p-2 text-left">类型与必填</th>
+                      <th className="p-2 text-left">数据来源</th>
+                      <th className="p-2 text-left">展示与校验规则</th>
                     </tr>
                   </thead>
                   <tbody>
                     {spec.fields.map((f, idx) => (
                       <tr key={idx} className="border-t border-slate-100">
-                        <td className="p-1.5 font-mono text-blue-800 whitespace-nowrap">
-                          {f.name}
-                          <div className="text-slate-600 font-sans">{f.label}</div>
-                        </td>
-                        <td className="p-1.5 whitespace-nowrap">
+                        <td className="p-2 font-medium text-slate-900 whitespace-nowrap">{f.label}</td>
+                        <td className="p-2 whitespace-nowrap text-slate-700">
                           {f.type}
                           <div className="text-slate-500">{f.required}</div>
                         </td>
-                        <td className="p-1.5 text-slate-600 whitespace-nowrap">{f.source || '-'}</td>
-                        <td className="p-1.5 text-slate-700">
-                          {f.display && <div className="text-[10px] text-blue-700">{f.display}</div>}
+                        <td className="p-2 text-slate-600 whitespace-nowrap">{f.source || '用户输入'}</td>
+                        <td className="p-2 text-slate-700">
+                          {f.display && <div className="text-[10px] text-blue-700 mb-0.5">{f.display}</div>}
                           {f.rule}
                         </td>
                       </tr>
@@ -294,84 +364,76 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
                 </table>
               </div>
             ) : (
-              <div className="text-slate-400">暂无字段字典</div>
+              <div className="text-slate-400">暂无字段说明</div>
             )}
           </div>
         )}
 
         {tab === 'biz' && (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-slate-800">3.1 业务规则与状态迁移</span>
+              <span className="font-semibold text-slate-800">3.1 核心业务规则</span>
               {onNavigate && (
                 <button
                   type="button"
                   onClick={() => onNavigate('blueprint')}
                   className="text-[11px] text-blue-700 hover:underline"
                 >
-                  查看流程图 →
+                  查看六类全景图 →
                 </button>
               )}
             </div>
             {(spec.bizRules || []).map((x, idx) => (
-              <div key={idx} className="p-2 rounded bg-slate-50 border border-slate-200 leading-relaxed">
+              <div key={idx} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 leading-relaxed text-slate-700">
                 {x}
               </div>
             ))}
             {!!spec.transitions?.length && (
-              <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                <table className="w-full text-[11px] min-w-[380px]">
-                  <thead className="bg-slate-50 text-slate-500">
-                    <tr>
-                      <th className="p-1.5 text-left">状态迁移</th>
-                      <th className="p-1.5 text-left">触发/岗位</th>
-                      <th className="p-1.5 text-left">后置动作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {spec.transitions.map((t, idx) => (
-                      <tr key={idx} className="border-t border-slate-100">
-                        <td className="p-1.5 font-mono whitespace-nowrap">
-                          {t.from} → <strong>{t.to}</strong>
-                        </td>
-                        <td className="p-1.5">
-                          {t.trigger}
-                          {t.role && <div className="text-[10px] text-slate-400">{t.role}</div>}
-                        </td>
-                        <td className="p-1.5 text-slate-700">{t.effect || t.guard || '-'}</td>
+              <div className="space-y-1.5">
+                <div className="font-semibold text-slate-800">3.2 状态流转规则</div>
+                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                  <table className="w-full text-[11px] min-w-[380px]">
+                    <thead className="bg-slate-50 text-slate-600">
+                      <tr>
+                        <th className="p-2 text-left">状态流转</th>
+                        <th className="p-2 text-left">触发动作与岗位</th>
+                        <th className="p-2 text-left">流转后结果</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {spec.transitions.map((t, idx) => (
+                        <tr key={idx} className="border-t border-slate-100">
+                          <td className="p-2 whitespace-nowrap text-slate-800">
+                            {t.from} → <strong className="text-blue-700">{t.to}</strong>
+                          </td>
+                          <td className="p-2">
+                            {t.trigger}
+                            {t.role && <div className="text-[10px] text-slate-500">{t.role}</div>}
+                          </td>
+                          <td className="p-2 text-slate-700">{t.effect || t.guard || '-'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            )}
-            {!!spec.errorCodes?.length && (
-              <>
-                <div className="font-semibold text-slate-800 pt-1">3.2 异常错误码字典</div>
-                {spec.errorCodes.map((e, idx) => (
-                  <div key={idx} className="p-2 rounded bg-rose-50/60 border border-rose-200 text-[11px]">
-                    <strong className="font-mono text-rose-800">{e.code}</strong>：{e.msg}
-                    <div className="text-slate-600 mt-0.5">处理：{e.handle}</div>
-                  </div>
-                ))}
-              </>
             )}
           </div>
         )}
 
         {tab === 'rbac' && (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {roles.length > 0 && (
               <>
                 <div className="font-semibold text-slate-800">4.1 四维权限控制矩阵</div>
                 <div className="overflow-x-auto border border-slate-200 rounded-lg">
                   <table className="w-full text-[11px] min-w-[360px]">
-                    <thead className="bg-slate-50 text-slate-500">
+                    <thead className="bg-slate-50 text-slate-600">
                       <tr>
-                        <th className="p-1.5 text-left">岗位角色</th>
-                        <th className="p-1.5 text-left">菜单准入</th>
-                        <th className="p-1.5 text-left">数据范围</th>
-                        <th className="p-1.5 text-left">成本脱敏</th>
+                        <th className="p-2 text-left">岗位角色</th>
+                        <th className="p-2 text-left">菜单准入</th>
+                        <th className="p-2 text-left">数据范围</th>
+                        <th className="p-2 text-left">敏感信息</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -380,15 +442,15 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
                         const isCur = r.id === currentRoleId;
                         return (
                           <tr key={r.id} className={`border-t border-slate-100 ${isCur ? 'bg-blue-50/70 font-medium' : ''}`}>
-                            <td className="p-1.5 whitespace-nowrap">
+                            <td className="p-2 whitespace-nowrap">
                               {r.label}
-                              {isCur && <span className="ml-1 text-[10px] text-blue-700">(当前)</span>}
+                              {isCur && <span className="ml-1 text-[10px] text-blue-700">（当前）</span>}
                             </td>
-                            <td className="p-1.5 whitespace-nowrap">
-                              {visible ? <span className="text-emerald-700 font-semibold">✓ 可见</span> : <span className="text-slate-400">✗ 裁剪</span>}
+                            <td className="p-2 whitespace-nowrap">
+                              {visible ? <span className="text-emerald-700 font-semibold">✓ 可见</span> : <span className="text-slate-400">✗ 不可见</span>}
                             </td>
-                            <td className="p-1.5 font-mono text-[10px]">{r.scopeAccess || 'ALL'}</td>
-                            <td className="p-1.5 whitespace-nowrap">{r.maskCost ? '*** 脱敏' : '明文可见'}</td>
+                            <td className="p-2 text-[11px] text-slate-700">{r.scopeAccess || '全部数据'}</td>
+                            <td className="p-2 whitespace-nowrap">{r.maskCost ? '脱敏隐藏' : '明文可见'}</td>
                           </tr>
                         );
                       })}
@@ -398,14 +460,14 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
               </>
             )}
             {(spec.rbac || []).map((x, idx) => (
-              <div key={idx} className="p-2 rounded bg-slate-50 border border-slate-200 leading-relaxed">
+              <div key={idx} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 leading-relaxed text-slate-700">
                 {x}
               </div>
             ))}
             <div className="flex items-center justify-between pt-1">
-              <span className="font-semibold text-slate-800">4.2 验收准则（AC Checklist）</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                {passedCount}/{acItems.length} 已勾检
+              <span className="font-semibold text-slate-800">4.2 验收标准清单</span>
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-medium">
+                已勾选 {passedCount}/{acItems.length}
               </span>
             </div>
             {acItems.map((ac, idx) => {
@@ -413,7 +475,7 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
               return (
                 <label
                   key={key}
-                  className="flex items-start gap-2 p-2 rounded bg-emerald-50/40 border border-emerald-200 text-[11px] cursor-pointer"
+                  className="flex items-start gap-2 p-2.5 rounded-lg bg-emerald-50/40 border border-emerald-200 text-[11px] cursor-pointer"
                 >
                   <input
                     type="checkbox"

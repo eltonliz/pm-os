@@ -8,7 +8,7 @@
     {
       "name": "pm-os",
       "description": "Commands 端到端一键流水线 + Spec-IR 确定性校验/编译（PRD/HTML/OpenAPI/TS Guard）+ 6 独立只读评审团（4常驻+2按需AI/合规）与可执行攻击测试 + 12 工程级 Skills（内置 27 份行业知识库/23类活跃领域含B端与AI产品）+ 自动质量护栏 Hooks + Playwright/Context7 MCP。",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "category": "product-management",
       "source": "./",
       "strict": true,

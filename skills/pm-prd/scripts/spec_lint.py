@@ -717,14 +717,14 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
     elif (proto_dir / "package.json").exists():
         # React/Vue 工程栈：同步强制检查工程级 PRD 抽屉、多端显式切换与离线 dist 单文件可开性
         if "PrdDrawer" not in joined_proto or (
-            "导出 MD" not in joined_proto and "导出完整 MD" not in joined_proto
+            "导出文档" not in joined_proto and "导出 MD" not in joined_proto and "导出完整 MD" not in joined_proto
         ) or ("PRD_PAGE_SPECS" not in joined_proto and "pageSpecs" not in joined_proto):
             report.add(
                 "PROTO-PRD-01",
                 "P1",
                 str(proto_dir),
-                "React/Vue 工程原型缺少标杆级 4-Tab PrdDrawer（含结构化页面规格、导出 MD 与权限矩阵）",
-                "复用 skills/pm-prototype/assets/react-kit/PrdDrawer.tsx 并补全每页 PRD_PAGE_SPECS。",
+                "React/Vue 工程原型缺少标杆级 4-Tab PrdDrawer（含前后置条件、异常方案、导出文档与权限矩阵）",
+                "复用 skills/pm-prototype/assets/react-kit/PrdDrawer.tsx 并补全每页 PAGE_SPECS。",
             )
         dist_html = proto_dir / "dist" / "index.html"
         if dist_html.exists():
@@ -737,6 +737,53 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                     "React 打包产物 dist/index.html 仍外链 ./assets/ JS/CSS，双击 file:// 会因 CORS 白屏",
                     "在 package.json build 中接入 react-starter/inline-dist.mjs 内联打包产物为单文件。",
                 )
+
+        # PROTO-LANG-01: 业务界面纯中文纯净度扫描（禁向终端用户暴露错误码/配置键/技术黑话）
+        ui_files = [
+            f for f in proto_dir.rglob("*")
+            if f.is_file()
+            and f.suffix in (".tsx", ".jsx", ".vue")
+            and "node_modules" not in f.parts
+            and "dist" not in f.parts
+            and "tests" not in f.parts
+        ]
+        if ui_files:
+            ui_text = "\n".join(f.read_text(encoding="utf-8", errors="ignore") for f in ui_files)
+            jsx_leaks = re.findall(
+                r">[^<\n]*\b(?:ERR_[A-Z0-9_]{3,}|external_userid|feature\.\*|Normal\s+正常态|Loading\s+加载态|Empty\s+空态|Error\s+异常态)\b[^<\n]*<",
+                ui_text,
+            )
+            if jsx_leaks:
+                report.add(
+                    "PROTO-LANG-01",
+                    "P1",
+                    str(proto_dir),
+                    f"原型界面文案泄露英文错误码或技术黑话（发现 {len(jsx_leaks)} 处，如 {jsx_leaks[0].strip()[:48]}）",
+                    "将面向用户的提示、状态标签与配置名称全部改为纯中文业务语言，技术错误码仅保留在后端/PRD附录。",
+                )
+            # PROTO-FILTER-01: 逐个表格页面文件检查筛选查询/重置/分页控件
+            table_files = [
+                f for f in ui_files
+                if f.name != "PrdDrawer.tsx" and "<table" in f.read_text(encoding="utf-8", errors="ignore")
+            ]
+            for tf in table_files:
+                ftxt = tf.read_text(encoding="utf-8", errors="ignore")
+                missing_ctrl = []
+                uses_fb = "FilterBar" in ftxt
+                if not uses_fb and "查询" not in ftxt:
+                    missing_ctrl.append("查询按钮")
+                if not uses_fb and "重置" not in ftxt:
+                    missing_ctrl.append("重置按钮")
+                if "PaginationBar" not in ftxt and "上一页" not in ftxt and "下一页" not in ftxt:
+                    missing_ctrl.append("分页栏")
+                if missing_ctrl:
+                    report.add(
+                        "PROTO-FILTER-01",
+                        "P1",
+                        str(tf),
+                        f"数据列表页 {tf.name} 缺少标准企业级控件：{', '.join(missing_ctrl)}",
+                        "复用 react-kit/FilterBar.tsx 与 PaginationBar.tsx 补齐查询、重置与分页。",
+                    )
 
     meta_obj = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     systems_decl = [s for s in (meta_obj.get("systems") or []) if isinstance(s, dict)]
@@ -860,6 +907,29 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
                     f"metrics_catalog[{idx}]",
                     f"统计指标口径项缺少 name 或精确 formula（id={met.get('id', '-')}）",
                     "明确每个看板/报表指标的分子分母计算公式与统计粒度，防止口径争议。",
+                )
+
+    # PROTO-DIAGRAM-01: 检查同目录 PRD 文档与 diagrams/*.svg 直显合规性
+    diag_dir = spec_path.parent / "diagrams"
+    if diag_dir.is_dir():
+        svg_files = sorted(diag_dir.glob("*.svg"))
+        if len(svg_files) < 5:
+            report.add(
+                "PROTO-DIAGRAM-01",
+                "P1",
+                str(diag_dir),
+                f"diagrams/ 目录下仅检测到 {len(svg_files)} 个独立 .svg 矢量图（需至少 5~6 类，含时序图），AI 工具中可能无法直接预览",
+                "重新运行 spec_to_prd.py 自动生成/抽取 6 类独立 .svg 矢量图并内嵌至 Markdown PRD。",
+            )
+        for prd_md in sorted(spec_path.parent.glob("PRD*.md")):
+            ptxt = prd_md.read_text(encoding="utf-8", errors="ignore")
+            if re.search(r"\]\(diagrams/[^)]+\.html\)", ptxt):
+                report.add(
+                    "PROTO-DIAGRAM-01",
+                    "P1",
+                    str(prd_md),
+                    "PRD Markdown 仍包含指向 diagrams/*.html 的超链接，在 AI 工具预览中点击会打不开或乱码",
+                    "使用 spec_to_prd.py 重新编译，改为 ![图名](./diagrams/xxx.svg) 直接内嵌纯矢量图。",
                 )
 
     proto_cov = check_prototype_coverage(spec, proto_dir, report) if proto_dir is not None else None

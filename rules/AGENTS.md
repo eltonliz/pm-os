@@ -1,4 +1,4 @@
-# PM-OS 3.1 — Spec-IR 驱动的五层一体 AI 产品经理工作流协作规则
+# PM-OS 3.2 — Spec-IR 驱动的五层一体 AI 产品经理工作流协作规则
 
 > 适用于 Antigravity、Claude Code、Codex、Cursor、Windsurf、Trae、CodeBuddy、Qoder。
 > 开箱即用，零第三方 Python 依赖（内置 `yaml_lite.py`），在任意项目目录用自然语言或 `/pm-run` 调用即可。
@@ -7,7 +7,7 @@
 
 1. **Commands（`commands/`，10 个）**：`/pm-run` 端到端全自动流水线 + `/pm-brainstorm` `/pm-prd` `/pm-redteam` `/pm-prototype` `/pm-qa` `/pm-change` `/pm-handoff` `/pm-save` `/pm-upgrade`。
 2. **Subagents（`agents/`，6 个）**：6 个只读隔离上下文评审官——4 常驻（`redteam-breaker` 破坏者、`redteam-bypasser` 绕过者、`arch-reviewer` 首席架构官、`ux-reviewer` 体验总监）+ 2 按需（`ai-eval-reviewer` AI 评测安全官、`compliance-reviewer` 行业合规审计官），拒绝“自己写自己审”。
-3. **Skills（`skills/`，14 个）**：14 个自包含工程级 `SKILL.md`（内置澄清门禁、反水词黑名单与出口门禁），自带 27 份行业知识库（覆盖 23 类活跃领域含 B 端全行业与 AI 产品）、19 条可执行行业/AI/合规红线断言库、Spec-IR 校验/编译引擎（含 React `inline-dist` 单文件离线、`PROTO-FILE-01`/`PROTO-SYS-01`/`PROTO-PRD-01` 门禁）、Brownfield 基线提取与 Diff 引擎、路由跳转级攻击测试生成器、React/Vue 原型套件、零依赖 HTML PRD 渲染器与研发交接编译器。
+3. **Skills（`skills/`，14 个）**：14 个自包含工程级 `SKILL.md`（内置澄清门禁、反水词黑名单与出口门禁），自带 27 份行业知识库（覆盖 23 类活跃领域含 B 端全行业与 AI 产品）、19 条可执行行业/AI/合规红线断言库、Spec-IR 校验/编译引擎（含 6 类纯中文独立 SVG 矢量图直显、React `inline-dist` 单文件离线、`FilterBar`/`PaginationBar`/`BlueprintGalleryPage`/`MobilePhoneFrame`、`PROTO-FILE-01`/`PROTO-SYS-01`/`PROTO-PRD-01`/`PROTO-LANG-01`/`PROTO-FILTER-01`/`PROTO-DIAGRAM-01` 门禁）、Brownfield 基线提取与 Diff 引擎、路由跳转级攻击测试生成器、React/Vue 原型套件、零依赖 HTML PRD 渲染器与研发交接编译器。
 4. **Hooks（`hooks/` & `hooks.json`，3 个）**：三护栏无感运行——`prd_guard.py` 在写完 PRD/`*.spec.yaml` 后自动查占位符、Mermaid 围栏与 `spec_lint.py`；`memory_sync.py` 在会话暂停/退出（`Stop`/`SessionEnd`/`PostInvocation`）时自动将变动产物按日期追加写入 `docs/99-memory/daily/YYYY-MM-DD.md`；`update_check.py` 每 24h 静默比对 GitHub `VERSION` 并配合 `scripts/pm_os_update.py` 支持自动升级。
 5. **MCP（`.mcp.json` & `mcp_config.json`）**：内置 Playwright 浏览器实测与 Context7 文档查询，让 AI 既能编译规格又能真点击验收原型。
 

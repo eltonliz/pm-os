@@ -47,8 +47,8 @@ def _apply_badges_and_emphasis(escaped: str) -> str:
     return s
 
 
-def md_inline(text: str) -> str:
-    """安全渲染行内 Markdown：隔离行内代码与链接属性，保留 ID 徽章高亮并防危险协议注入。"""
+def md_inline(text: str, base_dir: Path | None = None, diagrams_dir: Path | None = None) -> str:
+    """安全渲染行内 Markdown：隔离行内代码与链接属性，支持本地 .svg 矢量图自动内联，保留 ID 徽章高亮并防危险协议注入。"""
     tokens: List[str] = []
 
     def stash(html_snippet: str) -> str:
@@ -69,6 +69,22 @@ def md_inline(text: str) -> str:
         url_raw = m.group(2).strip()
         if not _is_safe_url(url_raw):
             return stash(html.escape(alt_raw or "[image]"))
+        if url_raw.lower().endswith(".svg") and not url_raw.lower().startswith(("http://", "https://")):
+            cand_paths: List[Path] = []
+            clean_rel = url_raw.lstrip("./")
+            if base_dir:
+                cand_paths.append((base_dir / clean_rel).resolve())
+            if diagrams_dir:
+                cand_paths.append((diagrams_dir / Path(clean_rel).name).resolve())
+            for cp in cand_paths:
+                if cp.is_file():
+                    raw_svg = cp.read_text(encoding="utf-8", errors="ignore")
+                    m_svg = re.search(r"(<svg\b[\s\S]*?</svg>)", raw_svg, flags=re.IGNORECASE)
+                    if m_svg:
+                        return stash(
+                            f'<div class="inline-svg-box" style="margin:14px 0;padding:12px;background:#fff;border:1px solid var(--border);border-radius:10px;overflow-x:auto;">'
+                            f'{m_svg.group(1)}</div>'
+                        )
         safe_src = html.escape(url_raw, quote=True)
         safe_alt = html.escape(alt_raw, quote=True)
         return stash(f'<img src="{safe_src}" alt="{safe_alt}" style="max-width:100%;border-radius:8px;" />')
@@ -177,7 +193,11 @@ def render_list_block(lines: List[str], start: int) -> Tuple[str, int]:
     return "".join(html_parts), i
 
 
-def markdown_to_html(md_text: str) -> Tuple[str, List[Tuple[int, str, str]]]:
+def markdown_to_html(
+    md_text: str,
+    base_dir: Path | None = None,
+    diagrams_dir: Path | None = None,
+) -> Tuple[str, List[Tuple[int, str, str]]]:
     lines = md_text.splitlines()
     out: List[str] = []
     toc: List[Tuple[int, str, str]] = []
@@ -186,6 +206,11 @@ def markdown_to_html(md_text: str) -> Tuple[str, List[Tuple[int, str, str]]]:
     while i < n:
         line = lines[i]
         stripped = line.strip()
+
+        if stripped in ("<details>", "</details>") or (stripped.startswith("<summary>") and stripped.endswith("</summary>")):
+            out.append(stripped)
+            i += 1
+            continue
 
         fence_m = re.match(r"^(`{3,})(.*)$", stripped)
         if fence_m:
@@ -259,22 +284,33 @@ def markdown_to_html(md_text: str) -> Tuple[str, List[Tuple[int, str, str]]]:
 
         ps = [line]
         i += 1
-        while i < n and lines[i].strip() and not re.match(r"^(#{1,6}\s|\s*```|>|\s*[-*+]\s|\s*\d+\.\s|[-*_]{3,}$)", lines[i]):
+        while i < n and lines[i].strip() and not re.match(r"^(#{1,6}\s|\s*```|>|\s*[-*+]\s|\s*\d+\.\s|[-*_]{3,}$|<details>|</details>|<summary>)", lines[i]):
             if "|" in lines[i] and i + 1 < n and re.match(r"^\s*\|?[\s:-]+\|[\s|:-]*$", lines[i + 1]):
                 break
             ps.append(lines[i])
             i += 1
-        out.append(f"<p>{'<br/>'.join(md_inline(x) for x in ps)}</p>")
+        out.append(f"<p>{'<br/>'.join(md_inline(x, base_dir=base_dir, diagrams_dir=diagrams_dir) for x in ps)}</p>")
 
     return "\n".join(out), toc
 
 
 def _load_embedded_diagrams(diagrams_dir: Path | None) -> str:
-    """提取 diagram-design 输出的 *.html 内联 <svg>，注入单文件 HTML PRD，彻底摆脱离线 CDN 依赖。"""
+    """提取 diagrams 目录下的纯 *.svg（兼容 *.html 内联 <svg>），注入单文件 HTML PRD，彻底摆脱离线 CDN 依赖。"""
     if not diagrams_dir or not diagrams_dir.is_dir():
         return ""
     cards: List[Tuple[str, str, str]] = []
+    seen_stems = set()
+    for fp in sorted(diagrams_dir.glob("*.svg")):
+        raw = fp.read_text(encoding="utf-8", errors="ignore")
+        svg_m = re.search(r"(<svg\b[\s\S]*?</svg>)", raw, flags=re.IGNORECASE)
+        if not svg_m:
+            continue
+        clean_title = re.sub(r"^\d+-DIAG-\d+-", "", fp.stem)
+        cards.append((fp.stem, clean_title or fp.stem, svg_m.group(1)))
+        seen_stems.add(fp.stem)
     for fp in sorted(diagrams_dir.glob("*.html")):
+        if fp.stem in seen_stems:
+            continue
         raw = fp.read_text(encoding="utf-8", errors="ignore")
         svg_m = re.search(r"(<svg\b[\s\S]*?</svg>)", raw, flags=re.IGNORECASE)
         if not svg_m:
@@ -290,14 +326,14 @@ def _load_embedded_diagrams(diagrams_dir: Path | None) -> str:
     )
     panels = "\n".join(
         f'<div class="diag-panel" data-diag-idx="{i}" style="display:{"block" if i == 0 else "none"};">'
-        f'<div style="font-size:13px;font-weight:600;margin-bottom:10px;color:var(--accent);">{html.escape(title)} ({html.escape(stem)}.html)</div>'
+        f'<div style="font-size:13px;font-weight:600;margin-bottom:10px;color:var(--accent);">{html.escape(title)}</div>'
         f'<div style="overflow-x:auto;background:#fff;padding:12px;border-radius:8px;border:1px solid var(--border);">{svg}</div></div>'
         for i, (stem, title, svg) in enumerate(cards)
     )
     return (
         '<section id="diag-gallery" style="margin:20px 0 28px;padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--surface);">'
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">'
-        '<strong style="font-size:15px;">五类精绘核心矢量图表（`diagram-design` 内联 SVG · 离线直显）</strong>'
+        '<strong style="font-size:15px;">六类核心业务与架构矢量图（离线直显）</strong>'
         f'<div>{tab_btns}</div></div>{panels}</section>'
     )
 
@@ -325,7 +361,7 @@ def main() -> int:
         diag_dir = out_path.parent.parent / "02-prd" / "diagrams"
 
     diagrams_html = _load_embedded_diagrams(diag_dir)
-    body_html, toc = markdown_to_html(src.read_text(encoding="utf-8"))
+    body_html, toc = markdown_to_html(src.read_text(encoding="utf-8"), base_dir=src.parent, diagrams_dir=diag_dir)
     doc_title = args.title or (toc[0][2] if toc else src.stem)
     toc_html = "\n".join(f'<a class="toc-l{l}" href="#{hid}">{html.escape(t)}</a>' for l, hid, t in toc)
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -383,13 +419,15 @@ def main() -> int:
   .badge-p2 {{ background: #e0f2fe; color: #0369a1; }}
   .badge-id {{ background: var(--accent-soft); color: var(--accent); font-family: ui-monospace, monospace; }}
   .mermaid-wrap {{ background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin: 16px 0; overflow-x: auto; }}
+  details {{ margin: 10px 0 18px; padding: 10px 14px; background: var(--surface); border: 1px dashed var(--border); border-radius: 8px; }}
+  details summary {{ cursor: pointer; font-size: 12px; color: var(--muted); font-weight: 600; }}
   @media (max-width: 860px) {{ aside {{ display: none; }} main {{ padding: 20px; }} }}
   @media print {{ aside, .topbar .actions {{ display: none !important; }} main {{ max-width: 100%; padding: 0; }} }}
 </style>
 </head>
 <body>
   <aside>
-    <div class="brand">PM-OS 3.0 HTML PRD</div>
+    <div class="brand">产品需求规格书</div>
     <input class="search-box" id="tocSearch" placeholder="搜索目录与正文关键字..." />
     <nav class="toc" id="tocNav">{toc_html}</nav>
   </aside>

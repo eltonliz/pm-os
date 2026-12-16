@@ -20,7 +20,7 @@ python3 <本Skill目录>/scripts/build_handoff.py docs/02-prd/<需求名>.spec.y
 - [ ] **接口与类型契约**：OpenAPI 3.0.3（`openapi.yaml`）与 TypeScript 状态机 Guard（`spec-generated.ts`）
 - [ ] **红队与测试资产**：红队评审报告（所有 `P0` 已闭环）+ `test-cases.json` / Playwright / Pytest 攻击套件
 - [ ] **可运行原型**：`prototype/`（构建 0 报错且 `dist/index.html` 可离线双击预览，无残留 `backend/` 空壳，已通过 Demo 验收）
-- [ ] **交付目录洁净**：根目录与 `scripts/` 下无一次性 AI 过程补丁脚本残留（如 `apply_*.py` / `tmp_*.py`）
+- [ ] **交付目录洁净**：根目录、`scripts/` 与 `docs/` 下无一次性 AI 过程补丁/绘图脚本残留（如 `apply_*.py` / `generate_*.py`），且 `docs/06-handoff/` 中所有图片与图表相对路径均有效无 404 断链
 
 ## 2. 一键渲染单文件交互式 HTML PRD
 

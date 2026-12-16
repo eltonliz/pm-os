@@ -1,16 +1,16 @@
-# PM-OS 3.1 体系架构与团队扩展指南
+# PM-OS 3.2 体系架构与团队扩展指南
 
-> 本文档面向技术型产品经理、研发负责人与效能工程师，说明 PM-OS 3.1 的 **Spec-IR 确定性编译引擎**、**五层插件架构**、**跨 AI IDE 适配与自动升级机制**以及**二次定制扩展规范**。
+> 本文档面向技术型产品经理、研发负责人与效能工程师，说明 PM-OS 3.2 的 **Spec-IR 确定性编译引擎**、**五层插件架构**、**跨 AI IDE 适配与自动升级机制**以及**二次定制扩展规范**。
 
 ---
 
 ## 一、架构演进：从“提示词文档流”到“Spec-IR 确定性工程引擎”
 
-纯靠大模型自由发挥写 PRD 存在 4 个顽疾：水词泛滥、状态机死锁/孤岛肉眼难查、文档与原型/接口契约脱节、存量改版靠猜影响面。PM-OS 3.1 通过 6 项核心架构升级解决这些问题：
+纯靠大模型自由发挥写 PRD 存在 4 个顽疾：水词泛滥、状态机死锁/孤岛肉眼难查、文档与原型/接口契约脱节、存量改版靠猜影响面。PM-OS 3.2 通过 6 项核心架构升级解决这些问题：
 
-1. **单一事实源（Spec-IR `*.spec.yaml`）+ 确定性编译**：先建结构化规格，再通过 `spec_lint.py` 做图论 BFS 孤岛/死锁校验、中间态超时校验、二维决策矩阵完整性校验、`PROTO-FILE-01`/`PROTO-SYS-01`/`PROTO-PRD-01` 原型工程门禁与 19 条行业/AI/强监管红线断言，通过后由 `spec_to_prd.py` 一次性编译 Markdown PRD、HTML PRD、OpenAPI 3.0.3、TypeScript 状态机 Guard 与测试用例 JSON。
-2. **先访谈、后定制（P0 个性化 > P1 行业护栏 > P2 标杆参考）**：Stage 0 先以选择题（自动附带「其他」自由输入）确认场景痛点、核心玩法与定制模式，默认联动 `diagram-design` 精绘 5 类架构/流程图并用 `ui-ux-pro-max` 冻结页面总账。
-3. **离线可点单文件双栈原型 + 标杆级 PrdDrawer**：`html-starter` 单文件 HTML 与 `react-starter`（`tsc + vite + inline-dist.mjs` 自动内联 JS/CSS 资源，双击 `dist/index.html` `file://` 零 CORS 报错打开）统一内置 4-Tab `PrdDrawer`（页面规则 / 字段字典 / 规则与状态机 / 权限与验收 + 宽窄屏切换 + 导出 MD），禁用顶栏常驻调试下拉窗，仅在 `?pm_qa=1` 下显示验收角标，多业务系统强制显式提供顶栏系统切换器。
+1. **单一事实源（Spec-IR `*.spec.yaml`）+ 纯中文业务化编译 + 6 类矢量 SVG 直显**：先建结构化规格，再通过 `spec_lint.py` 做图论 BFS 孤岛/死锁校验、中间态超时校验、二维决策矩阵完整性校验、`PROTO-FILE-01`/`PROTO-SYS-01`/`PROTO-PRD-01`/`PROTO-LANG-01`/`PROTO-FILTER-01`/`PROTO-DIAGRAM-01` 原型工程门禁与 19 条行业/AI/强监管红线断言；通过后由 `spec_to_prd.py` + `diagram_svg.py` 确定性生成 **6 类独立纯中文 `.svg` 矢量图**（功能树、跨角色泳道流程图、核心业务交互时序图、系统数据流架构图、核心实体 ER 图、状态机流转图），以 `![图名](./diagrams/*.svg)` 直接内嵌进 Markdown PRD（折叠 Mermaid 源码，在所有 AI 工具中秒开不乱码），并将技术错误码与配置键分离至底部研发附录。
+2. **先访谈、后定制（P0 个性化 > P1 行业护栏 > P2 标杆参考）**：Stage 0 先以选择题（自动附带「其他」自由输入）确认场景痛点、核心玩法与定制模式，默认联动 `diagram-design` / `diagram_svg.py` 输出 6 类矢量图并用 `ui-ux-pro-max` 冻结页面总账。
+3. **离线可点单文件双栈原型 + 企业级复用套件**：`html-starter` 单文件 HTML 与 `react-starter`（`tsc + vite + inline-dist.mjs` 自动内联 JS/CSS 资源，双击 `dist/index.html` `file://` 零 CORS 报错打开）统一内置纯中文 **`PrdDrawer`**（前置条件 / 后置结果 / 下一步去哪 / 异常与解决方案 / 导出文档）、**`BlueprintGalleryPage`**（6 类矢量图可视化切换与缩放）、**`FilterBar`**（关键词+多维筛选+查询+重置）、**`PaginationBar`**（标准分页）与 **`MobilePhoneFrame`**（H5/小程序 390px 真机壳+底部导航），禁用顶栏常驻调试下拉窗与界面英文技术黑话泄露。
 4. **Brownfield 存量逆向与结构化 Diff**：`baseline_extract.py` 自动扫描 OpenAPI/SQL/Prisma/TS/路由/`data-uc` 生成 `baseline.spec.yaml`，`spec_diff.py` 精确输出影响半径与 `LIGHT/STANDARD/HEAVY` 定级。
 5. **6 角色只读隔离评审（4 常驻 + 2 按需）+ 路由级攻击测试**：6 个严格只读 Subagent（`tools: Read, Grep, Glob`）输出 5 要素漏洞，`gen_attack_tests.py` 自动先跳转 `[data-nav-id]` 目标页再执行 Playwright 连击/幂等攻击与 Pytest 越权契约测试（默认输出至 `docs/03-redteam/`，避免污染原型目录）。
 6. **三 Hooks 质量护栏 + 长久记忆 + 跨端 24h 自动升级**：`hooks/prd_guard.py` 写入自动校验，`hooks/memory_sync.py` 会话退出按日快照，`hooks/update_check.py` 24h 静默检测 GitHub `VERSION` 并联动 `scripts/pm_os_update.py` 完成全平台自动/一键升级。
@@ -48,8 +48,8 @@ flowchart TD
 
 ### 9 大零依赖 Python 引擎清单
 1. `skills/pm-prd/scripts/domain_match.py`：27 份行业知识库（23 类活跃领域）关键词检索（支持 JSON 输出）。
-2. `skills/pm-prd/scripts/spec_lint.py`：图论死锁/孤岛、正逆事件对称、二维矩阵、19 条行业/AI/强监管红线断言，以及 `--prototype-dir` 下的 `data-uc` 覆盖率、`PROTO-PRD-01`（HTML/React/Vue）、`PROTO-FILE-01`（单文件内联无 CORS）与 `PROTO-SYS-01`（多系统显式切换器）门禁检查。
-3. `skills/pm-prd/scripts/spec_to_prd.py`：一键编译 Markdown PRD、HTML PRD、OpenAPI 3.0.3、TypeScript Guard 与 QA 测试集 JSON。
+2. `skills/pm-prd/scripts/spec_lint.py`：图论死锁/孤岛、正逆事件对称、二维矩阵、19 条行业/AI/强监管红线断言，以及 `--prototype-dir` 下的 `data-uc` 覆盖率、`PROTO-PRD-01`、`PROTO-FILE-01`、`PROTO-SYS-01`、`PROTO-LANG-01`（纯中文无技术黑话）、`PROTO-FILTER-01`（查询/重置/分页）与 `PROTO-DIAGRAM-01`（纯 SVG 直显）门禁检查。
+3. `skills/pm-prd/scripts/spec_to_prd.py` & `diagram_svg.py`：一键编译纯中文业务化 Markdown PRD（含 6 类独立 `.svg` 直显与折叠 Mermaid 源码）、离线内联 HTML PRD、OpenAPI 3.0.3、TypeScript Guard 与 QA 测试集 JSON。
 4. `skills/pm-change/scripts/baseline_extract.py`：存量代码/OpenAPI/SQL/Prisma/TS/`data-uc` 自动提取为 `baseline.spec.yaml`。
 5. `skills/pm-change/scripts/spec_diff.py`：结构化 Spec Diff、自动定级与 OpenSpec Delta 生成。
 6. `skills/pm-redteam/scripts/gen_attack_tests.py`：基于 Spec 自动推导非法状态跳转对、幂等键与越权契约，先切换 `[data-nav-id]` 目标页再编译 Playwright 与 Pytest 攻击套件。

@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import re
+import shutil
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
@@ -47,8 +48,29 @@ def build_handoff_markdown(spec: Dict[str, Any], spec_path: Path, project_root: 
             has_guard = False
 
     stray_scripts = list((project_root / "scripts").glob("apply_*.py")) if (project_root / "scripts").is_dir() else []
+    stray_doc_scripts = list((project_root / "docs").rglob("*.py")) if (project_root / "docs").is_dir() else []
+    stray_doc_scripts = [p for p in stray_doc_scripts if "03-redteam" not in p.parts]
     stray_backend = (proto_dir / "backend").is_dir() and not (proto_dir / "backend" / "main.py").exists()
-    workspace_clean = (not stray_scripts) and (not stray_backend)
+
+    # 若 docs/02-prd/diagrams/*.svg 存在且 06-handoff 下有 PRD*.md，自动同步 diagrams/*.svg 防止 06-handoff 断链
+    handoff_dir = project_root / "docs" / "06-handoff"
+    src_diag_dir = project_root / "docs" / "02-prd" / "diagrams"
+    if handoff_dir.is_dir() and src_diag_dir.is_dir() and any(handoff_dir.glob("PRD*.md")):
+        dst_diag_dir = handoff_dir / "diagrams"
+        dst_diag_dir.mkdir(parents=True, exist_ok=True)
+        for sf in src_diag_dir.glob("*.svg"):
+            shutil.copy2(sf, dst_diag_dir / sf.name)
+
+    broken_handoff_links = False
+    if handoff_dir.is_dir():
+        for hmd in handoff_dir.glob("PRD*.md"):
+            htxt = hmd.read_text(encoding="utf-8", errors="ignore")
+            for rel_link in re.findall(r"\]\((?:\./)?(diagrams/[^)]+)\)", htxt):
+                if not (handoff_dir / rel_link).exists():
+                    broken_handoff_links = True
+                    break
+
+    workspace_clean = (not stray_scripts) and (not stray_doc_scripts) and (not stray_backend) and (not broken_handoff_links)
     checks = [
         ("Spec-IR 规格", spec_path.exists()),
         ("HTML PRD", any((project_root / "docs" / "06-handoff").glob("*.html")) if (project_root / "docs" / "06-handoff").is_dir() else False),

@@ -31,13 +31,15 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
    - 每个核心单据的 `idempotency_key` 与唯一约束字段必须真实存在于该实体的 `fields` 定义中。
    - **完整生产级结构**：严格参考 `assets/spec-schema.yaml`（推荐补齐 `meta.systems` 多端声明、`page_ledger`、`master_data`、`configs` 集中业务配置表、`metrics_catalog` 全站统计指标口径表、`algorithms`、`accounting_rules`、`nfr_sla`、`rollout` 及 8 维验收 AC）。写入 `docs/02-prd/<需求名>.spec.yaml`。
    - 若为 AI/大模型/RAG/Agent 需求，必须设置 `meta.product_type: "ai"` 并补齐 `ai_spec`。
-2. **默认调用 `diagram-design` Skill 绘制 PRD 五类核心视图**（参见 `references/uml-standards.yml`）：
-   - 编译 PRD 时，**默认激活本机已安装的 `diagram-design` Skill** 生成以下 5 类高保真独立 HTML/SVG 图表保存至 `docs/02-prd/diagrams/`，**要求 100% 覆盖 Spec 内全部实体/状态机（严禁漏画部分状态机或把 19 张表强合并成几框），并由 `spec_to_prd.py` 与 `render_prd.py` 自动链接并内嵌 SVG 至单文件 HTML PRD**（离线零 CDN 直接可见；若环境未安装 `diagram-design` 则自动降级仅保留 Mermaid）：
-     1. **业务功能树与页面总账视图**（`DIAG-01`：`L1 → L2 → L3` Sitemap）
+2. **默认生成 6 类中文纯矢量图（含时序图，AI 工具原生直显）**（参见 `references/uml-standards.yml`）：
+   - 编译 PRD 时，默认调用本机 `diagram-design` Skill 或由 `spec_to_prd.py` 内置 `diagram_svg.py` 确定性生成以下 **6 类独立 `.svg` 纯矢量图**至 `docs/02-prd/diagrams/`，并在 Markdown PRD 中以标准图片语法 `![图名](./diagrams/xxx.svg)` 直接内嵌（同时折叠 Mermaid 源码，彻底避免 AI 工具预览乱码或只显示 `flowchart LR` 源码），**严禁再生成指向 `.html` 的死链**：
+     1. **业务功能树与页面总账视图**（`DIAG-01`）
      2. **端到端跨角色业务泳道流程图**（`DIAG-02`：正逆全链路 + 异常处理）
-     3. **系统边界与同步/异步数据流架构图**（`DIAG-03`：交互端/核心服务/DB/MQ/外部系统）
-     4. **核心实体 ER 与主子表关系图**（`DIAG-04`：Header + Line Items + PK/UK/1:N）
-     5. **核心实体状态机与正逆流转图**（`DIAG-05`：Initial/Normal/Intermediate 超时/Warning/Terminal）
+     3. **核心业务交互时序图**（`DIAG-03`：用户→界面→业务服务→数据账本→外部协同与异常补偿）
+     4. **系统边界与数据流架构图**（`DIAG-04`）
+     5. **核心实体 ER 与主子表关系图**（`DIAG-05`）
+     6. **核心实体状态机与正逆流转图**（`DIAG-06`）
+   - **纯中文业务化人机分离红线**：PRD 正文的背景、规则、用例（`前置条件 → 操作步骤 → 后置结果 → 下一步去哪 → 异常提示与解决方案`）与图表文案必须使用**清晰无歧义的中文业务语言**，严禁把 `review_status=approved`、`reviewed_by != created_by`、`ERR_*`、`ENT_*`、`config.xx.yy`、`external_userid` 等开发伪代码直接堆进业务规则与页面文案；研发所需错误码与配置键统一沉淀至底部「附录：研发技术映射与错误码对照表」与 `openapi.yaml`。
 3. **确定性静态校验（图论 + 引用完整性 + 行业红线断言）**：
    ```bash
    python3 <本Skill目录>/scripts/spec_lint.py docs/02-prd/<需求名>.spec.yaml

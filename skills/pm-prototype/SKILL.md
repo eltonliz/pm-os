@@ -17,7 +17,7 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
    - **禁止测试控件泄露到主界面**：`四态模拟下拉（normal/loading/empty/error）` 与按钮旁蓝色 `?` 调试徽标 **严禁常驻企业顶栏或默认工作区**，仅允许通过 `?pm_qa=1` URL 参数或收进右侧 PRD 抽屉底部折叠调试区展示。
    - **黄金分步施工（防缺地基、防旧骨架偷懒）**：严禁遇到已有原型时“只修 Bug 不补页面与交互”。按「先冻结业务基线与账务守恒公式 → 对标标杆冻结完整页面总账（含 `blueprint`、基础资料、主单据增删改与报表配置）→ 搭全局框架 → 按业务闭环分批补齐每页完整 CRUD（含编辑更新、多 SKU 加行、真 `<input type="file">` 与多行校验）→ 补异常与四维权限 → 多角色走查 → 用 `ui-ux-pro-max` 高保真打磨」依次落地。
 3. **可选工程栈（保证 `dist/index.html` 双击可离线打开）**：
-   - `--stack react`：复用 `assets/react-starter/`（已配 `base: './'`、内联打包脚本 `inline-dist.mjs`、`ErrorBoundary`、`UseCaseBadge` 及标杆级 **`react-kit/PrdDrawer.tsx`**）。`npm run build` 必须将 JS/CSS 内联进单文件 `dist/index.html` 确保双击 `file://` 零 CORS 白屏；同时按 `src/contracts/` + `src/adapters/sim/` 分层便于研发平滑切生产。
+   - `--stack react`：复用 `assets/react-starter/`（已配 `base: './'`、内联打包脚本 `inline-dist.mjs`、`ErrorBoundary`、`UseCaseBadge` 以及完整企业级套件：**`PrdDrawer.tsx`**（纯中文业务化 + 前置条件/后置结果/下一步去哪/异常与解决方案）、**`BlueprintGalleryPage.tsx`**（6 类矢量图可视化切换与缩放，禁止用 6 张文字卡片敷衍）、**`FilterBar.tsx`**（关键词+多维筛选+查询+重置）、**`PaginationBar.tsx`**（标准表格分页）、**`MobilePhoneFrame.tsx`**（H5/小程序 390px 居中手机壳与底部 Tab 导航））。`npm run build` 必须将 JS/CSS 内联进单文件 `dist/index.html` 确保双击 `file://` 零 CORS 白屏。
    - `--stack vue`：复用 `assets/vue-resilience/`（Vue 3 + Element Plus），同样禁止默认渲染外露测试控制条，并内置同规格 `PrdDrawer`。
 4. **诚实的全栈分流（禁止伪全栈与空壳 `backend/`）**：
    - **默认纯前端迷你内核**：在浏览器里跑真算法、真状态机与 `localStorage` 持久化，**严禁创建**空壳 `prototype/backend/`（红队 Pytest 放 `docs/03-redteam/test_spec_attacks.py`）。
@@ -25,12 +25,12 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 
 ## 2. 必须落地的 6 项企业级硬标准
 
-1. **纯净企业级视觉（无测试壳喧宾夺主）**：主界面严禁出现黑底 `PM-OS 原型` 演示条、左侧 `UC-001` 题单或研发/测试黑话（如“单事务截单 / Append-Only / IN_TRANSIT”）；角色切换、Scope 隔离、重置数据与联动 PRD 开关全部自然融入 `64px` 顶栏。
-2. **完整 CRUD 与真实作业闭环**：核心列表页必须同时具备 **搜索 + 状态/条件筛选 + 排序分页 + 新建/编辑表单 + 详情与上下游单据溯源**；若包含文件导入（如 CSV/Excel），必须使用真实 `<input type="file">` + `FileReader` 解析（可用示例文件下载辅助，禁止用 `<select>` 伪装上传）。
+1. **纯净中文企业级视觉（零技术黑话与测试壳泄露）**：主界面、面包屑、卡片标题、配置中心、Toast 与右侧 PRD 抽屉严禁出现英文路由 slug（`sop-templates`/`config-center`）、配置键（`customer.recycle_days`）、错误码（`ERR_*`）、事件号（`EVT-*`）、数据库字段（`external_userid`）或英文状态标签（`Normal 正常态`/`Skeleton`/`CTA`/`ErrorBoundary`）；视觉遵循国内一线中后台标杆（浅灰画布 + 纯白圆角卡片 + 清晰主次按钮层次）。
+2. **完整企业级列表筛选、分页与 6 类可视化视图中心**：所有数据表格页必须复用 `FilterBar`（关键词搜索 + 多维筛选 + 显式「查询」与「重置」按钮）与 `PaginationBar`（总条数 + 每页条数 + 上下页）；「全链路业务视图」页必须嵌入全部 6 类纯中文 SVG 矢量图（功能树/泳道图/时序图/架构图/ER图/状态机）支持切换与缩放；文件导入必须用真实 `<input type="file">`。
 3. **动态聚合与真实算法**：Dashboard KPI、待办角标、库存/余额/对账差异必须由 Store 实时聚合计算，**严禁写死静态数字或差异文案**；提交按钮带 Loading 防连点锁，状态转换走 `canTransition()` 并写审计日志。
 4. **四维 RBAC 真实生效**：`ROLE_ADMIN` 拥有全局管理与可见权限（绝不可因硬编码被挡在门外）；切换不同角色时实时裁剪菜单、过滤 Scope、脱敏成本/隐私字段（含 CSV 导出）并拦截制审冲突。
 5. **逼真业务种子数据**：每张核心表预置 `5~10` 条覆盖多状态的逼真记录（含关联上下游单据链），严禁 `Lorem ipsum`、`测试123`、`张三李四`。
-6. **绑定 `data-uc` / `data-uc-action` / `data-nav-id` 与通过 `spec_lint.py` 反向一致门禁**：为所有 `P0` 用例绑定 `data-uc="UC-xxx"`，核心写按钮绑定 `data-uc-action="UC-xxx"`，左侧导航绑定 `data-nav-id="<pageId>"`，并确保通过 `spec_lint.py --prototype-dir prototype/`（`PROTO-DOM-01`、`PROTO-LEDGER-01`、`PROTO-FILE-01`、`PROTO-SYS-01`、`PROTO-FLOW-01`、`PROTO-PRD-01` 全部 0 错）。
+6. **绑定 `data-uc` / `data-uc-action` / `data-nav-id` 与通过 `spec_lint.py` 全量门禁**：为所有 `P0` 用例绑定 `data-uc="UC-xxx"`，核心写按钮绑定 `data-uc-action="UC-xxx"`，左侧导航绑定 `data-nav-id="<pageId>"`，并确保通过 `spec_lint.py --prototype-dir prototype/`（`PROTO-DOM-01`、`PROTO-LEDGER-01`、`PROTO-FILE-01`、`PROTO-SYS-01`、`PROTO-PRD-01`、`PROTO-LANG-01`、`PROTO-FILTER-01`、`PROTO-DIAGRAM-01` 全部 0 错）。
 
 ## 3. 反假原型红线（触发即返工）
 
