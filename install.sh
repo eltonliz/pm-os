@@ -87,6 +87,7 @@ IDE_LABELS=(
   "Windsurf"
   "Trae (字节)"
   "CodeBuddy (腾讯)"
+  "WorkBuddy (腾讯)"
   "Qoder (阿里)"
 )
 IDE_DIRS=(
@@ -97,6 +98,7 @@ IDE_DIRS=(
   "$HOME/.codeium/windsurf/skills"
   "$HOME/.trae/skills"
   "$HOME/.codebuddy/skills"
+  "$HOME/.workbuddy/skills"
   "$HOME/.qoder/skills"
 )
 

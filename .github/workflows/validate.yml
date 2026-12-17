@@ -17,11 +17,13 @@ jobs:
           rm -rf /tmp/pm-os-home-test
           HOME=/tmp/pm-os-home-test bash install.sh --all >/dev/null
           test -f /tmp/pm-os-home-test/.agents/skills/pm-memory/SKILL.md
+          test -f /tmp/pm-os-home-test/.workbuddy/skills/pm-prd/SKILL.md
           test -x /tmp/pm-os-home-test/.agents/skills/pm-handoff/scripts/build_handoff.py
           test -f /tmp/pm-os-home-test/.claude/commands/pm-run.md
           test -f /tmp/pm-os-home-test/.claude/agents/compliance-reviewer.md
           HOME=/tmp/pm-os-home-test bash install.sh --uninstall >/dev/null
           test ! -e /tmp/pm-os-home-test/.agents/skills/pm-memory
+          test ! -e /tmp/pm-os-home-test/.workbuddy/skills/pm-prd
           test ! -e /tmp/pm-os-home-test/.claude/commands/pm-run.md
           test ! -e /tmp/pm-os-home-test/.claude/agents/compliance-reviewer.md
           rm -rf /tmp/pm-os-home-test

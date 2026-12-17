@@ -1,6 +1,6 @@
 # PM-OS 3.3 — Spec-IR 驱动的五层一体 AI 产品经理工作流协作规则
 
-> 适用于 Antigravity、Claude Code、Codex、Cursor、Windsurf、Trae、CodeBuddy、Qoder。
+> 适用于 Antigravity、Claude Code、Codex、Cursor、Windsurf、Trae、CodeBuddy、WorkBuddy、Qoder。
 > 开箱即用，零第三方 Python 依赖（内置 `yaml_lite.py`），在任意项目目录用自然语言或 `/pm-run` 调用即可。
 
 ## 五层协同架构

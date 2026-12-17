@@ -68,6 +68,7 @@ $Targets = @(
     @{ Label = "Windsurf";                        Path = (Join-Path (Join-Path (Join-Path $HOME ".codeium") "windsurf") "skills"); Always = $false },
     @{ Label = "Trae (字节)";                     Path = (Join-Path (Join-Path $HOME ".trae") "skills"); Always = $false },
     @{ Label = "CodeBuddy (腾讯)";                Path = (Join-Path (Join-Path $HOME ".codebuddy") "skills"); Always = $false },
+    @{ Label = "WorkBuddy (腾讯)";                Path = (Join-Path (Join-Path $HOME ".workbuddy") "skills"); Always = $false },
     @{ Label = "Qoder (阿里)";                    Path = (Join-Path (Join-Path $HOME ".qoder") "skills"); Always = $false }
 )
 

@@ -2,7 +2,7 @@
 
 > **Spec-IR 脚本零第三方 Python 依赖（内置 `yaml_lite.py`），不绑定特定工作区。**  
 > 一套 **Spec-First 工程级五层工作流插件（12 个 Commands + 6 个独立只读评审 Subagent[4常驻+2按需] + 15 个工程级 Skills & 27 份行业知识库[15深度模型+12速查卡/23类活跃领域] + 3 个质量/记忆/自升级 Hooks + Playwright/Context7 MCP）**。  
-> 适配 **Claude Code（完整 5 层原生）· Google Antigravity（原生插件）· OpenAI Codex / Cursor / Windsurf / Trae / CodeBuddy / Qoder（Skills 跨端）**。
+> 适配 **Claude Code（完整 5 层原生）· Google Antigravity（原生插件）· OpenAI Codex / Cursor / Windsurf / Trae / CodeBuddy / WorkBuddy / Qoder（Skills 跨端）**。
 
 ---
 
@@ -53,7 +53,7 @@
 agy plugin install https://github.com/eltonliz/pm-os
 ```
 
-### 方式 3：跨平台通用 CLI（Codex / Cursor / Windsurf / Trae / CodeBuddy / Qoder）
+### 方式 3：跨平台通用 CLI（Codex / Cursor / Windsurf / Trae / CodeBuddy / WorkBuddy / Qoder）
 ```bash
 npx skills add eltonliz/pm-os
 ```

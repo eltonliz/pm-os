@@ -14,7 +14,7 @@
 | **Google Antigravity** | `agy plugin install https://github.com/eltonliz/pm-os` | 直接输入 `/pm-run`、说中文需求或点插件卡片提示词 |
 | **OpenAI Codex** | `npx skills add eltonliz/pm-os` | 输入 `$pm-prd` / `$pm-run` 或直接说人话 |
 | **Cursor / Windsurf** | `npx skills add eltonliz/pm-os` 或运行下方一键脚本 | 在聊天框直接说中文需求自动触发 |
-| **字节 Trae / 腾讯 CodeBuddy / 阿里 Qoder** | macOS/Linux 运行：<br>`curl -fsSL https://raw.githubusercontent.com/eltonliz/pm-os/main/install.sh \| bash`<br>Windows PowerShell 运行：<br>`irm https://raw.githubusercontent.com/eltonliz/pm-os/main/install.ps1 \| iex` | 打开任意文件夹直接说“帮我写份 PRD / 跑完整产品流程” |
+| **字节 Trae / 腾讯 CodeBuddy · WorkBuddy / 阿里 Qoder** | macOS/Linux 运行：<br>`curl -fsSL https://raw.githubusercontent.com/eltonliz/pm-os/main/install.sh \| bash`<br>Windows PowerShell 运行：<br>`irm https://raw.githubusercontent.com/eltonliz/pm-os/main/install.ps1 \| iex` | 打开任意文件夹直接说“帮我写份 PRD / 跑完整产品流程” |
 
 ### 🔄 团队成员 / 外部用户如何随作者自动升级？
 - **Claude Code 用户（官方支持）**：安装后进入 `/plugin` → **Marketplaces** → `pm-os-marketplace`，开启 **Auto-update**，之后每次启动会自动拉取最新版本。
