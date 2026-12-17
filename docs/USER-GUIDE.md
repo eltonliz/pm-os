@@ -23,7 +23,7 @@
   - 或在任意对话输入 **`/pm-upgrade --enable-auto`**（随用随升；不开启则仅在有新版时提醒一行，绝不擅自改写配置）。
   - 想立刻手动升级时，直接输入 **`/pm-upgrade`** 即可一键更新本机全部插件与 15 个 Skills。
 
-> **零依赖提示**：全仓 11 大核心 Python 引擎（领域检索、Spec 图论/红线/原型门禁、纯中文 PRD 与 6 类 `.svg` 编译、Brownfield 基线与范围锁/快照回滚、多格式文档学习、自动避坑、攻击测试、离线 HTML PRD 渲染、研发交接编译、跨端自升级）均内置纯标准库 `yaml_lite.py`，仅需系统 Python 3；React 原型构建后会通过 `inline-dist.mjs` 内联全部资源为单文件 `prototype/dist/index.html`，双击即可离线使用。
+> **零依赖提示**：全仓 11 大核心 Python 引擎（领域检索、Spec 图论/红线/原型门禁、纯中文 PRD 与 6 类 `.svg` 编译、Brownfield 基线与范围锁/快照回滚、多格式文档学习、自动避坑、攻击测试、离线 HTML PRD 渲染、研发交接编译、跨端自升级）均内置纯标准库 `yaml_lite.py`，仅需系统 Python 3；HTML 栈为单文件零构建（基础样式/图表走 CDN），纯离线/内网演示请使用 React 栈，构建后通过 `inline-dist.mjs` 内联全部资源为单文件 `prototype/dist/index.html`，双击即可离线使用。
 
 ---
 
@@ -34,7 +34,7 @@ PM-OS 3.3 共提供 **12 个快捷指令** 与 **15 个工程级 Skills**，根�
 | 档位 | 什么时候用 | AI 会为你做什么 | 拍板次数 |
 | :--- | :--- | :--- | :---: |
 | **Quick（快闪档）** | ≤ 3 人日单点优化、小工具、急单方案 | 交互式访谈锁定核心诉求 → 输出工程级《一页纸需求卡》（含灰度/精度/异常四元组/AC）+ 可选快速原型 + HTML PRD | 1 次 |
-| **Standard（常规迭代，默认）** | 老产品新功能、页面改版、多角色常规迭代 | Stage 0 选择题定制访谈 → VCU 切片 → **Spec-IR (`*.spec.yaml`) + `spec_lint` 0 P0 校验 + 5 类流程图 + 一键编译 PRD/OpenAPI/TS Guard** → 独立只读评审团（4 常驻 + 2 按需）+ 路由级攻击测试 → `ui-ux-pro-max` UX 规范 & 离线单文件原型（内置 4-Tab PRD 抽屉）→ 研发交接包 | 2~3 次 |
+| **Standard（常规迭代，默认）** | 老产品新功能、页面改版、多角色常规迭代 | Stage 0 选择题定制访谈 → VCU 切片 → **Spec-IR (`*.spec.yaml`) + `spec_lint` 0 P0 校验 + 6 类矢量图 + 一键编译 PRD/OpenAPI/TS Guard** → 独立只读评审团（4 常驻 + 2 按需）+ 路由级攻击测试 → `ui-ux-pro-max` UX 规范 & 单文件原型（内置 4-Tab PRD 抽屉；React 栈可纯离线）→ 研发交接包 | 2~3 次 |
 | **Deep（复杂系统 0-1）** | 电商交易、支付清结算、ERP/OMS、会员权益、多租户 SaaS | Standard 全链路 + **生命周期 7 环 / 二维逆向决策矩阵 / 三数一致日终对账 / 多业务系统顶栏切换 / 可选 FastAPI+SQLite 全栈仿真** | 3 次 |
 
 ---

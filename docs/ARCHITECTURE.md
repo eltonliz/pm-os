@@ -10,7 +10,7 @@
 
 1. **单一事实源（Spec-IR `*.spec.yaml`）+ 编译前 Lint + 源指纹同源**：`spec_to_prd.py` 编译前自动调用 `spec_lint.py` 拦截 P0 错误，并为 Markdown PRD、OpenAPI、TS 与 QA 用例注入源 Spec SHA256 指纹；`react-starter` 直接从 `spec-generated.ts` 导入 `GENERATED_PAGE_SPECS` 与 `ACCEPTED_RISKS`；`spec_lint.py` 对 `PROTO-DIR-01`/`PROTO-DOM-01`/`PROTO-FILE-01`/`PROTO-COV-01` 设为 P0 硬阻断，并支持 `--strict` 全量过关模式。
 2. **先访谈、后定制（P0 个性化 > P1 行业护栏 > P2 标杆参考）**：Stage 0 先以选择题（自动附带「其他」自由输入）确认场景痛点、核心玩法与定制模式，默认联动 `diagram-design` / `diagram_svg.py` 输出 6 类矢量图并用 `ui-ux-pro-max` 冻结页面总账。
-3. **离线可点单文件双栈原型 + 企业级复用套件**：`html-starter` 单文件 HTML 与 `react-starter`（`tsc + vite + inline-dist.mjs` 自动内联 JS/CSS 资源，双击 `dist/index.html` `file://` 零 CORS 报错打开）统一内置纯中文 **`PrdDrawer`**（前置条件 / 后置结果 / 下一步去哪 / 异常与解决方案 / 导出文档）、**`BlueprintGalleryPage`**（6 类矢量图可视化切换与缩放）、**`FilterBar`**（关键词+多维筛选+查询+重置）、**`PaginationBar`**（标准分页）与 **`MobilePhoneFrame`**（H5/小程序 390px 真机壳+底部导航），禁用顶栏常驻调试下拉窗与界面英文技术黑话泄露。
+3. **单文件双栈原型 + 企业级复用套件**：`html-starter` 单文件零构建 HTML（基础样式与图标走 CDN，适合联网演示）与 `react-starter`（`tsc + vite + inline-dist.mjs` 自动内联全部 JS/CSS 资源，双击 `dist/index.html` `file://` 纯离线零 CORS 报错打开）统一内置纯中文 **`PrdDrawer`**（前置条件 / 后置结果 / 下一步去哪 / 异常与解决方案 / 导出文档）、**`BlueprintGalleryPage`**（6 类矢量图可视化切换与缩放）、**`FilterBar`**（关键词+多维筛选+查询+重置）、**`PaginationBar`**（标准分页）与 **`MobilePhoneFrame`**（H5/小程序 390px 真机壳+底部导航），禁用顶栏常驻调试下拉窗与界面英文技术黑话泄露。
 4. **Brownfield 存量逆向与结构化 Diff**：`baseline_extract.py` 自动扫描 OpenAPI/SQL/Prisma/TS/路由/`data-uc` 生成 `baseline.spec.yaml`，`spec_diff.py` 精确输出影响半径与 `LIGHT/STANDARD/HEAVY` 定级。
 5. **6 角色只读隔离评审（4 常驻 + 2 按需）+ 路由级攻击测试**：6 个严格只读 Subagent（`tools: Read, Grep, Glob`）输出 5 要素漏洞，`gen_attack_tests.py` 自动先跳转 `[data-nav-id]` 目标页再执行 Playwright 连击/幂等攻击与 Pytest 越权契约测试（默认输出至 `docs/03-redteam/`，避免污染原型目录）。
 6. **三 Hooks 质量护栏 + 长久记忆 + 安全避坑 + 安全自升级**：`hooks/prd_guard.py` 写入自动校验并加载 `scripts/pitfall_engine.py`（默认项目级 `PITFALLS.yml` P1，写全局/P0 须用户显式确认）；`scripts/pm_os_update.py` 采用 `_safe_extract_tar`（防路径穿越/链接攻击）、支持 `--tag`/`--sha256` 校验、覆盖前自动备份与 `--rollback` 回滚；`hooks/memory_sync.py` 与 `hooks/update_check.py` 维持 24h 非阻塞同步。
@@ -23,7 +23,7 @@
 ```mermaid
 flowchart TD
     User["产品经理自然语言 / 斜杠命令"] --> L1["Layer 1: Commands (12个快捷入口)<br/>/pm-run 总控 · /pm-learn 学习诊断 · /pm-pitfalls 避坑 · /pm-upgrade + 8命令"]
-    L1 --> L3["Layer 3: Skills (15个工程级技能)<br/>Spec-IR 同源引擎 / 变更范围锁 / 多格式学习 / 27行业库 / 离线单文件原型套件"]
+    L1 --> L3["Layer 3: Skills (15个工程级技能)<br/>Spec-IR 同源引擎 / 变更范围锁 / 多格式学习 / 27行业库 / 单文件双栈原型套件"]
     L1 --> L2["Layer 2: Subagents (6个只读专家评审官: 4常驻+2按需)<br/>Breaker / Bypasser / Arch / UX + AI Eval / Compliance 隔离审查"]
     L3 --> L4["Layer 4: Hooks (三护栏与自动避坑同步)<br/>prd_guard.py (动态加载全局避坑) + memory_sync.py + update_check.py"]
     L3 --> L5["Layer 5: MCP (浏览器与文档外挂)<br/>Playwright MCP 真点击测原型 + Context7 MCP 查框架文档"]

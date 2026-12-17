@@ -1,4 +1,4 @@
-﻿# PM-OS 3.0 Windows 一键安装脚本（PowerShell）
+﻿# PM-OS 3.3 Windows 一键安装脚本（PowerShell）
 # 用法：
 #   irm https://raw.githubusercontent.com/eltonliz/pm-os/main/install.ps1 | iex
 #   .\install.ps1 [-All] [-DryRun] [-Uninstall]
@@ -73,7 +73,7 @@ $Targets = @(
 )
 
 if ($Uninstall) {
-    Write-Host "🧹 正在卸载 PM-OS 3.0 已安装的 Skills / Commands / Subagents..."
+    Write-Host "🧹 正在卸载 PM-OS 3.3 已安装的 Skills / Commands / Subagents..."
     foreach ($t in $Targets) {
         if (Test-Path $t.Path) {
             if ($DryRun) {
@@ -145,7 +145,7 @@ try {
         throw "未在 $SrcSkills 中找到任何 pm-* Skill"
     }
 
-    Write-Host "`n🚀 正在安装 PM-OS 3.0 跨端核心套件 ($($SkillDirs.Count) Skills；Claude Code 同步 Commands + Subagents)..."
+    Write-Host "`n🚀 正在安装 PM-OS 3.3 跨端核心套件 ($($SkillDirs.Count) Skills；Claude Code 同步 Commands + Subagents)..."
     foreach ($t in $Targets) {
         $Parent = Split-Path -Parent $t.Path
         if (-not $All -and -not $t.Always -and -not (Test-Path $Parent)) {

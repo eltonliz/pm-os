@@ -257,7 +257,7 @@ jobs:
           import spec_lint
           with tempfile.TemporaryDirectory() as td:
               bad = Path(td) / "bad.spec.yaml"
-              bad.write_text("meta:\n  id: SPEC-BAD\n  title: Bad\n  out_of_scope:\n    - 本期不做分账\nentities:\n  - id: ENT_F\n    name: File\n    fields:\n      - name: storage_mb\n        type: int\n      - name: access_token\n        type: string\n", encoding="utf-8")
+              bad.write_text("meta:\n  id: SPEC-BAD\n  title: Bad\n  out_of_scope:\n    - 本期不做分账\nentities:\n  - id: ENT_F\n    name: File\n    fields:\n      - name: storage_mb\n        type: int\n      - name: access_token\n        type: string\nuse_cases:\n  - id: UC-1\n    title: 上传文件\nbusiness_rules:\n  - id: BR-1\n    rule: 限制单文件大小\n", encoding="utf-8")
               rep = spec_lint.lint_spec(bad)
               assert rep.p0_count == 0, rep.findings
           PY
@@ -283,4 +283,5 @@ jobs:
           python3 skills/pm-handoff/scripts/build_handoff.py --quick-prd skills/pm-prd/assets/prd-quick-template.md -o /tmp/quick-ho.md && test -s /tmp/quick-ho.md
           python3 skills/pm-domain-learn/scripts/doc_ingest.py docs/ -o /tmp/learn-rep.md && test -s /tmp/learn-rep.md
           rm -rf /tmp/pm-pit-test /tmp/learn-rep.md /tmp/sha-prd.md /tmp/sha-tests.json /tmp/quick-ho.md
+          python3 tests/run_regression.py
           echo "All CLI, Spec Engine, Brownfield Diff, RedTeam & Hook regression tests passed!"

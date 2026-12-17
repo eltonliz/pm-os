@@ -1,7 +1,7 @@
 {
   "name": "pm-os",
-  "version": "3.3.2",
-  "description": "PM-OS 3.0 Spec-IR 驱动的五层一体跨平台 AI 产品经理工作流插件：Commands 全链路编排 + 6 独立只读评审团（4常驻+2按需AI/合规）+ 12 个工程级 Skill（含 27 份行业库/23类活跃领域与 AI 产品专版、Spec 校验/编译与攻击测试生成）+ 自动质量护栏 Hooks + Playwright/Context7 MCP。",
+  "version": "3.3.3",
+  "description": "PM-OS 3.3 Spec-IR 驱动的五层一体跨平台 AI 产品经理工作流插件：Commands 全链路编排 + 6 独立只读评审团（4常驻+2按需AI/合规）+ 15 个工程级 Skills（含 27 份行业库/23类活跃领域与 AI 产品专版、Spec 校验/编译与攻击测试生成）+ 自动质量护栏 Hooks + Playwright/Context7 MCP。",
   "author": {
     "name": "eltonliz",
     "url": "https://github.com/eltonliz"

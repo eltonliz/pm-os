@@ -141,8 +141,17 @@ def generate_playwright_spec(spec: Dict[str, Any]) -> str:
                         "    await expect(anchor).toBeAttached();",
                         f"    const actionBtn = page.locator(`[data-uc-action=\"${{{uc_id_lit}}}\"]`).first();",
                         "    if (await actionBtn.count() === 0 || !(await actionBtn.isVisible())) {",
-                        f"      test.skip(true, '页面未声明可见的 [data-uc-action={uc_id}] 触发按钮，跳过双击压测');",
-                        "      return;",
+                        *(
+                            [
+                                f"      expect(await actionBtn.count(), 'P0 用例 {uc_id} 缺少可见的 [data-uc-action={uc_id}] 触发按钮').toBeGreaterThan(0);",
+                                f"      await expect(actionBtn, 'P0 用例 {uc_id} 触发按钮不可见').toBeVisible();",
+                            ]
+                            if str(uc.get("priority", "")).upper() == "P0"
+                            else [
+                                f"      test.skip(true, '页面未声明可见的 [data-uc-action={uc_id}] 触发按钮，跳过双击压测');",
+                                "      return;",
+                            ]
+                        ),
                         "    }",
                         "    await Promise.all([actionBtn.click(), actionBtn.click({ force: true })]);",
                         "    expect(pageErrors, '快速双击触发了未捕获前端异常').toEqual([]);",
@@ -215,6 +224,54 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
         "",
     ]
 
+    # 0. Offline Spec Model-Level Invariants (always runs without backend)
+    sm_invariants = []
+    for sm in sms:
+        if not isinstance(sm, dict):
+            continue
+        sm_id = str(sm.get("id") or "SM")
+        term_ids = {str(s.get("id")) for s in (sm.get("states") or []) if isinstance(s, dict) and s.get("type") == "terminal" and s.get("id")}
+        bad_escapes = [
+            f"{tr.get('from')}->{tr.get('to')}"
+            for tr in (sm.get("transitions") or [])
+            if isinstance(tr, dict) and str(tr.get("from")) in term_ids
+        ]
+        sm_invariants.append((sm_id, len(term_ids), bad_escapes))
+
+    evt_map = {str(e.get("id")): e for e in (spec.get("events") or []) if isinstance(e, dict) and e.get("id")}
+    bad_pairs = [
+        eid for eid, ev in evt_map.items()
+        if ev.get("paired_event") and (str(ev["paired_event"]) not in evt_map or ev.get("direction") == evt_map[str(ev["paired_event"])].get("direction"))
+    ]
+    matrix_checks = []
+    for dm in (spec.get("decision_matrices") or []):
+        if not isinstance(dm, dict):
+            continue
+        rows = len(dm.get("rows") or dm.get("row_axis") or [])
+        cols = len(dm.get("cols") or dm.get("col_axis") or [])
+        cells = len(dm.get("cells") or [])
+        matrix_checks.append((str(dm.get("id") or "DM"), rows * cols, cells))
+
+    lines.extend([
+        f"MODEL_SM_INVARIANTS = {repr(sm_invariants)}",
+        f"MODEL_BAD_EVENT_PAIRS = {repr(bad_pairs)}",
+        f"MODEL_MATRIX_CHECKS = {repr(matrix_checks)}",
+        "",
+        "def test_spec_model_state_machine_invariants() -> None:",
+        '    """[Model Gate] 离线校验状态机无终态逃逸边（无需启动后端）"""',
+        "    for sm_id, term_cnt, bad_escapes in MODEL_SM_INVARIANTS:",
+        "        assert term_cnt >= 1, f'状态机 {sm_id} 缺少 terminal 终态'",
+        "        assert not bad_escapes, f'状态机 {sm_id} 存在终态逃逸边: {bad_escapes}'",
+        "",
+        "def test_spec_model_event_pairing_and_matrices() -> None:",
+        '    """[Model Gate] 离线校验正逆事件配对与二维决策矩阵完整性（无需启动后端）"""',
+        "    assert not MODEL_BAD_EVENT_PAIRS, f'存在无效或同向的正逆事件配对: {MODEL_BAD_EVENT_PAIRS}'",
+        "    for dm_id, expected_cells, actual_cells in MODEL_MATRIX_CHECKS:",
+        "        if expected_cells > 0:",
+        "            assert actual_cells >= expected_cells, f'二维矩阵 {dm_id} 存在未覆盖空单元: {actual_cells}/{expected_cells}'",
+        "",
+    ])
+
     # 1. Illegal state transition matrix (live HTTP attack against API_BASE)
     first_slug = "items"
     ents_all = [e for e in (spec.get("entities") or []) if isinstance(e, dict) and e.get("id")]
@@ -276,7 +333,7 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
         ]
         if write_tools:
             generated_test_count += 1
-            lines.append(f"AI_WRITE_TOOLS = {json.dumps(write_tools, ensure_ascii=False)}")
+            lines.append(f"AI_WRITE_TOOLS = {repr(write_tools)}")
             lines.append("")
             lines.append('@pytest.mark.parametrize("tool_name,require_confirm", AI_WRITE_TOOLS)')
             lines.append("def test_redteam_ai_write_tool_requires_confirmation(tool_name: str, require_confirm: bool) -> None:")

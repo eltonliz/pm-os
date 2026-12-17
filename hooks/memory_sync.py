@@ -125,6 +125,13 @@ def ensure_memory_home(cwd: Path, today: str) -> Tuple[Path, Path, Path]:
     return main_mem, daily_file, state_file
 
 
+def _is_pm_artifact_path(rel_posix: str) -> bool:
+    if rel_posix.startswith(("prototype/", "docs/00-discover/", "docs/01-plan/", "docs/02-prd/", "docs/03-redteam/", "docs/04-ux/", "docs/05-demo/", "docs/06-handoff/", "docs/99-changes/")):
+        return True
+    lower = rel_posix.lower()
+    return lower.endswith((".spec.yaml", ".spec.yml")) or ("/" not in lower and "prd" in lower)
+
+
 def sync_memory(cwd: Path, trigger: str = "auto") -> Dict[str, Any]:
     if not cwd.exists() or not cwd.is_dir() or not is_pm_workspace(cwd):
         return {"changed": False, "reason": "not_pm_workspace"}
@@ -154,7 +161,15 @@ def sync_memory(cwd: Path, trigger: str = "auto") -> Dict[str, Any]:
     if not added and not modified and not removed:
         return {"changed": False, "reason": "no_diff"}
 
+    if not any(_is_pm_artifact_path(p) for p in (*added, *modified, *removed)):
+        return {"changed": False, "reason": "no_pm_artifact_diff"}
+
     _, daily_file, state_file = ensure_memory_home(cwd, today)
+
+    if daily_file.exists():
+        existing_txt = daily_file.read_text(encoding="utf-8", errors="ignore")
+        if existing_txt.count("\n## ") >= 30:
+            return {"changed": False, "reason": "daily_snapshot_cap_reached"}
 
     if not daily_file.exists():
         header = (
@@ -199,7 +214,7 @@ def sync_memory(cwd: Path, trigger: str = "auto") -> Dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="PM-OS 3.0 项目长久记忆自动快照同步器")
+    parser = argparse.ArgumentParser(description="PM-OS 3.3 项目长久记忆自动快照同步器")
     parser.add_argument("--cwd", help="手动指定待同步的项目目录（不传则从 Hook stdin JSON 读取）")
     parser.add_argument("--trigger", default="cli", help="触发源标识")
     args = parser.parse_args()

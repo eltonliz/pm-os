@@ -25,7 +25,7 @@
 │     同源编译纯中文 PRD / 6类SVG / HTML PRD / OpenAPI / TS+PrdDrawer / QA   │
 │   • 变更控制与防误伤：change_scope_guard.py（快照回滚 + 范围白名单锁）       │
 │   • 自动避坑与资料学习：pitfall_engine.py + doc_ingest.py（Word/Excel/PPT）│
-│   • 离线单文件双栈原型底座（FilterBar/PaginationBar/BlueprintGallery/H5壳）│
+│   • 单文件双栈原型底座（HTML 零构建 / React 离线构建 + 完整交互套件）│
 │   • 27 份行业库（23 类活跃领域含B端与AI）+ 19 条红线断言 + AI PRD 专版模板 │
 ├───────────────────────────────────────────────────────────────────────────┤
 │ Layer 4: Hooks（质量护栏 + 自动长久记忆快照 + 24h 自动跟版）               │

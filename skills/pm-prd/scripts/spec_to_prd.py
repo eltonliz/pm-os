@@ -357,10 +357,20 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None, sou
             out.append("")
 
     out.append(next_h2("系统全景与六类核心业务视图"))
-    out.append(
-        "> **图表阅读说明**：以下六类视图（功能树、跨角色泳道流程图、核心交互时序图、系统边界与数据流架构图、核心实体关系图、状态机正逆流转图）"
-        "已全部生成独立纯矢量 SVG 图片并直接内嵌展示，在任意 AI 工具与浏览器中均可直接清晰浏览。"
-    )
+    if len(svg_map) >= 6:
+        diag_note = (
+            "> **图表阅读说明**：以下六类视图（功能树、跨角色泳道流程图、核心交互时序图、系统边界与数据流架构图、核心实体关系图、状态机正逆流转图）"
+            "已全部生成独立纯矢量 SVG 图片并直接内嵌展示，在任意 AI 工具与浏览器中均可直接清晰浏览。"
+        )
+    elif svg_map:
+        diag_note = (
+            f"> **图表阅读说明**：以下视图已生成 {len(svg_map)} 类独立纯矢量 SVG 图片（其余以 Mermaid 源码展示）。"
+        )
+    else:
+        diag_note = (
+            "> **图表阅读说明**：以下视图以 Mermaid 源码展示（指定 `--diagrams-dir` 可同步生成独立纯矢量 SVG 图片）。"
+        )
+    out.append(diag_note)
     out.append("")
 
     # DIAG-01: 业务功能树与页面总账视图

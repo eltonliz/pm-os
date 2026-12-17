@@ -248,19 +248,35 @@ def _parse_block_scalar(
     return out, idx
 
 
-def _parse_node(tokens: List[Tuple[int, str, str, int]], idx: int, raw_lines: List[str]) -> Tuple[Any, int]:
+def _parse_node(tokens: List[Tuple[int, str, str, int]], idx: int, raw_lines: List[str], strict: bool = False) -> Tuple[Any, int]:
     if idx >= len(tokens):
         return None, idx
     ind, content, _, _ = tokens[idx]
     if content.startswith("- ") or content == "-":
-        return _parse_list(tokens, idx, ind, raw_lines)
-    return _parse_dict(tokens, idx, ind, raw_lines)
+        return _parse_list(tokens, idx, ind, raw_lines, strict=strict)
+    return _parse_dict(tokens, idx, ind, raw_lines, strict=strict)
 
 
-def _parse_list(tokens: List[Tuple[int, str, str, int]], idx: int, list_indent: int, raw_lines: List[str]) -> Tuple[List[Any], int]:
+def _check_scalar_quotes_strict(raw_val: str, line_no: int) -> None:
+    s = raw_val.strip()
+    if not s:
+        return
+    if s[0] in ('"', "'") and not _find_matching_quote(s):
+        raise ValueError(f"第 {line_no + 1} 行存在未闭合引号: {s}")
+    if (s.startswith("[") and not s.endswith("]")) or (s.startswith("{") and not s.endswith("}")):
+        raise ValueError(f"第 {line_no + 1} 行存在未闭合流式括号: {s}")
+
+
+def _parse_list(
+    tokens: List[Tuple[int, str, str, int]],
+    idx: int,
+    list_indent: int,
+    raw_lines: List[str],
+    strict: bool = False,
+) -> Tuple[List[Any], int]:
     arr: List[Any] = []
     while idx < len(tokens):
-        ind, content, _, _ = tokens[idx]
+        ind, content, raw, line_no = tokens[idx]
         if ind != list_indent:
             break
         if not (content.startswith("- ") or content == "-"):
@@ -269,7 +285,7 @@ def _parse_list(tokens: List[Tuple[int, str, str, int]], idx: int, list_indent: 
         if not rest:
             idx += 1
             if idx < len(tokens) and tokens[idx][0] > list_indent:
-                val, idx = _parse_node(tokens, idx, raw_lines)
+                val, idx = _parse_node(tokens, idx, raw_lines, strict=strict)
                 arr.append(val)
             else:
                 arr.append(None)
@@ -288,9 +304,8 @@ def _parse_list(tokens: List[Tuple[int, str, str, int]], idx: int, list_indent: 
 
         kv = _split_key_val(rest)
         if kv is not None:
-            raw_line = tokens[idx][2]
-            dash_pos = len(raw_line) - len(raw_line.lstrip(" "))
-            after_dash = raw_line[dash_pos + 1 :]
+            dash_pos = len(raw) - len(raw.lstrip(" "))
+            after_dash = raw[dash_pos + 1 :]
             item_indent = dash_pos + 1 + (len(after_dash) - len(after_dash.lstrip(" ")))
             k, v = kv
             obj: Dict[str, Any] = {}
@@ -300,37 +315,55 @@ def _parse_list(tokens: List[Tuple[int, str, str, int]], idx: int, list_indent: 
             elif v == "":
                 if idx < len(tokens) and tokens[idx][0] >= item_indent:
                     if tokens[idx][0] > item_indent or tokens[idx][1].startswith("- ") or tokens[idx][1] == "-":
-                        obj[k], idx = _parse_node(tokens, idx, raw_lines)
+                        obj[k], idx = _parse_node(tokens, idx, raw_lines, strict=strict)
                     else:
                         obj[k] = None
                 else:
                     obj[k] = None
             else:
+                if strict:
+                    _check_scalar_quotes_strict(v, line_no)
                 obj[k] = _parse_scalar(v)
 
             if idx < len(tokens) and tokens[idx][0] > list_indent:
-                more, idx = _parse_dict(tokens, idx, tokens[idx][0], raw_lines)
+                more, idx = _parse_dict(tokens, idx, tokens[idx][0], raw_lines, strict=strict)
+                if strict:
+                    for mk in more:
+                        if mk in obj:
+                            raise ValueError(f"第 {line_no + 1} 行列表对象存在重复键 '{mk}'")
                 obj.update(more)
             arr.append(obj)
         else:
+            if strict:
+                _check_scalar_quotes_strict(rest, line_no)
             arr.append(_parse_scalar(rest))
             idx += 1
     return arr, idx
 
 
-def _parse_dict(tokens: List[Tuple[int, str, str, int]], idx: int, dict_indent: int, raw_lines: List[str]) -> Tuple[Dict[str, Any], int]:
+def _parse_dict(
+    tokens: List[Tuple[int, str, str, int]],
+    idx: int,
+    dict_indent: int,
+    raw_lines: List[str],
+    strict: bool = False,
+) -> Tuple[Dict[str, Any], int]:
     obj: Dict[str, Any] = {}
     while idx < len(tokens):
-        ind, content, _, _ = tokens[idx]
+        ind, content, _, line_no = tokens[idx]
         if ind != dict_indent:
             break
         if content.startswith("- ") or content == "-":
             break
         kv = _split_key_val(content)
         if kv is None:
+            if strict:
+                raise ValueError(f"第 {line_no + 1} 行语法错误，期望 'key: value' 格式: {content}")
             idx += 1
             continue
         k, v = kv
+        if strict and k in obj:
+            raise ValueError(f"第 {line_no + 1} 行存在重复键 '{k}'")
         idx += 1
         if v in _BLOCK_STYLES:
             obj[k], idx = _parse_block_scalar(tokens, idx, dict_indent, v, raw_lines)
@@ -339,27 +372,48 @@ def _parse_dict(tokens: List[Tuple[int, str, str, int]], idx: int, dict_indent: 
                 tokens[idx][0] > dict_indent
                 or (tokens[idx][0] == dict_indent and (tokens[idx][1].startswith("- ") or tokens[idx][1] == "-"))
             ):
-                obj[k], idx = _parse_node(tokens, idx, raw_lines)
+                obj[k], idx = _parse_node(tokens, idx, raw_lines, strict=strict)
             else:
                 obj[k] = None
         else:
+            if strict:
+                _check_scalar_quotes_strict(v, line_no)
             obj[k] = _parse_scalar(v)
     return obj, idx
 
 
-def loads_yaml(text: str) -> Any:
+def _validate_strict_tabs_and_dups(text: str) -> None:
+    for line_no, raw in enumerate(text.splitlines()):
+        stripped = raw.lstrip(" ")
+        if stripped.startswith("\t"):
+            raise ValueError(f"第 {line_no + 1} 行缩进包含 Tab，请使用空格")
+
+
+def loads_yaml(text: str, strict: bool = False) -> Any:
+    if strict:
+        _validate_strict_tabs_and_dups(text)
     try:
         import yaml  # type: ignore
     except ImportError:
         yaml = None  # type: ignore
     if yaml is not None:
-        return yaml.safe_load(text)
+        val = yaml.safe_load(text)
+        if strict:
+            raw_lines = text.splitlines()
+            tokens = _tokenize_lines(text)
+            if tokens:
+                _, next_idx = _parse_node(tokens, 0, raw_lines, strict=True)
+                if next_idx < len(tokens):
+                    raise ValueError(f"第 {tokens[next_idx][3] + 1} 行存在意外的缩进或未消费内容: {tokens[next_idx][1]}")
+        return val
 
     raw_lines = text.splitlines()
     tokens = _tokenize_lines(text)
     if not tokens:
         return None
-    val, _ = _parse_node(tokens, 0, raw_lines)
+    val, next_idx = _parse_node(tokens, 0, raw_lines, strict=strict)
+    if strict and next_idx < len(tokens):
+        raise ValueError(f"第 {tokens[next_idx][3] + 1} 行存在意外的缩进或未消费内容: {tokens[next_idx][1]}")
     return val
 
 
