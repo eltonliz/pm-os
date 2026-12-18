@@ -185,6 +185,7 @@ jobs:
           assert not missing_in_reg, f"Unregistered domain files: {missing_in_reg}"
 
           assert (root / "skills/pm-prototype/assets/html-starter/prototype-shell.html").exists(), "Missing html-starter shell"
+          assert (root / "skills/pm-prototype/assets/html-starter/mobile-shell.html").exists(), "Missing html-starter mobile-shell"
           assert (root / "skills/pm-prototype/assets/html-starter/ENGINE-GUIDE.md").exists(), "Missing html-starter guide"
           print(f"All 5 layers validated: {len(cmds)} commands, {len(agents)} agents, {len(skills)} skills, {len(actual)} domain files!")
           PY
@@ -209,7 +210,9 @@ jobs:
           python3 skills/pm-prd/scripts/domain_match.py "会员降级 积分 退款 逆分账 直播秒杀" --json > /tmp/dm.json
           python3 -c 'import json; d=json.load(open("/tmp/dm.json")); assert len(d["matches"]) >= 2, d'
           python3 skills/pm-prd/scripts/domain_match.py "微信小程序 登录" --json > /tmp/dm_mp.json
-          python3 -c 'import json; d=json.load(open("/tmp/dm_mp.json")); files=[f for m in d["matches"] for f in m["recommended_files"]]; assert not any("kuaidi100" in f for f in files), files'
+          python3 -c 'import json; d=json.load(open("/tmp/dm_mp.json")); files=[f for m in d["matches"] for f in m["recommended_files"]]; assert not any("kuaidi100" in f for f in files), files; assert any("consumer-guardrails.yml" in f for f in files), files'
+          python3 skills/pm-prd/scripts/domain_match.py "ERP 采购入库 仓库波次拣货" --json > /tmp/dm_b.json
+          python3 -c 'import json; d=json.load(open("/tmp/dm_b.json")); ids=[m["category_id"] for m in d["matches"]]; assert "consumer" not in ids, ids'
           python3 skills/pm-prd/scripts/domain_match.py "email billing mobile paid" --json > /tmp/dm_en.json
           python3 -c 'import json; d=json.load(open("/tmp/dm_en.json")); ids=[m["category_id"] for m in d["matches"]]; assert "ai_product" not in ids and "data_bi" not in ids, ids'
 
@@ -263,7 +266,7 @@ jobs:
           PY
 
           python3 skills/pm-prd/scripts/spec_to_prd.py skills/pm-prd/assets/example-order-refund-points.spec.yaml -o /tmp/spec-prd.md --html /tmp/spec-prd.html --openapi-out /tmp/openapi.yaml --ts-out /tmp/spec.ts --tests-out /tmp/spec-tests.json
-          python3 -c 'txt=open("/tmp/spec-prd.md").read(); assert all(k in txt for k in ("DIAG-01","DIAG-02","DIAG-03","DIAG-04","DIAG-05","DIAG-06","./diagrams/")), "Missing 6-diagram SVG outputs"'
+          python3 -c 'txt=open("/tmp/spec-prd.md").read(); assert all(k in txt for k in ("DIAG-00","DIAG-01","DIAG-02","DIAG-03","DIAG-04","DIAG-05","DIAG-06","./diagrams/")), "Missing 7-diagram SVG outputs"'
           python3 skills/pm-prd/scripts/spec_to_prd.py skills/pm-prd/assets/example-ai-enterprise-rag-agent.spec.yaml -o /tmp/ai-spec-prd.md --html /tmp/ai-spec-prd.html
           python3 skills/pm-handoff/scripts/render_prd.py skills/pm-prd/assets/prd-ai-template.md -o /tmp/test-ai-prd.html
           python3 skills/pm-handoff/scripts/build_handoff.py skills/pm-prd/assets/example-order-refund-points.spec.yaml -o /tmp/handoff-test.md

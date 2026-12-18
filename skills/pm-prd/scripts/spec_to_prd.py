@@ -356,10 +356,10 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None, sou
             out.append("```")
             out.append("")
 
-    out.append(next_h2("系统全景与六类核心业务视图"))
-    if len(svg_map) >= 6:
+    out.append(next_h2("系统全景与七类核心业务视图"))
+    if len(svg_map) >= 7:
         diag_note = (
-            "> **图表阅读说明**：以下六类视图（功能树、跨角色泳道流程图、核心交互时序图、系统边界与数据流架构图、核心实体关系图、状态机正逆流转图）"
+            "> **图表阅读说明**：以下七类视图（核心业务闭环流程图、功能树与页面总账、跨角色职责与泳道图、核心交互时序图、系统边界与数据流架构图、核心实体关系图、状态机正逆流转图）"
             "已全部生成独立纯矢量 SVG 图片并直接内嵌展示，在任意 AI 工具与浏览器中均可直接清晰浏览。"
         )
     elif svg_map:
@@ -372,6 +372,39 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None, sou
         )
     out.append(diag_note)
     out.append("")
+
+    # DIAG-00: 核心业务闭环流程图
+    out.append("### DIAG-00：核心业务闭环流程图（含判断分支与下游承接）")
+    biz_flows = [f for f in (spec.get("business_flows") or []) if isinstance(f, dict) and (f.get("steps") or [])]
+    m_d0: List[str] = ["flowchart LR"]
+    if biz_flows:
+        for f_idx, fl in enumerate(biz_flows[:2]):
+            prefix = f"F{f_idx}_"
+            for st in fl.get("steps") or []:
+                if not isinstance(st, dict):
+                    continue
+                sid = re.sub(r"[^A-Za-z0-9_]", "_", str(st.get("id") or "S"))
+                slbl = str(st.get("label") or sid).replace('"', "'")
+                skind = str(st.get("kind") or "action")
+                if skind == "decision":
+                    m_d0.append(f'  {prefix}{sid}{{"{slbl}"}}')
+                else:
+                    m_d0.append(f'  {prefix}{sid}["{slbl}"]')
+                for nxt in st.get("next") or []:
+                    nid = re.sub(r"[^A-Za-z0-9_]", "_", str(nxt))
+                    m_d0.append(f"  {prefix}{sid} --> {prefix}{nid}")
+                for br in st.get("branches") or []:
+                    if isinstance(br, dict) and br.get("to"):
+                        tid = re.sub(r"[^A-Za-z0-9_]", "_", str(br["to"]))
+                        clbl = str(br.get("condition") or "").replace('"', "'")
+                        m_d0.append(f'  {prefix}{sid} -->|"{clbl}"| {prefix}{tid}')
+    else:
+        ucs_d0 = [u for u in (spec.get("use_cases") or []) if isinstance(u, dict)]
+        u0_title = str(ucs_d0[0].get("title") or "发起核心操作").replace('"', "'") if ucs_d0 else "发起核心操作"
+        m_d0.append(f'  S1(["{u0_title}"]) --> S2{{"规则与权限校验"}}')
+        m_d0.append('  S2 -->|"通过"| S3["状态更新与数据落库"] --> S4(["下游联动承接与反馈"])')
+        m_d0.append('  S2 -->|"不通过"| S_ERR["人话拦截提示与回流修正"]')
+    _emit_diagram_block("DIAG-00", "DIAG-00 核心业务闭环流程图", m_d0)
 
     # DIAG-01: 业务功能树与页面总账视图
     out.append("### DIAG-01：业务功能树与页面总账视图")
@@ -1132,7 +1165,9 @@ def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
                 pid = str(pg["id"])
                 page_specs_map[pid] = {
                     "title": str(pg.get("name") or pid),
-                    "summary": str(pg.get("summary") or pg.get("description") or f"{pg.get('name', pid)}业务办理页面"),
+                    "summary": str(pg.get("summary") or pg.get("description") or f"{pg.get('name', pid)}业务页面"),
+                    "defaultState": str(pg.get("default_state") or ""),
+                    "entryFrom": list(pg.get("entry_from") or []),
                     "actions": [],
                     "exceptions": [],
                     "fields": [],
@@ -1147,18 +1182,20 @@ def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
             continue
         bucket = page_specs_map.setdefault(
             pid,
-            {"title": pid, "summary": "", "actions": [], "exceptions": [], "fields": [], "bizRules": [], "acList": []},
+            {"title": pid, "summary": "", "defaultState": "", "entryFrom": [], "actions": [], "exceptions": [], "fields": [], "bizRules": [], "acList": []},
         )
         ex_list = [ex for ex in (uc.get("exceptions") or []) if isinstance(ex, dict)]
         first_ex = ex_list[0] if ex_list else {}
         bucket["actions"].append(
             {
                 "btn": str(uc.get("title") or uc.get("id")),
-                "trigger": f"在「{bucket['title']}」触发执行",
-                "precondition": "；".join(str(x) for x in (uc.get("preconditions") or [])) or "满足角色权限与单据状态要求",
-                "result": "；".join(str(x) for x in (uc.get("postconditions") or [])) or "单据状态更新并记录日志",
-                "postcondition": "；".join(str(x) for x in (uc.get("postconditions") or [])) or "单据状态更新并记录日志",
-                "nextStep": str(uc.get("next_step") or "刷新当前页面状态并展示最新结果"),
+                "trigger": f"在「{bucket['title']}」触发",
+                "precondition": "；".join(str(x) for x in (uc.get("preconditions") or [])) or "满足当前权限与业务前置条件",
+                "result": "；".join(str(x) for x in (uc.get("postconditions") or [])) or "更新业务状态并即时反馈",
+                "postcondition": "；".join(str(x) for x in (uc.get("postconditions") or [])) or "更新业务状态并即时反馈",
+                "nextStep": str(uc.get("next_step") or "刷新当前页面并展示最新状态"),
+                "downstreamEffect": str(uc.get("downstream_effect") or ""),
+                "interactionNotes": str(uc.get("interaction_notes") or ""),
                 "errorDisplay": str(first_ex.get("user_message") or "") if first_ex else "",
                 "solution": str(first_ex.get("solution") or first_ex.get("handling") or "") if first_ex else "",
             }
@@ -1186,6 +1223,29 @@ def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
             bucket["acList"].append(str(ac))
 
     lines.append(f"export const GENERATED_PAGE_SPECS: Record<string, any> = {json.dumps(page_specs_map, ensure_ascii=False, indent=2)};")
+    lines.append("")
+    fn_tree = [
+        {
+            "l1": str(grp.get("l1") or "核心模块"),
+            "l2": str(grp.get("l2") or ""),
+            "systemId": str(grp.get("system_id") or ""),
+            "pages": [
+                {
+                    "id": str(pg.get("id") or ""),
+                    "name": str(pg.get("name") or pg.get("id") or ""),
+                    "pageType": str(pg.get("page_type") or "primary"),
+                    "priority": str(pg.get("priority") or "P0"),
+                    "entryFrom": list(pg.get("entry_from") or []),
+                }
+                for pg in (grp.get("pages") or [])
+                if isinstance(pg, dict) and pg.get("id")
+            ],
+        }
+        for grp in (spec.get("page_ledger") or [])
+        if isinstance(grp, dict)
+    ]
+    lines.append(f"export const GENERATED_FUNCTION_TREE = {json.dumps(fn_tree, ensure_ascii=False, indent=2)};")
+    lines.append(f"export const GENERATED_BUSINESS_FLOWS = {json.dumps(spec.get('business_flows') or [], ensure_ascii=False, indent=2)};")
     lines.append("")
 
     return "\n".join(lines)

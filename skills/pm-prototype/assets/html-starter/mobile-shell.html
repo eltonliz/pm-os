@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__PROJECT_TITLE__ — C 端高保真交互原型</title>
+  <style>
+    :root {
+      --primary: #2563EB; --primary-600: #1D4ED8; --primary-soft: #EEF4FF; --primary-line: #C7D9FF;
+      --ink: #0B1220; --ink-2: #475569; --ink-3: #64748B; --ink-4: #94A3B8;
+      --line: #E6EBF2; --line-2: #F1F5F9; --canvas: #F5F7FB; --desk: #EAEEF6; --card: #FFFFFF;
+      --ok: #047857; --ok-bg: #ECFDF5; --warn: #B45309; --warn-bg: #FFFBEB; --danger: #DC2626; --danger-bg: #FEF2F2;
+      --r-card: 16px; --r-sm: 10px; --shadow-card: 0 1px 2px rgba(15,23,42,.04), 0 8px 18px -12px rgba(15,23,42,.14);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: var(--font); font-size: 14px; color: var(--ink); background: var(--desk); -webkit-font-smoothing: antialiased; }
+    button { font-family: inherit; cursor: pointer; }
+    .hidden { display: none !important; }
+    .tnum { font-variant-numeric: tabular-nums; }
+
+    /* ===== 壳外桌面工作台（100% 与手机壳内业务界面隔离） ===== */
+    .shell { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    .topbar {
+      height: 56px; flex-shrink: 0; background: rgba(255,255,255,.94); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line); padding: 0 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; z-index: 30;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-logo { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, #2563EB, #1E3A8A); color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .brand-title { font-weight: 750; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-sub { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; position: relative; }
+    .tbtn {
+      height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line); background: #fff; color: var(--ink-2);
+      font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; transition: all .15s ease;
+    }
+    .tbtn:hover { background: #F8FAFC; color: var(--ink); border-color: #CBD5E1; }
+    .tbtn.active { background: var(--primary-soft); color: var(--primary-600); border-color: var(--primary-line); }
+    .more-menu {
+      position: absolute; right: 0; top: 42px; width: 188px; background: #fff; border: 1px solid var(--line);
+      border-radius: 12px; box-shadow: 0 16px 36px -12px rgba(15,23,42,.22); padding: 6px; z-index: 60;
+    }
+    .more-item { width: 100%; border: 0; background: transparent; text-align: left; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; color: var(--ink-2); display: block; }
+    .more-item:hover { background: #F8FAFC; color: var(--ink); }
+    .more-item.danger:hover { background: var(--danger-bg); color: var(--danger); }
+
+    .workspace { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+
+    /* ===== 壳外左侧：C 端功能树 / 页面地图 ===== */
+    .tree-pane {
+      width: 256px; flex-shrink: 0; background: #fff; border-right: 1px solid var(--line);
+      display: flex; flex-direction: column; min-height: 0;
+    }
+    .tree-head { padding: 11px 14px; border-bottom: 1px solid var(--line-2); display: flex; align-items: center; justify-content: space-between; }
+    .tree-head-title { font-size: 13px; font-weight: 700; color: var(--ink); }
+    .tree-count { font-size: 11px; color: var(--ink-3); background: #F1F5F9; padding: 2px 8px; border-radius: 999px; }
+    .tree-body { flex: 1; overflow-y: auto; padding: 10px; }
+    .tree-group { margin-bottom: 12px; }
+    .tree-l1 { font-size: 11px; font-weight: 700; color: var(--ink-3); padding: 4px 8px; letter-spacing: .02em; }
+    .tree-node {
+      width: 100%; border: 0; background: transparent; text-align: left; padding: 7px 10px; border-radius: 9px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; color: var(--ink-2);
+    }
+    .tree-node:hover { background: #F8FAFC; color: var(--ink); }
+    .tree-node.active { background: var(--primary-soft); color: var(--primary-600); font-weight: 700; }
+    .tree-badges { display: inline-flex; gap: 4px; flex-shrink: 0; }
+    .badge { font-size: 10px; padding: 1px 5px; border-radius: 5px; font-weight: 600; }
+    .badge-p0 { background: #DBEAFE; color: #1D4ED8; }
+    .badge-p1 { background: #F1F5F9; color: #64748B; }
+    .badge-sub { background: #F8FAFC; color: #64748B; border: 1px solid var(--line); }
+    .tree-foot { padding: 9px 14px; border-top: 1px solid var(--line-2); font-size: 11px; color: var(--ink-3); }
+
+    /* ===== 中央：纯净手机真机壳 ===== */
+    .stage {
+      flex: 1; display: flex; align-items: center; justify-content: center; padding: 14px; min-width: 0; overflow: auto;
+      background: radial-gradient(880px 480px at 14% 0%, #E4ECFF 0%, rgba(228,236,255,0) 60%), #EEF1F7;
+    }
+    .phone {
+      width: 392px; height: 812px; max-height: 100%; flex-shrink: 0; background: var(--canvas);
+      border-radius: 46px; border: 10px solid #0B1220;
+      box-shadow: 0 28px 66px -20px rgba(15,23,42,.38); display: flex; flex-direction: column; overflow: hidden; position: relative;
+    }
+    .statusbar { height: 38px; flex-shrink: 0; padding: 0 22px; display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 700; }
+    .phone-body { flex: 1; overflow-y: auto; padding: 0 16px 20px; }
+    .tabbar { height: 62px; flex-shrink: 0; background: rgba(255,255,255,.96); border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-around; padding: 0 8px; }
+    .tab-btn { border: 0; background: transparent; color: var(--ink-3); font-size: 11px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 12px; }
+    .tab-btn.active { color: var(--primary); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 14px; margin-bottom: 12px; box-shadow: var(--shadow-card); }
+    .pbtn { width: 100%; height: 44px; border-radius: 12px; border: 0; background: var(--primary); color: #fff; font-size: 14px; font-weight: 700; }
+
+    /* ===== 壳外右侧：产品人话版「需求注释」抽屉（5 通用 + 1 按需） ===== */
+    .note-drawer {
+      width: 420px; flex-shrink: 0; background: #fff; border-left: 1px solid var(--line);
+      display: flex; flex-direction: column; min-height: 0; z-index: 20;
+    }
+    .note-head { background: #0F172A; color: #fff; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
+    .note-title { font-size: 14px; font-weight: 700; }
+    .note-sub { font-size: 11px; color: #94A3B8; margin-top: 1px; }
+    .note-hbtn { border: 1px solid #334155; background: #1E293B; color: #E2E8F0; border-radius: 7px; padding: 5px 9px; font-size: 11px; font-weight: 600; }
+    .note-tabs { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #F8FAFC; flex-shrink: 0; }
+    .note-tab { border: 0; background: transparent; padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+    .note-tab.active { background: var(--primary-soft); color: var(--primary-600); }
+    .note-body { flex: 1; overflow-y: auto; padding: 14px; font-size: 12px; line-height: 1.6; }
+    .sec { margin-bottom: 14px; }
+    .sec-h { font-size: 12px; font-weight: 750; color: var(--ink); margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
+    .ncard { border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; background: #fff; margin-bottom: 7px; }
+    .ncard.soft { background: #F8FAFC; }
+    .ncard.blue { background: var(--primary-soft); border-color: var(--primary-line); }
+    .ncard.warn { background: var(--warn-bg); border-color: #FDE68A; }
+    .ntable { width: 100%; border-collapse: collapse; font-size: 11.5px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .ntable th { text-align: left; background: #F8FAFC; color: var(--ink-2); padding: 6px 7px; border-bottom: 1px solid var(--line); font-weight: 600; }
+    .ntable td { padding: 6px 7px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
+    .kv-line { margin-top: 3px; color: var(--ink-2); }
+    .kv-line b { color: var(--ink); }
+
+    /* ===== 壳外全宽「流程图」弹层（支持缩放与切图） ===== */
+    .flow-mask { position: fixed; inset: 0; background: rgba(15,23,42,.52); z-index: 80; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .flow-box { width: min(1240px, 96vw); height: min(860px, 92vh); background: #fff; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 64px rgba(15,23,42,.35); }
+    .flow-head { padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .flow-tabs { display: flex; gap: 6px; padding: 10px 18px; border-bottom: 1px solid var(--line-2); overflow-x: auto; background: #F8FAFC; }
+    .flow-canvas { flex: 1; overflow: auto; padding: 20px; background: #F1F5F9; display: flex; align-items: flex-start; justify-content: center; }
+    .flow-stage { transform-origin: top center; transition: transform .15s ease; background: #fff; padding: 12px; border-radius: 12px; box-shadow: var(--shadow-card); }
+    .flow-stage img { display: block; max-width: none; }
+    .toast-box { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 95; background: #0B1220; color: #fff; padding: 9px 16px; border-radius: 10px; font-size: 12.5px; font-weight: 600; }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">P</div>
+      <div>
+        <div class="brand-title">__PROJECT_TITLE__</div>
+        <div class="brand-sub">高保真交互原型 · 壳内纯净终端界面，壳外提供功能树、流程图与需求注释</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="tbtn active" id="btn-toggle-tree" onclick="toggleTree()">功能树</button>
+      <button class="tbtn" id="btn-open-flow" onclick="openFlowViewer()">流程图</button>
+      <button class="tbtn" id="btn-toggle-note" onclick="toggleNote()">需求注释</button>
+      <button class="tbtn" id="btn-more" onclick="toggleMore()">更多 ▾</button>
+      <div class="more-menu hidden" id="more-menu">
+        <button class="more-item" onclick="exportNotesMd(); toggleMore(false)">导出需求注释文档</button>
+        <button class="more-item" onclick="openScopeModal(); toggleMore(false)">本期范围与边界说明</button>
+        <button class="more-item danger" onclick="resetDemoData(); toggleMore(false)">重置演示数据</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- 壳外左侧：C 端页面功能树（研发一键直达全量页面，不再盲点） -->
+    <aside class="tree-pane" id="function-tree" aria-label="功能树与页面地图">
+      <div class="tree-head">
+        <span class="tree-head-title">功能树 / 页面地图</span>
+        <span class="tree-count" id="tree-count">0 页</span>
+      </div>
+      <div class="tree-body" id="tree-body"></div>
+      <div class="tree-foot" id="tree-foot">点击任意节点直达对应页面</div>
+    </aside>
+
+    <!-- 中央：100% 纯净手机真机壳（严禁放入蓝图/重置数据等交付控件） -->
+    <main class="stage">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>··· ｜ ◎</span></div>
+        <div class="phone-body" id="phone-body"></div>
+        <nav class="tabbar" id="tabbar" aria-label="底部主导航"></nav>
+      </div>
+    </main>
+
+    <!-- 壳外右侧：产品人话版「需求注释」抽屉 -->
+    <aside class="note-drawer hidden" id="prd-drawer" aria-label="页面需求注释">
+      <div class="note-head">
+        <div>
+          <div class="note-title">需求注释</div>
+          <div class="note-sub">随当前页面自动切换 · 产品语言说明</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="note-hbtn" id="btn-note-wide" onclick="toggleNoteWide()">宽屏</button>
+          <button class="note-hbtn" onclick="toggleNote(false)">✕</button>
+        </div>
+      </div>
+      <div class="note-tabs" id="note-tabs"></div>
+      <div class="note-body" id="note-body"></div>
+    </aside>
+  </div>
+</div>
+
+<!-- 壳外全宽「流程图」弹层 -->
+<div class="flow-mask hidden" id="flow-modal" onclick="if(event.target===this)closeFlowViewer()">
+  <div class="flow-box">
+    <div class="flow-head">
+      <strong style="font-size:15px;">核心业务流程图与全景视图</strong>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button class="tbtn" onclick="zoomFlow(-0.15)">－</button>
+        <span class="tnum" id="flow-zoom-lbl" style="font-size:12px;color:var(--ink-2);min-width:44px;text-align:center;">100%</span>
+        <button class="tbtn" onclick="zoomFlow(0.15)">＋</button>
+        <button class="tbtn" onclick="zoomFlow(0)">重置</button>
+        <button class="tbtn" onclick="closeFlowViewer()">关闭 ✕</button>
+      </div>
+    </div>
+    <div class="flow-tabs" id="flow-tabs"></div>
+    <div class="flow-canvas">
+      <div class="flow-stage" id="flow-stage"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-box hidden" id="toast-box"></div>
+
+<script>
+  const PROJECT_TITLE = '__PROJECT_TITLE__';
+  const STORAGE_KEY = 'PM_OS_MOBILE_PROTO_V1';
+  const IS_MULTI_ROLE = false; // 单用户 C 端自动隐藏权限分区；多角色置为 true
+
+  // 1. 全量功能树（由 Spec-IR page_ledger 同源生成，覆盖主页面 / 二级页 / 关键弹层）
+  const FUNCTION_TREE = [
+    {
+      l1: '首页',
+      pages: [
+        { id: 'home', name: '首页概览', type: '主页面', priority: 'P0' },
+        { id: 'detail', name: '业务详情页', type: '二级页', priority: 'P0' },
+      ],
+    },
+    {
+      l1: '我的',
+      pages: [
+        { id: 'profile', name: '个人中心', type: '主页面', priority: 'P0' },
+      ],
+    },
+  ];
+
+  // 2. 顶部「流程图」大画布视图列表（默认首个为核心业务闭环流程图）
+  const FLOW_DIAGRAMS = [
+    { id: 'DIAG-00', label: '核心业务流程图', src: './diagrams/00-DIAG-00-核心业务闭环流程图.svg' },
+    { id: 'DIAG-01', label: '业务功能树', src: './diagrams/01-DIAG-01-业务功能树与页面总账.svg' },
+    { id: 'DIAG-06', label: '状态流转图', src: './diagrams/06-DIAG-06-核心实体状态机与正逆流转图.svg' },
+    { id: 'DIAG-03', label: '交互时序图', src: './diagrams/03-DIAG-03-核心业务交互时序图.svg' },
+    { id: 'DIAG-05', label: '数据关系图', src: './diagrams/05-DIAG-05-核心实体ER与主子表关系图.svg' },
+  ];
+
+  // 3. 产品人话版「需求注释」（严禁技术黑话、空占位符 — 与工作流过程话术）
+  const PRD_PAGE_SPECS = {
+    home: {
+      title: '首页概览',
+      summary: '展示核心业务摘要与高频快捷入口，承接首次进入引导与下一步核心操作。',
+      defaultState: '默认展示当月有效记录，按发生时间倒序排列，不含已删除记录。',
+      fields: [
+        { label: '核心汇总指标', source: '实时聚合当月有效记录', rule: '保留两位小数，无记录时显示 0.00' },
+      ],
+      actions: [
+        {
+          btn: '发起核心操作',
+          precondition: '已完成首次隐私确认',
+          result: '进入办理页并带入默认选项',
+          nextStep: '前往「业务详情页」',
+          downstreamEffect: '提交后实时更新首页汇总与下游统计',
+          interactionNotes: '按钮防连点，提交中置灰提示处理中',
+        },
+      ],
+      bizRules: ['所有汇总数字与明细列表保持同一统计口径，增删改后实时联动。'],
+      transitions: [{ from: '有效', trigger: '删除', to: '待确认删除（5秒内可撤销）', effect: '立即移出统计，超时后彻底归档' }],
+      exceptions: [{ scene: '首次进入无任何数据', display: '引导开始第一笔操作', solution: '点击主按钮直接进入办理页' }],
+      rbac: [],
+    },
+    detail: {
+      title: '业务详情页',
+      summary: '查看单条记录完整信息，支持编辑、逆向处理或返回列表。',
+      fields: [{ label: '记录状态', source: '系统自动维护', rule: '有效 / 已撤销，以标签展示' }],
+      actions: [{ btn: '返回首页', precondition: '无', result: '返回首页并保留原浏览位置', nextStep: '回到「首页概览」' }],
+      bizRules: [],
+      transitions: [],
+      exceptions: [],
+      rbac: [],
+    },
+    profile: {
+      title: '个人中心',
+      summary: '展示账号基础信息与个人偏好设置（不含产品蓝图或演示重置按钮）。',
+      fields: [{ label: '账号昵称', source: '微信授权获取，支持自定义修改', rule: '最多 16 个字符' }],
+      actions: [],
+      bizRules: ['仅展示与管理本人数据。'],
+      transitions: [],
+      exceptions: [],
+      rbac: [],
+    },
+  };
+
+  const SCOPE_BOUNDARIES = [
+    { item: '示例范围边界', desc: '本期聚焦核心主链路闭环，其余扩展能力规划在后续版本迭代。' },
+  ];
+
+  const state = { page: 'home', treeOpen: true, noteOpen: true, noteWide: false, noteTab: 'overview', flowId: 'DIAG-00', flowZoom: 1 };
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+  function showToast(msg) {
+    const el = document.getElementById('toast-box');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(window.__tt);
+    window.__tt = setTimeout(() => el.classList.add('hidden'), 2200);
+  }
+
+  function navigateTo(pageId) {
+    if (!PRD_PAGE_SPECS[pageId]) pageId = 'home';
+    state.page = pageId;
+    render();
+  }
+
+  function toggleTree() {
+    state.treeOpen = !state.treeOpen;
+    document.getElementById('function-tree').classList.toggle('hidden', !state.treeOpen);
+    document.getElementById('btn-toggle-tree').classList.toggle('active', state.treeOpen);
+  }
+
+  function toggleNote(force) {
+    state.noteOpen = typeof force === 'boolean' ? force : !state.noteOpen;
+    document.getElementById('prd-drawer').classList.toggle('hidden', !state.noteOpen);
+    document.getElementById('btn-toggle-note').classList.toggle('active', state.noteOpen);
+    if (state.noteOpen) renderNoteDrawer();
+  }
+
+  function toggleNoteWide() {
+    state.noteWide = !state.noteWide;
+    document.getElementById('prd-drawer').style.width = state.noteWide ? '620px' : '420px';
+    document.getElementById('btn-note-wide').textContent = state.noteWide ? '窄屏' : '宽屏';
+  }
+
+  function toggleMore(force) {
+    const m = document.getElementById('more-menu');
+    const next = typeof force === 'boolean' ? force : m.classList.contains('hidden');
+    m.classList.toggle('hidden', !next);
+  }
+
+  function openFlowViewer(diagId) {
+    if (diagId) state.flowId = diagId;
+    state.flowZoom = 1;
+    document.getElementById('flow-modal').classList.remove('hidden');
+    renderFlowViewer();
+  }
+  function closeFlowViewer() { document.getElementById('flow-modal').classList.add('hidden'); }
+  function zoomFlow(delta) {
+    state.flowZoom = delta === 0 ? 1 : Math.min(2.2, Math.max(0.5, +(state.flowZoom + delta).toFixed(2)));
+    document.getElementById('flow-zoom-lbl').textContent = `${Math.round(state.flowZoom * 100)}%`;
+    document.getElementById('flow-stage').style.transform = `scale(${state.flowZoom})`;
+  }
+  function renderFlowViewer() {
+    document.getElementById('flow-tabs').innerHTML = FLOW_DIAGRAMS.map((d) =>
+      `<button class="tbtn ${state.flowId === d.id ? 'active' : ''}" onclick="state.flowId='${d.id}';renderFlowViewer()">${esc(d.label)}</button>`
+    ).join('');
+    const cur = FLOW_DIAGRAMS.find((d) => d.id === state.flowId) || FLOW_DIAGRAMS[0];
+    document.getElementById('flow-zoom-lbl').textContent = `${Math.round(state.flowZoom * 100)}%`;
+    document.getElementById('flow-stage').style.transform = `scale(${state.flowZoom})`;
+    document.getElementById('flow-stage').innerHTML = `<img src="${esc(cur.src)}" alt="${esc(cur.label)}" onerror="this.outerHTML='<div style=padding:32px;color:#64748B>未检测到矢量图文件：${esc(cur.src)}，请运行 spec_to_prd.py 生成后放入 prototype/diagrams/。</div>'" />`;
+  }
+
+  function renderTree() {
+    let total = 0;
+    let html = '';
+    for (const g of FUNCTION_TREE) {
+      html += `<div class="tree-group"><div class="tree-l1">${esc(g.l1)}</div>`;
+      for (const p of g.pages) {
+        total += 1;
+        html += `<button class="tree-node ${state.page === p.id ? 'active' : ''}" data-nav-id="${esc(p.id)}" onclick="navigateTo('${esc(p.id)}')">
+          <span>${esc(p.name)}</span>
+          <span class="tree-badges">
+            <span class="badge badge-sub">${esc(p.type || '页面')}</span>
+            <span class="badge ${p.priority === 'P0' ? 'badge-p0' : 'badge-p1'}">${esc(p.priority || 'P0')}</span>
+          </span>
+        </button>`;
+      }
+      html += '</div>';
+    }
+    document.getElementById('tree-body').innerHTML = html;
+    document.getElementById('tree-count').textContent = `${total} 页`;
+  }
+
+  function renderNoteDrawer() {
+    const sp = PRD_PAGE_SPECS[state.page] || { title: '当前页面' };
+    const tabs = [
+      { id: 'overview', label: '页面与交互' },
+      { id: 'rules', label: '字段与规则' },
+    ];
+    if (IS_MULTI_ROLE && (sp.rbac || []).length) tabs.push({ id: 'rbac', label: '可见范围与权限' });
+    if (!tabs.some((t) => t.id === state.noteTab)) state.noteTab = 'overview';
+    document.getElementById('note-tabs').innerHTML = tabs.map((t) =>
+      `<button class="note-tab ${state.noteTab === t.id ? 'active' : ''}" onclick="state.noteTab='${t.id}';renderNoteDrawer()">${t.label}</button>`
+    ).join('');
+
+    let html = `<div class="ncard blue">
+      <div style="font-weight:750;color:#1E3A8A;">${esc(sp.title)}</div>
+      ${sp.summary ? `<div style="margin-top:3px;color:#334155;">${esc(sp.summary)}</div>` : ''}
+      ${sp.defaultState ? `<div style="margin-top:4px;font-size:11.5px;color:#1D4ED8;"><b>默认展示与口径：</b>${esc(sp.defaultState)}</div>` : ''}
+    </div>`;
+
+    if (state.noteTab === 'overview') {
+      if ((sp.actions || []).length) {
+        html += `<div class="sec"><div class="sec-h">操作与交互规范</div>` + sp.actions.map((a) => `<div class="ncard">
+          <div style="font-weight:700;color:#1D4ED8;">${esc(a.btn)}</div>
+          ${a.precondition ? `<div class="kv-line"><b>前置条件：</b>${esc(a.precondition)}</div>` : ''}
+          ${a.result ? `<div class="kv-line"><b>结果与去向：</b>${esc(a.result)}${a.nextStep ? ` → ${esc(a.nextStep)}` : ''}</div>` : ''}
+          ${a.downstreamEffect ? `<div class="kv-line" style="color:#047857;"><b>联动影响：</b>${esc(a.downstreamEffect)}</div>` : ''}
+          ${a.interactionNotes ? `<div class="kv-line"><b>交互细节：</b>${esc(a.interactionNotes)}</div>` : ''}
+        </div>`).join('') + `</div>`;
+      }
+      if ((sp.exceptions || []).length) {
+        html += `<div class="sec"><div class="sec-h">异常场景与兜底</div>` + sp.exceptions.map((ex) => `<div class="ncard warn">
+          <div style="font-weight:700;color:#92400E;">${esc(ex.scene)}</div>
+          <div class="kv-line"><b>页面提示：</b>${esc(ex.display)}</div>
+          <div class="kv-line"><b>解决方案：</b>${esc(ex.solution)}</div>
+        </div>`).join('') + `</div>`;
+      }
+    } else if (state.noteTab === 'rules') {
+      if ((sp.fields || []).length) {
+        html += `<div class="sec"><div class="sec-h">字段与数据来源（${sp.fields.length} 项）</div>
+          <table class="ntable"><thead><tr><th>字段</th><th>数据来源</th><th>展示与填写规则</th></tr></thead><tbody>` +
+          sp.fields.map((f) => `<tr><td><b>${esc(f.label)}</b></td><td>${esc(f.source || '用户输入')}</td><td>${esc(f.rule || '')}</td></tr>`).join('') +
+          `</tbody></table></div>`;
+      }
+      if ((sp.bizRules || []).length) {
+        html += `<div class="sec"><div class="sec-h">业务规则</div>` + sp.bizRules.map((r) => `<div class="ncard soft">${esc(r)}</div>`).join('') + `</div>`;
+      }
+      if ((sp.transitions || []).length) {
+        html += `<div class="sec"><div class="sec-h">状态流转</div>
+          <table class="ntable"><thead><tr><th>状态变化</th><th>触发动作</th><th>流转后影响</th></tr></thead><tbody>` +
+          sp.transitions.map((t) => `<tr><td>${esc(t.from)} → <b>${esc(t.to)}</b></td><td>${esc(t.trigger)}</td><td>${esc(t.effect || '')}</td></tr>`).join('') +
+          `</tbody></table></div>`;
+      }
+    } else {
+      html += `<div class="sec"><div class="sec-h">可见范围与权限</div>` + (sp.rbac || []).map((r) => `<div class="ncard soft">${esc(r)}</div>`).join('') + `</div>`;
+    }
+    document.getElementById('note-body').innerHTML = html;
+  }
+
+  function renderPhone() {
+    const sp = PRD_PAGE_SPECS[state.page] || { title: '首页' };
+    document.getElementById('phone-body').innerHTML = `
+      <div style="padding:10px 2px 12px;font-size:20px;font-weight:800;">${esc(sp.title)}</div>
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:6px;">${esc(sp.summary || '')}</div>
+        <button class="pbtn" data-uc="UC-001" data-uc-action="UC-001" onclick="navigateTo('${state.page === 'home' ? 'detail' : 'home'}')">
+          ${state.page === 'home' ? '体验主业务流转' : '返回首页概览'}
+        </button>
+      </div>`;
+    document.getElementById('tabbar').innerHTML = [
+      { id: 'home', label: '首页' },
+      { id: 'profile', label: '我的' },
+    ].map((t) => `<button class="tab-btn ${state.page === t.id ? 'active' : ''}" onclick="navigateTo('${t.id}')">${t.label}</button>`).join('');
+  }
+
+  function exportNotesMd() {
+    const md = `# ${PROJECT_TITLE} — 页面需求注释\n\n` + Object.values(PRD_PAGE_SPECS).map((sp) =>
+      `## ${sp.title}\n${sp.summary || ''}\n`
+    ).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }));
+    a.download = `${PROJECT_TITLE}-需求注释.md`;
+    a.click();
+    showToast('已导出需求注释 Markdown');
+  }
+  function openScopeModal() {
+    showToast(SCOPE_BOUNDARIES.map((x) => `${x.item}：${x.desc}`).join('；'));
+  }
+  function resetDemoData() {
+    localStorage.removeItem(STORAGE_KEY);
+    showToast('已恢复初始演示数据');
+  }
+
+  function render() {
+    renderTree();
+    renderPhone();
+    if (state.noteOpen) renderNoteDrawer();
+  }
+  render();
+</script>
+</body>
+</html>

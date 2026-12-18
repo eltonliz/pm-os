@@ -2,13 +2,15 @@ import React, { useState, useEffect } from 'react';
 
 export interface PrdActionItem {
   btn: string;
-  trigger: string;
+  trigger?: string;
   precondition?: string;
   guard?: string;
   result: string;
   postcondition?: string;
   nextStep?: string;
   nextPageId?: string;
+  downstreamEffect?: string;
+  interactionNotes?: string;
   errorDisplay?: string;
   solution?: string;
   error?: string;
@@ -49,6 +51,7 @@ export interface PrdErrorItem {
 export interface PrdPageSpec {
   title: string;
   summary?: string;
+  defaultState?: string;
   actions?: PrdActionItem[];
   exceptions?: PrdExceptionItem[];
   sevenStates?: { state: string; desc: string }[];
@@ -189,9 +192,9 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
     >
       <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
-          <div className="font-semibold text-sm text-white truncate">页面需求规格说明书</div>
+          <div className="font-semibold text-sm text-white truncate">需求注释</div>
           <div className="text-[11px] text-slate-300 truncate">
-            {activeUcId ? `当前联动用例：${activeUcId}` : '随当前页面自动切换 · 前后置条件与异常方案全闭环'}
+            随当前页面自动切换 · 产品语言说明（前后置条件、联动影响与异常方案）
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -262,6 +265,12 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
             )}
           </div>
           {spec.summary && <div className="text-[11px] text-slate-600 mt-1 leading-relaxed">{spec.summary}</div>}
+          {spec.defaultState && (
+            <div className="text-[11px] text-blue-800 mt-1 leading-relaxed">
+              <strong>默认展示与口径：</strong>
+              {spec.defaultState}
+            </div>
+          )}
         </div>
 
         {pageRisks.length > 0 && (
@@ -311,6 +320,18 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
                         </button>
                       )}
                     </div>
+                    {a.downstreamEffect && (
+                      <div className="text-[11px] text-emerald-800 bg-emerald-50/70 px-2 py-1 rounded">
+                        <strong>联动影响：</strong>
+                        {a.downstreamEffect}
+                      </div>
+                    )}
+                    {a.interactionNotes && (
+                      <div className="text-[11px] text-slate-600">
+                        <strong>交互细节：</strong>
+                        {a.interactionNotes}
+                      </div>
+                    )}
                     {(a.errorDisplay || a.error || a.solution) && (
                       <div className="text-[11px] text-rose-800 bg-rose-50/70 px-2 py-1.5 rounded space-y-0.5">
                         <div>

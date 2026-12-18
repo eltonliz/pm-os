@@ -49,18 +49,19 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
    - *7 层常识盲区探测 & 多端声明*：对照 `../pm-discover/references/system-common-sense.yml`（L0~L6）扫描可能遗漏的系统地基（如登录/多租户/通知/配置/日志），并明确是否需要多系统/多端架构（`systems`：如运营后台 + 租户后台 + H5）。
    - *过关门禁*：沉淀《个性化定制宣言（`custom_mode` / `systems` / `user_custom_features` / `excluded_standard_modules`）》、AI 反推并经确认的北极星+护栏指标、VCU 闭环与 `Out of Scope`。
    - **★ 拍板点 ①（选择题）**：用单选/多选题请 PM 确认 `P0` 自定义范围、勾选需补入的 7 层常识盲区（或显式排除）、以及核心方案分歧（支持点「其他」补充独创需求）。
-2. **Stage 2：冻结业务基线（完整 Spec-IR + 六类纯中文 SVG 视图）**（`pm-prd` → `docs/02-prd/`）
-   - *黄金第一步（冻结业务基线）*：先写紧凑完整的 `*.spec.yaml`（**必须同步补齐主数据、单据主子表、算法公式、财务三单/分录口径、量化 SLA 与真回滚，承诺的能力必须落成实体/用例或写入 `out_of_scope`**）→ 跑 `spec_lint.py` 清零 P0 错误 → 运行 `spec_to_prd.py` 编译含**全部 6 类纯中文 `.svg` 矢量图（业务功能树 / 跨角色泳道流程图 / 核心交互时序图 / 系统数据流架构图 / 核心实体 ER 图 / 状态机流转图）**的完整 PRD（也可默认调用 `diagram-design` Skill 精绘同源 SVG 并内嵌 Markdown 与离线 HTML PRD）。
-   - *过关门禁*：`spec_lint.py` 退出码 `0`（0 个 P0 错误），六类图齐全并直接嵌入 Markdown，标题承诺无缺口。
+2. **Stage 2：冻结业务基线（完整 Spec-IR + 五层闭环 + 七类纯中文 SVG 视图）**（`pm-prd` → `docs/02-prd/`）
+   - *黄金第一步（冻结业务基线）*：先写紧凑完整的 `*.spec.yaml`（**必须补齐 `business_flows` 核心业务闭环流程[覆盖 L1 入口承接 / L2 跨角色待办回流 / L3 逆向与部分履约 / L4 主数据归档停用传播 / L5 外部回调补偿]、主数据、单据主子表、算法公式、财务三单/分录口径、量化 SLA 与真回滚**）→ 跑 `spec_lint.py` 清零 P0 错误（含 `FLOW-CLOSURE-01/02` 闭环门禁）→ 运行 `spec_to_prd.py` 编译含**全部 7 类纯中文 `.svg` 矢量图（核心业务闭环流程图 `DIAG-00` 排第一 + 功能树 / 泳道图 / 时序图 / 架构图 / ER 图 / 状态机图）**的完整 PRD。
+   - *超大型复杂 B 端系统分治规则*：若目标系统超过 30 个页面或多个独立业务域（如全盘 ERP/HIS），**禁止一把梭塞进单份 Spec 与单文件原型**，须先在 Stage 1 冻结顶层系统边界与共享主数据基线，再按业务域切片独立跑通 Stage 2~6。
+   - *过关门禁*：`spec_lint.py` 退出码 `0`（0 个 P0 错误），七类图齐全并直接嵌入 Markdown，标题承诺与上下游承接无缺口。
 3. **Stage 3：独立只读评审团（4 常驻 + 2 按需）+ 攻击面收敛**（`pm-redteam` → `docs/03-redteam/`）
    - *执行*：并行拉起 4 个常驻只读 Subagent（`redteam-breaker` / `redteam-bypasser` / `arch-reviewer` / `ux-reviewer`），AI 需求追加 `ai-eval-reviewer`、强监管 B 端追加 `compliance-reviewer`。
    - **★ 拍板点 ②**：请 PM 对 `P0` 漏洞逐条拍板 → 回写 `*.spec.yaml` 并重跑 `spec_lint.py` 冻结最终业务基线。
-4. **Stage 4：黄金 7 步工程化原型施工（`pm-ux` + `ui-ux-pro-max` + `pm-prototype` → `docs/04-ux/`、`prototype/`）**
-   - **Step ② 冻结页面总账**：激活 `ui-ux-pro-max` Skill 选定行业配色/排版/无障碍规范，基于 Stage 1 标杆对标冻结《页面总账（L1/L2/L3）》及每页四维规格卡（页面规则 / 字段字典 / 业务与状态机 / 权限与验收）。
-   - **Step ③ 搭建全局框架**：基于 `../pm-prototype/assets/html-starter/prototype-shell.html` 搭建 `prototype/index.html` 全局壳（Omnibox、多页签、RBAC 隔离锁定、4-Tab 内嵌 PRD 抽屉、动态对账/KPI 内核）。
-   - **Step ④ 按业务闭环分批出原型**：按业务域分批补齐基础资料与每页完整 CRUD（增/删/改/查/主子表明细/真 `<input type="file">` 解析/批量联动/双向溯源），禁止一步糊完留空壳。
-   - **Step ⑤ 自动补异常与四维权限**：补齐四维 RBAC（切角踢出无权 Tab、锁定 Scope、成本脱敏、制审拦截）与 4-Tab 内嵌 PRD 完整内容。
-   - *过关门禁*：通过反假原型红线与 `spec_lint.py --prototype-dir prototype/` `P0` 覆盖率 `100%`。
+4. **Stage 4：双端分流工程化原型施工（Pass 1 骨架与业务闭环 → Pass 2 独立视觉精修）**（`pm-ux` + `ui-ux-pro-max` + `pm-prototype` → `docs/04-ux/`、`prototype/`）
+   - **Step ② 强制激活 `ui-ux-pro-max` 并冻结页面总账**：实际读取/执行 `ui-ux-pro-max` 落盘结构化 Design Token 规范块（严禁口头跳过）；基于 `meta.systems[].terminal` 自动分流 B 端桌面工作台 vs C 端移动端/小程序，冻结《页面总账》与 5+1 产品人话版「需求注释」。
+   - **Step ③ 搭建壳内外隔离全局框架**：B 端复用 `prototype-shell.html`，C 端复用 `mobile-shell.html`（手机壳内 100% 纯净业务界面；壳外顶栏平铺「功能树 / 流程图 / 需求注释」+「更多」，壳外左侧提供可折叠「功能树 / 页面地图」，点「流程图」在壳外全宽画布展示 7 类 SVG）。
+   - **Step ④ Pass 1 按业务闭环分批出原型**：按业务域分批补齐基础资料、上下游承接与每页完整 CRUD，补齐 5+1 产品人话版「需求注释」（空项自动隐藏，零技术/过程黑话）。
+   - **Step ⑤ Pass 2 独立 `ui-ux-pro-max` 视觉精修**：专门一轮只聚焦 Design Token、线性 SVG 图标、卡片层级、触控热区、窄屏防挤压与微交互打磨，不与复杂业务逻辑混在同一轮糊完。
+   - *过关门禁*：通过反假原型红线与 `spec_lint.py --prototype-dir prototype/`（含 `PROTO-TREE-01`、`PROTO-FLOW-01`、`PROTO-LANG-01`）`P0` 覆盖率 `100%`。
 5. **Stage 5：多角色真浏览器走查（Step ⑥）+ 高保真打磨（Step ⑦）**（`pm-demo-qa` → `docs/05-demo/`）
    - **Step ⑥ 多角色场景走查**：打开 `prototype/index.html` 逐角色真点击验证所有 `P0` 用例，断言零控制台报错、零红字账实差异、零越权残留与 `F5` 刷新持久化（严禁填“已接入状态机”敷衍过关）。
    - **Step ⑦ `ui-ux-pro-max` 高保真打磨**：核查窄屏防换行、图表整数刻度、对比度与截断对齐，截图留证无瑕后再进拍板点。

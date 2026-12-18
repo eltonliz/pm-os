@@ -9,8 +9,8 @@
 # ============================================
 
 registry:
-  version: "3.0.0"
-  description: "PM-OS 3.0 业务领域知识注册中心——23 类已落盘活跃领域（27 份实战知识库 YAML）+ 2 个规划中扩展类目"
+  version: "3.4.0"
+  description: "PM-OS 3.4 业务领域知识注册中心——24 类已落盘活跃领域（28 份实战知识库 YAML，含轻量级 C 端通用合规与体验护栏卡）+ 2 个规划中扩展类目"
 
   categories:
     - id: "ecommerce"
@@ -635,6 +635,19 @@ registry:
           knowledge_file: "ai_product-knowledge.yml"
           keywords: ["Eval", "黄金评测集", "忠实度", "注入攻击", "Token预算", "主备降级", "数据飞轮"]
           standard_flows: ["黄金评测集上线阻断门禁流程", "Badcase回流与主备模型熔断降级流程"]
+
+    - id: "consumer"
+      name: "C端通用合规与体验护栏"
+      path: "./consumer/"
+      depth: "guardrail"
+      knowledge_file: "consumer-guardrails.yml"
+      keywords: ["小程序", "C端", "个人工具", "微信小程序", "消费者", "苹果内购", "账号注销", "一次性订阅消息", "UGC审核", "提审"]
+      sub_domains:
+        - id: "consumer_compliance"
+          name: "C端平台提审与体验底线"
+          knowledge_file: "consumer-guardrails.yml"
+          keywords: ["隐私指引", "账号注销", "一次性订阅消息", "UGC内容安全", "IAP内购", "冷启动", "防连点", "弱网兜底"]
+          standard_flows: ["隐私同意与静默登录流程", "账号注销与数据清除闭环", "一次性订阅消息授权与续订流程"]
 
   matching:
     strategy: "keyword_match + semantic_match"

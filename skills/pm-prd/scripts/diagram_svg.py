@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 PM-OS 零依赖确定性矢量图（SVG）生成器与抽取器
-为 Spec-IR 的 6 类核心视图（功能树、跨角色泳道流程图、核心交互时序图、
-系统边界与数据流架构图、核心实体 ER 图、核心实体状态机图）生成纯中文独立 .svg，
+为 Spec-IR 的 7 类核心视图（核心业务闭环流程图、功能树与页面总账、跨角色泳道流程图、
+核心交互时序图、系统边界与数据流架构图、核心实体 ER 图、核心实体状态机图）生成纯中文独立 .svg，
 或从 diagram-design 输出的 .html 中自动抽取纯 .svg，确保在所有 AI 工具的
 Markdown 预览、GitHub 与离线 HTML PRD 中直接展示矢量图而不乱码。
 """
@@ -46,6 +46,169 @@ def _svg_wrap(width: int, height: int, title: str, subtitle: str, body: List[str
         f'<text x="24" y="47" fill="#94a3b8" font-size="11">{_esc(subtitle, 96)}</text>',
     ]
     return "\n".join(header + body + ["</svg>\n"])
+
+
+def _render_diag00_core_flow(spec: Dict[str, Any]) -> str:
+    """绘制核心业务闭环流程图（含开始/操作/判断菱形/分支/异常回退/下游承接闭环）。"""
+    flows = [f for f in (spec.get("business_flows") or []) if isinstance(f, dict) and (f.get("steps") or [])]
+    if not flows:
+        # 兼容未声明 business_flows 的旧 Spec：从首条核心用例与事件推断标准业务闭环流程
+        ucs = [u for u in (spec.get("use_cases") or []) if isinstance(u, dict)]
+        u0 = ucs[0] if ucs else {}
+        u_title = str(u0.get("title") or "发起核心业务操作")
+        pre = "；".join(str(x) for x in (u0.get("preconditions") or [])[:2]) or "校验权限与必填规则"
+        post = "；".join(str(x) for x in (u0.get("postconditions") or [])[:2]) or "数据落库并更新业务状态"
+        ex_list = [ex for ex in (u0.get("exceptions") or []) if isinstance(ex, dict)]
+        ex_msg = str(ex_list[0].get("scenario") or "参数或状态校验不通过") if ex_list else "校验不通过或触发风控拦截"
+        downstream = str(u0.get("downstream_effect") or u0.get("next_step") or "同步联动下游统计/账本/通知并刷新页面")
+        flows = [
+            {
+                "id": "FLOW-001",
+                "name": f"{u_title} — 核心业务闭环流程",
+                "downstream_closure": downstream,
+                "steps": [
+                    {"id": "S1", "label": u_title, "kind": "start", "next": ["S2"]},
+                    {
+                        "id": "S2",
+                        "label": pre,
+                        "kind": "decision",
+                        "branches": [
+                            {"condition": "通过", "to": "S3"},
+                            {"condition": ex_msg, "to": "S_ERR", "is_exception": True},
+                        ],
+                    },
+                    {"id": "S3", "label": post, "kind": "action", "next": ["S4"]},
+                    {"id": "S4", "label": downstream, "kind": "end"},
+                    {"id": "S_ERR", "label": "人话拦截提示与回流修正", "kind": "exception"},
+                ],
+            }
+        ]
+
+    flow_list = flows[:2]
+    width = 1040
+    block_gap = 20
+    top_cursor = 78
+    body: List[str] = []
+
+    for fl in flow_list:
+        fname = str(fl.get("name") or fl.get("id") or "核心业务流程")
+        closure_note = str(fl.get("downstream_closure") or "").strip()
+        steps = [s for s in (fl.get("steps") or []) if isinstance(s, dict)]
+        main_steps = [s for s in steps if str(s.get("kind") or "action") != "exception"][:6]
+        exc_steps = [s for s in steps if str(s.get("kind") or "") == "exception"][:3]
+        if not main_steps:
+            main_steps = steps[:5]
+
+        has_exc = bool(exc_steps)
+        block_h = 210 + (62 if has_exc else 0) + (38 if closure_note else 0)
+        by = top_cursor
+        top_cursor += block_h + block_gap
+
+        body.append(
+            f'<rect x="20" y="{by}" width="{width - 40}" height="{block_h}" rx="12" fill="#ffffff" stroke="#cbd5e1" filter="url(#card-shadow)"/>'
+        )
+        body.append(
+            f'<text x="38" y="{by + 28}" fill="#0f172a" font-size="13.5" font-weight="700">{_esc(fname, 44)}</text>'
+        )
+
+        n_main = max(1, len(main_steps))
+        nw, nh = 136, 50
+        usable_w = width - 96
+        gap = max(24, (usable_w - n_main * nw) // max(1, n_main - 1)) if n_main > 1 else 24
+        if n_main * nw + (n_main - 1) * gap > usable_w:
+            nw = max(112, (usable_w - (n_main - 1) * 20) // n_main)
+            gap = 20
+
+        pos: Dict[str, Tuple[int, int, str]] = {}
+        row_y = by + 72
+        for idx, st in enumerate(main_steps):
+            sid = str(st.get("id") or f"M{idx}")
+            kind = str(st.get("kind") or ("start" if idx == 0 else ("end" if idx == n_main - 1 else "action")))
+            sx = 48 + idx * (nw + gap)
+            pos[sid] = (sx, row_y, kind)
+            lbl = _esc(st.get("label") or sid, 12)
+            cx, cy = sx + nw // 2, row_y + nh // 2
+            if kind == "decision":
+                pts = f"{cx},{row_y - 6} {sx + nw},{cy} {cx},{row_y + nh + 6} {sx},{cy}"
+                body.append(f'<polygon points="{pts}" fill="#fffbeb" stroke="#d97706" stroke-width="1.6" filter="url(#card-shadow)"/>')
+                body.append(f'<text x="{cx}" y="{cy + 4}" text-anchor="middle" fill="#92400e" font-size="11" font-weight="700">{lbl}</text>')
+            elif kind == "start":
+                body.append(f'<rect x="{sx}" y="{row_y}" width="{nw}" height="{nh}" rx="25" fill="#eff6ff" stroke="#2563eb" stroke-width="1.7"/>')
+                body.append(f'<text x="{cx}" y="{cy + 4}" text-anchor="middle" fill="#1e40af" font-size="11.5" font-weight="700">{lbl}</text>')
+            elif kind == "end":
+                body.append(f'<rect x="{sx}" y="{row_y}" width="{nw}" height="{nh}" rx="25" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.7"/>')
+                body.append(f'<text x="{cx}" y="{cy + 4}" text-anchor="middle" fill="#166534" font-size="11.5" font-weight="700">{lbl}</text>')
+            elif kind == "handoff":
+                body.append(f'<rect x="{sx}" y="{row_y}" width="{nw}" height="{nh}" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6" filter="url(#card-shadow)"/>')
+                body.append(f'<text x="{cx}" y="{cy + 4}" text-anchor="middle" fill="#5b21b6" font-size="11.5" font-weight="600">{lbl}</text>')
+            else:
+                body.append(f'<rect x="{sx}" y="{row_y}" width="{nw}" height="{nh}" rx="8" fill="#ffffff" stroke="#3b82f6" stroke-width="1.5" filter="url(#card-shadow)"/>')
+                body.append(f'<text x="{cx}" y="{cy + 4}" text-anchor="middle" fill="#0f172a" font-size="11.5" font-weight="600">{lbl}</text>')
+
+        # 异常/回流节点放第二行
+        exc_y = row_y + nh + 52
+        for e_idx, est in enumerate(exc_steps):
+            eid = str(est.get("id") or f"E{e_idx}")
+            ex = 48 + min(n_main - 1, e_idx + 1) * (nw + gap)
+            pos[eid] = (ex, exc_y, "exception")
+            body.append(f'<rect x="{ex}" y="{exc_y}" width="{nw + 24}" height="40" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="1.4" stroke-dasharray="4 2"/>')
+            body.append(f'<text x="{ex + (nw + 24) // 2}" y="{exc_y + 24}" text-anchor="middle" fill="#be123c" font-size="11" font-weight="600">{_esc(est.get("label") or eid, 14)}</text>')
+
+        # 连线：支持 next 和 branches
+        drawn_edges = set()
+        for st in main_steps:
+            sid = str(st.get("id") or "")
+            if sid not in pos:
+                continue
+            sx, sy, _sk = pos[sid]
+            targets: List[Tuple[str, str, bool]] = []
+            for br in (st.get("branches") or []):
+                if isinstance(br, dict) and br.get("to"):
+                    targets.append((str(br["to"]), str(br.get("condition") or ""), bool(br.get("is_exception"))))
+            for nxt in (st.get("next") or []):
+                targets.append((str(nxt), "", False))
+
+            for tid, cond, is_exc in targets:
+                if tid not in pos or (sid, tid) in drawn_edges:
+                    continue
+                drawn_edges.add((sid, tid))
+                tx, ty, tk = pos[tid]
+                is_rose = is_exc or tk == "exception"
+                stroke = "#e11d48" if is_rose else "#2563eb"
+                marker = "url(#arrow-rose)" if is_rose else "url(#arrow-blue)"
+                dash = ' stroke-dasharray="4 3"' if is_rose else ""
+                if ty == sy and tx > sx:
+                    body.append(f'<line x1="{sx + nw}" y1="{sy + nh // 2}" x2="{tx - 2}" y2="{ty + nh // 2}" stroke="{stroke}" stroke-width="1.6"{dash} marker-end="{marker}"/>')
+                    if cond:
+                        body.append(f'<text x="{(sx + nw + tx) // 2}" y="{sy + nh // 2 - 8}" text-anchor="middle" fill="{stroke}" font-size="10">{_esc(cond, 10)}</text>')
+                elif ty > sy:
+                    x_start = sx + nw // 2
+                    x_end = tx + (nw + 24) // 2 if tk == "exception" else tx + nw // 2
+                    body.append(f'<path d="M {x_start} {sy + nh + 4} L {x_start} {ty - 14} L {x_end} {ty - 14} L {x_end} {ty - 2}" fill="none" stroke="{stroke}" stroke-width="1.5"{dash} marker-end="{marker}"/>')
+                    if cond:
+                        body.append(f'<text x="{(x_start + x_end) // 2 + 8}" y="{ty - 18}" text-anchor="middle" fill="{stroke}" font-size="10">{_esc(cond, 14)}</text>')
+                elif tx < sx:
+                    arc_y = sy - 22
+                    body.append(f'<path d="M {sx + nw // 2} {sy} Q {(sx + tx + nw) // 2} {arc_y} {tx + nw // 2} {ty}" fill="none" stroke="{stroke}" stroke-width="1.4"{dash} marker-end="{marker}"/>')
+                    if cond:
+                        body.append(f'<text x="{(sx + tx + nw) // 2}" y="{arc_y - 2}" text-anchor="middle" fill="{stroke}" font-size="10">{_esc(cond, 12)}</text>')
+
+        # 兜底：若主链路未显式连线，按顺序连接相邻主节点
+        if not drawn_edges and len(main_steps) > 1:
+            for idx in range(len(main_steps) - 1):
+                s1 = str(main_steps[idx].get("id") or f"M{idx}")
+                s2 = str(main_steps[idx + 1].get("id") or f"M{idx + 1}")
+                x1, y1, _ = pos[s1]
+                x2, y2, _ = pos[s2]
+                body.append(f'<line x1="{x1 + nw}" y1="{y1 + nh // 2}" x2="{x2 - 2}" y2="{y2 + nh // 2}" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>')
+
+        if closure_note:
+            cy_bar = by + block_h - 40
+            body.append(f'<rect x="36" y="{cy_bar}" width="{width - 72}" height="28" rx="6" fill="#f0fdf4" stroke="#bbf7d0"/>')
+            body.append(f'<text x="48" y="{cy_bar + 18}" fill="#166534" font-size="11" font-weight="600">上下游联动闭环：{_esc(closure_note, 68)}</text>')
+
+    height = max(320, top_cursor + 12)
+    return _svg_wrap(width, height, "核心业务闭环流程图", "呈现核心业务主链路、条件判断分支、异常拦截回流与下游联动承接闭环", body)
 
 
 def _render_diag01_tree(spec: Dict[str, Any]) -> str:
@@ -130,28 +293,32 @@ def _render_diag02_swimlane(spec: Dict[str, Any]) -> str:
     role_names = {str(r.get("id")): str(r.get("name") or r.get("id")) for r in roles_all if r.get("id")}
     ucs_all = [u for u in (spec.get("use_cases") or []) if isinstance(u, dict)]
     lanes: Dict[str, List[str]] = {}
-    for uc in ucs_all[:14]:
+    for uc in ucs_all[:15]:
         rid = str(uc.get("role") or "系统")
         rlabel = role_names.get(rid, rid)
         lanes.setdefault(rlabel, []).append(str(uc.get("title") or uc.get("id")))
     if not lanes:
         lanes = {"业务操作人": ["发起业务申请", "提交审批"], "审批/复核人": ["校验规则并审批", "确认生效"]}
 
+    # 防单角色糖葫芦畸形宽图：每个泳道每行最多 5 个节点，超出自动折行排布
     lane_list = list(lanes.items())[:6]
-    max_nodes = max(len(v) for _, v in lane_list)
-    node_w, node_h, gap_x = 166, 48, 34
-    lane_label_w = 132
-    width = max(920, lane_label_w + 40 + max_nodes * (node_w + gap_x))
-    lane_h = 92
+    max_per_row = 5
+    max_cols = min(max_per_row, max(len(v) for _, v in lane_list))
+    node_w, node_h, gap_x, gap_y = 166, 44, 28, 18
+    lane_label_w = 136
+    width = max(960, lane_label_w + 56 + max_cols * (node_w + gap_x))
     top_y = 78
-    height = top_y + len(lane_list) * lane_h + 76
 
     body: List[str] = []
     lane_bgs = ["#f8fafc", "#ffffff"]
-    prev_center: Tuple[int, int] | None = None
+    cur_y = top_y
 
     for l_idx, (rlabel, titles) in enumerate(lane_list):
-        ly = top_y + l_idx * lane_h
+        rows_in_lane = max(1, (len(titles) + max_per_row - 1) // max_per_row)
+        lane_h = 28 + rows_in_lane * node_h + (rows_in_lane - 1) * gap_y + 18
+        ly = cur_y
+        cur_y += lane_h
+
         body.append(
             f'<rect x="20" y="{ly}" width="{width - 40}" height="{lane_h}" fill="{lane_bgs[l_idx % 2]}" stroke="#cbd5e1" stroke-width="1"/>'
         )
@@ -160,73 +327,67 @@ def _render_diag02_swimlane(spec: Dict[str, Any]) -> str:
             f'<text x="{20 + lane_label_w // 2}" y="{ly + lane_h // 2 + 4}" text-anchor="middle" fill="#1e3a8a" font-size="12" font-weight="700">{_esc(rlabel, 10)}</text>'
         )
         for n_idx, t in enumerate(titles):
-            nx = 20 + lane_label_w + 26 + n_idx * (node_w + gap_x)
-            ny = ly + (lane_h - node_h) // 2
+            r_sub = n_idx // max_per_row
+            c_sub = n_idx % max_per_row
+            nx = 20 + lane_label_w + 24 + c_sub * (node_w + gap_x)
+            ny = ly + 22 + r_sub * (node_h + gap_y)
             body.append(
                 f'<rect x="{nx}" y="{ny}" width="{node_w}" height="{node_h}" rx="8" fill="#ffffff" stroke="#3b82f6" stroke-width="1.4" filter="url(#card-shadow)"/>'
             )
             body.append(
-                f'<text x="{nx + node_w // 2}" y="{ny + 28}" text-anchor="middle" fill="#0f172a" font-size="11.5" font-weight="600">{_esc(t, 13)}</text>'
+                f'<text x="{nx + node_w // 2}" y="{ny + 26}" text-anchor="middle" fill="#0f172a" font-size="11.5" font-weight="600">{_esc(t, 13)}</text>'
             )
-            if n_idx > 0:
+            # 仅在多角色协同（>=2 泳道）且同一行相邻时画流转箭头，避免单角色功能并列误连成串
+            if len(lane_list) >= 2 and c_sub > 0 and n_idx < max_per_row:
                 px = nx - gap_x
                 body.append(
                     f'<line x1="{px}" y1="{ny + node_h // 2}" x2="{nx - 2}" y2="{ny + node_h // 2}" '
-                    f'stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>'
+                    f'stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-blue)"/>'
                 )
-            elif prev_center is not None:
-                px, py = prev_center
-                body.append(
-                    f'<path d="M {px} {py} L {px} {ny + node_h // 2} L {nx - 2} {ny + node_h // 2}" '
-                    f'fill="none" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-blue)"/>'
-                )
-            prev_center = (nx + node_w // 2, ny + node_h)
 
     rev_evts = [e for e in (spec.get("events") or []) if isinstance(e, dict) and e.get("direction") == "reverse"]
     rev_txt = "、".join(str(e.get("name") or "") for e in rev_evts[:4] if e.get("name")) or "审批驳回、撤回取消、超时释放与逆向冲正"
-    ry = top_y + len(lane_list) * lane_h + 16
-    body.append(f'<rect x="20" y="{ry}" width="{width - 40}" height="42" rx="8" fill="#fff1f2" stroke="#fda4af"/>')
+    ry = cur_y + 14
+    height = ry + 58
+    body.append(f'<rect x="20" y="{ry}" width="{width - 40}" height="40" rx="8" fill="#fff1f2" stroke="#fda4af"/>')
     body.append(
-        f'<text x="36" y="{ry + 25}" fill="#be123c" font-size="12" font-weight="600">逆向与异常兜底闭环：{_esc(rev_txt, 66)}</text>'
+        f'<text x="36" y="{ry + 24}" fill="#be123c" font-size="12" font-weight="600">逆向与异常兜底闭环：{_esc(rev_txt, 66)}</text>'
     )
-    return _svg_wrap(width, height, "端到端跨角色业务泳道流程图", "展示各岗位协同职责、流转顺序与逆向兜底闭环", body)
+    return _svg_wrap(width, height, "跨角色职责与业务泳道图", "按岗位职责呈现核心能力分工、协同流转与逆向兜底闭环", body)
 
 
 def _render_diag03_sequence(spec: Dict[str, Any]) -> str:
     roles_all = [r for r in (spec.get("roles") or []) if isinstance(r, dict)]
-    role_names = {str(r.get("id")): str(r.get("name") or r.get("id")) for r in roles_all if r.get("id")}
-    actors = [role_names.get(str(r.get("id")), str(r.get("name") or "发起人")) for r in roles_all[:2]]
-    if not actors:
-        actors = ["业务操作人"]
-    actors.extend(["业务应用前端", "核心业务服务", "业务数据与审计账本"])
+    primary_actor = str(roles_all[0].get("name") or "业务操作人") if roles_all else "业务操作人"
     deps = [d for d in ((spec.get("meta") or {}).get("dependencies") or []) if isinstance(d, dict)]
-    if deps:
-        actors.append(_esc(deps[0].get("item") or "外部协同系统", 10))
-    # Deduplicate preserving order
-    uniq_actors: List[str] = []
-    for a in actors:
-        if a not in uniq_actors:
-            uniq_actors.append(a)
-    actors = uniq_actors[:5]
+    ext_actor = str(deps[0].get("item") or "") if deps else ""
+    if not ext_actor and len(roles_all) >= 2:
+        ext_actor = str(roles_all[1].get("name") or "")
+
+    # 固定角色列语义，彻底修复多角色时索引错位（如用户直接调定时任务）的 Bug
+    actors: List[str] = [primary_actor, "业务应用前端", "核心业务服务", "业务数据与账本"]
+    has_ext = bool(ext_actor and ext_actor not in actors)
+    if has_ext:
+        actors.append(ext_actor)
 
     ucs = [u for u in (spec.get("use_cases") or []) if isinstance(u, dict)]
     events = [e for e in (spec.get("events") or []) if isinstance(e, dict)]
     steps: List[Tuple[int, int, str, bool]] = []
-    fe_idx = min(1, len(actors) - 1)
-    svc_idx = min(2, len(actors) - 1)
-    db_idx = min(3, len(actors) - 1)
-    ext_idx = len(actors) - 1
+    fe_idx, svc_idx, db_idx, ext_idx = 1, 2, 3, 4
 
     if ucs:
         u0 = ucs[0]
-        steps.append((0, fe_idx, f"1. 发起「{_esc(u0.get('title') or '核心操作', 16)}」", False))
+        u_title = _esc(u0.get("title") or "核心操作", 16)
+        post_txt = _esc((u0.get("postconditions") or ["更新业务状态并记账"])[0], 18)
+        next_txt = _esc(u0.get("downstream_effect") or u0.get("next_step") or "刷新页面并展示最新结果", 18)
+        steps.append((0, fe_idx, f"1. 发起「{u_title}」", False))
         steps.append((fe_idx, svc_idx, "2. 校验权限、必填项与防重提交", False))
-        steps.append((svc_idx, db_idx, "3. 校验状态流转并落库记审计", False))
-        steps.append((db_idx, svc_idx, "4. 返回最新业务状态与单据号", True))
-        if len(actors) >= 5:
-            steps.append((svc_idx, ext_idx, "5. 异步通知外部系统 / 下游履约", False))
+        steps.append((svc_idx, db_idx, f"3. {post_txt}", False))
+        steps.append((db_idx, svc_idx, "4. 返回最新业务状态与记录", True))
+        if has_ext:
+            steps.append((svc_idx, ext_idx, "5. 异步触发下游/定时协同", False))
             steps.append((ext_idx, svc_idx, "6. 幂等回写执行结果", True))
-        steps.append((svc_idx, fe_idx, "7. 推送业务结果与下一步指引", True))
+        steps.append((svc_idx, fe_idx, f"7. {next_txt}", True))
     else:
         steps = [
             (0, fe_idx, "1. 发起业务操作请求", False),
@@ -414,8 +575,9 @@ def _render_diag06_statemachine(spec: Dict[str, Any]) -> str:
 
 
 DIAGRAM_SPECS = [
+    ("DIAG-00", "00-DIAG-00-核心业务闭环流程图.svg", "核心业务闭环流程图", _render_diag00_core_flow),
     ("DIAG-01", "01-DIAG-01-业务功能树与页面总账.svg", "业务功能树与页面总账", _render_diag01_tree),
-    ("DIAG-02", "02-DIAG-02-端到端跨角色业务泳道流程图.svg", "端到端跨角色业务泳道流程图", _render_diag02_swimlane),
+    ("DIAG-02", "02-DIAG-02-端到端跨角色业务泳道流程图.svg", "跨角色职责与业务泳道图", _render_diag02_swimlane),
     ("DIAG-03", "03-DIAG-03-核心业务交互时序图.svg", "核心业务交互时序图", _render_diag03_sequence),
     ("DIAG-04", "04-DIAG-04-系统边界与数据流架构图.svg", "系统边界与数据流架构图", _render_diag04_arch),
     ("DIAG-05", "05-DIAG-05-核心实体ER与主子表关系图.svg", "核心实体 ER 与主子表关系图", _render_diag05_er),

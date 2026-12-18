@@ -10,12 +10,12 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 ## 1. 技术栈选型（默认单文件零构建，可选 React / Vue / 全栈）
 
 1. **优先直连 Spec-IR 状态机**：若存在 `*.spec.yaml`，先执行 `../pm-prd/scripts/spec_to_prd.py <spec> -o docs/02-prd/<需求名>-PRD.md --ts-out prototype/src/spec-generated.ts`，将提取的 `STATE_MACHINES` 与规则条款同步注入原型（严禁手写与 PRD 脱节的假状态）。
-2. **默认推荐栈：`html-singlefile`（零构建单文件企业级 HTML，首选）**：
-   - 直接基于 `assets/html-starter/prototype-shell.html`（及规范 `assets/html-starter/ENGINE-GUIDE.md`）生成 `prototype/index.html`：
-   - **双击 `file://` 直接可用**（Tailwind 3.4 + Lucide + Chart.js UMD，零 ES Module / CORS 白屏，自带 `localStorage` 持久化与顶栏一键重置）。
-   - **内置企业级内核、多端显式切换、流程图页与工程级 4-Tab 内嵌 PRD 抽屉**：`64px` 桌面顶栏（Omnibox 万能搜索、多系统/端切换器 `meta.systems.length >= 2` 时强制显式显现、Scope 自动锁定、待办角标、RBAC 角色切换）+ `248px` 3级菜单树（`data-nav-id` 锚点，工作台下包含 `blueprint` 交互流程图）+ 多页签面包屑 + 统一高密度表格（防换行挤压、搜索焦点保留、脱敏 CSV 导出）+ 表单防连点（写按钮带 `data-uc-action="UC-xxx"`）+ 单据双向溯源（`openDocTrace`）+ **工程级 4-Tab 内嵌 PRD 抽屉**（深色标题栏、`宽屏/窄屏`、`导出 MD`、7 角色 RBAC 矩阵与可勾选 AC Checklist）。
-   - **禁止测试控件泄露到主界面**：`四态模拟下拉（normal/loading/empty/error）` 与按钮旁蓝色 `?` 调试徽标 **严禁常驻企业顶栏或默认工作区**，仅允许通过 `?pm_qa=1` URL 参数或收进右侧 PRD 抽屉底部折叠调试区展示。
-   - **黄金分步施工（防缺地基、防旧骨架偷懒）**：严禁遇到已有原型时“只修 Bug 不补页面与交互”。按「先冻结业务基线与账务守恒公式 → 对标标杆冻结完整页面总账（含 `blueprint`、基础资料、主单据增删改与报表配置）→ 搭全局框架 → 按业务闭环分批补齐每页完整 CRUD（含编辑更新、多 SKU 加行、真 `<input type="file">` 与多行校验）→ 补异常与四维权限 → 多角色走查 → 用 `ui-ux-pro-max` 高保真打磨」依次落地。
+2. **默认推荐栈：`html-singlefile`（零构建单文件双端骨架，首选）**：
+   - **B 端桌面工作台**：基于 `assets/html-starter/prototype-shell.html`（及规范 `assets/html-starter/ENGINE-GUIDE.md`）生成 `prototype/index.html`——`64px` 顶栏（Omnibox、多端切换器、Scope 隔离、待办角标、**「流程图」大画布入口**、**「需求注释」抽屉开关**、RBAC 角色切换）+ `248px` 左侧 3 级菜单树 + 多页签面包屑 + 高密度表格 + 单据双向溯源。
+   - **C 端小程序 / H5 / App**：基于 `assets/html-starter/mobile-shell.html` 生成 `prototype/index.html`——**壳内外严格隔离**：手机壳（392px）内 100% 只放终端用户真实界面（严禁塞入业务蓝图、重置演示数据或拍板风险提示）；壳外顶栏平铺 **`功能树` / `流程图` / `需求注释`** + `更多`（导出文档、范围边界、重置数据），壳外左侧默认提供可折叠 **「功能树 / 页面地图」** 一键直达全量页面，点「流程图」在**壳外全宽可缩放画布**展示 7 类 SVG（默认首显 `00-DIAG-00-核心业务闭环流程图.svg`）。
+   - **双击 `file://` 直接可用**，零 ES Module / CORS 白屏，自带 `localStorage` 持久化。
+   - **产品人话版「需求注释」抽屉（5 通用 + 1 按需）**：统一改名为「需求注释」（不再叫“规格说明”），按「页面定位与默认态 / 字段与数据来源 / 操作与交互规范（含联动影响）/ 业务规则与状态流转 / 异常场景与兜底 / 可见范围与权限（仅多角色展示）」组织；**空项自动隐藏绝不写 `—`**，**严禁出现 `onclick`、`UC-xxx`、`openid`、`ERR_*`、`deleted_undo`、`拍板点 ①`、`盲区扫描` 等技术或过程黑话**（英文字段与错误码统一沉到 Stage 6 研发交接包）。
+   - **两阶段施工与视觉精修分离（防第一版界面粗糙）**：按「**Pass 1 骨架 + 五层业务闭环施工**（先跑通全量页面、上下游承接、真 CRUD 与 `spec_lint` 门禁）→ **Pass 2 独立 `ui-ux-pro-max` 视觉精修**（专注 Design Token、线性 SVG 图标、留白层级、移动端触控区与窄屏适配）」分两轮落地，严禁把复杂业务逻辑与精细视觉揉在一次生成里敷衍了事。
 3. **可选工程栈（保证 `dist/index.html` 双击可离线打开）**：
    - `--stack react`：复用 `assets/react-starter/`（已配 `base: './'`、内联打包脚本 `inline-dist.mjs`、`spec-generated.ts` 真实导入、以及完整企业级套件：**`PrdDrawer.tsx`**、**`BlueprintGalleryPage.tsx`**、**`FilterBar.tsx`**、**`PaginationBar.tsx`**、**`MobilePhoneFrame.tsx`**）。`npm run build` 必须将 JS/CSS 内联进单文件 `dist/index.html` 确保双击 `file://` 零 CORS 白屏。
    - `--stack vue`：提供 `assets/vue-resilience/` 异常兜底与用例锚点基础组件（`ErrorBoundary.vue`、`UseCaseBadge.vue`、`useSafeAsync.ts` 等），适用于已有 Vue 3 工程增量嵌入；如需开箱即用的完整企业套件（含 `PrdDrawer`/`FilterBar`/`PaginationBar`/`MobilePhoneFrame`），优先选用默认单文件 HTML 壳或 React 栈。
@@ -25,8 +25,8 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 
 ## 2. 必须落地的 6 项企业级硬标准
 
-1. **纯净中文企业级视觉（零技术黑话与测试壳泄露）**：主界面、面包屑、卡片标题、配置中心、Toast 与右侧 PRD 抽屉严禁出现英文路由 slug（`sop-templates`/`config-center`）、配置键（`customer.recycle_days`）、错误码（`ERR_*`）、事件号（`EVT-*`）、数据库字段（`external_userid`）或英文状态标签（`Normal 正常态`/`Skeleton`/`CTA`/`ErrorBoundary`）；视觉遵循国内一线中后台标杆（浅灰画布 + 纯白圆角卡片 + 清晰主次按钮层次）。
-2. **完整企业级列表筛选、分页与 6 类可视化视图中心**：所有数据表格页必须复用 `FilterBar`（关键词搜索 + 多维筛选 + 显式「查询」与「重置」按钮）与 `PaginationBar`（总条数 + 每页条数 + 上下页）；「全链路业务视图」页必须嵌入全部 6 类纯中文 SVG 矢量图（功能树/泳道图/时序图/架构图/ER图/状态机）支持切换与缩放；文件导入必须用真实 `<input type="file">`。
+1. **壳内外隔离与纯净中文体验（零技术/过程黑话）**：主界面、手机壳内部、面包屑、卡片标题、Toast 与右侧「需求注释」抽屉严禁出现英文路由 slug、配置键（`customer.recycle_days`）、错误码（`ERR_*`）、事件号（`EVT-*`）、数据库字段（`external_userid`/`openid`）、事件句柄（`onclick`）、状态枚举（`deleted_undo`）或工作流内部过程话术（`拍板点 ①`/`盲区扫描`）。
+2. **双端适配与 7 类可视化视图中心**：B 端数据表格页复用 `FilterBar`（查询/重置）与 `PaginationBar`（分页）；C 端移动端豁免 PC 分页条，强制配备壳外左侧 **「功能树 / 页面地图」**；顶栏「流程图」按钮在壳外大画布嵌入全部 **7 类纯中文 SVG 矢量图（核心业务闭环流程图排第一 + 功能树/泳道图/时序图/架构图/ER图/状态机）** 支持切换与缩放；文件导入必须用真实 `<input type="file">`。
 3. **动态聚合与真实算法**：Dashboard KPI、待办角标、库存/余额/对账差异必须由 Store 实时聚合计算，**严禁写死静态数字或差异文案**；提交按钮带 Loading 防连点锁，状态转换走 `canTransition()` 并写审计日志。
 4. **四维 RBAC 真实生效**：`ROLE_ADMIN` 拥有全局管理与可见权限（绝不可因硬编码被挡在门外）；切换不同角色时实时裁剪菜单、过滤 Scope、脱敏成本/隐私字段（含 CSV 导出）并拦截制审冲突。
 5. **逼真业务种子数据**：每张核心表预置 `5~10` 条覆盖多状态的逼真记录（含关联上下游单据链），严禁 `Lorem ipsum`、`测试123`、`张三李四`。

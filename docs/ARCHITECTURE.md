@@ -1,16 +1,16 @@
-# PM-OS 3.3 体系架构与团队扩展指南
+# PM-OS 3.4 体系架构与团队扩展指南
 
-> 本文档面向技术型产品经理、研发负责人与效能工程师，说明 PM-OS 3.3 的 **Spec-IR 确定性编译引擎**、**自动避坑与变更控盘锁**、**五层插件架构**以及**二次定制扩展规范**。
+> 本文档面向技术型产品经理、研发负责人与效能工程师，说明 PM-OS 3.4 的 **Spec-IR 确定性编译引擎**、**五层业务闭环门禁**、**双端壳内外隔离原型底座**、**五层插件架构**以及**二次定制扩展规范**。
 
 ---
 
 ## 一、架构演进：从“提示词文档流”到“Spec-IR 确定性工程引擎”
 
-纯靠大模型自由发挥写 PRD 存在 4 个顽疾：水词泛滥、状态机死锁/孤岛肉眼难查、文档与原型/接口契约脱节、存量改版靠猜影响面。PM-OS 3.3 通过 7 项核心架构升级解决这些问题：
+纯靠大模型自由发挥写 PRD 存在 4 个顽疾：水词泛滥、状态机死锁/孤岛与上下游闭环断裂肉眼难查、文档与原型/接口契约脱节、存量改版靠猜影响面。PM-OS 3.4 通过 7 项核心架构升级解决这些问题：
 
-1. **单一事实源（Spec-IR `*.spec.yaml`）+ 编译前 Lint + 源指纹同源**：`spec_to_prd.py` 编译前自动调用 `spec_lint.py` 拦截 P0 错误，并为 Markdown PRD、OpenAPI、TS 与 QA 用例注入源 Spec SHA256 指纹；`react-starter` 直接从 `spec-generated.ts` 导入 `GENERATED_PAGE_SPECS` 与 `ACCEPTED_RISKS`；`spec_lint.py` 对 `PROTO-DIR-01`/`PROTO-DOM-01`/`PROTO-FILE-01`/`PROTO-COV-01` 设为 P0 硬阻断，并支持 `--strict` 全量过关模式。
-2. **先访谈、后定制（P0 个性化 > P1 行业护栏 > P2 标杆参考）**：Stage 0 先以选择题（自动附带「其他」自由输入）确认场景痛点、核心玩法与定制模式，默认联动 `diagram-design` / `diagram_svg.py` 输出 6 类矢量图并用 `ui-ux-pro-max` 冻结页面总账。
-3. **单文件双栈原型 + 企业级复用套件**：`html-starter` 单文件零构建 HTML（基础样式与图标走 CDN，适合联网演示）与 `react-starter`（`tsc + vite + inline-dist.mjs` 自动内联全部 JS/CSS 资源，双击 `dist/index.html` `file://` 纯离线零 CORS 报错打开）统一内置纯中文 **`PrdDrawer`**（前置条件 / 后置结果 / 下一步去哪 / 异常与解决方案 / 导出文档）、**`BlueprintGalleryPage`**（6 类矢量图可视化切换与缩放）、**`FilterBar`**（关键词+多维筛选+查询+重置）、**`PaginationBar`**（标准分页）与 **`MobilePhoneFrame`**（H5/小程序 390px 真机壳+底部导航），禁用顶栏常驻调试下拉窗与界面英文技术黑话泄露。
+1. **单一事实源（Spec-IR `*.spec.yaml`）+ 五层闭环校验 + 源指纹同源**：`spec_to_prd.py` 编译前自动调用 `spec_lint.py` 拦截 P0 错误（含 `FLOW-CLOSURE-01/02` 业务流程断链、孤岛页与主数据归档/删除下游承接检查），并为 Markdown PRD、OpenAPI、TS（含 `GENERATED_FUNCTION_TREE`、`GENERATED_BUSINESS_FLOWS`）与 QA 用例注入源 Spec SHA256 指纹。
+2. **先访谈、后定制（P0 个性化 > P1 行业护栏 > P2 标杆参考）+ 7 类矢量图**：Stage 0 先以选择题（自动附带「其他」自由输入）确认场景痛点与定制模式，`diagram_svg.py` 确定性输出 **7 类纯中文 SVG 矢量图**（`DIAG-00` 核心业务闭环流程图排第一，带判断菱形与异常分支；修复泳道图糖葫芦与时序图列错位 Bug）。
+3. **双端壳内外隔离原型底座 + 产品人话版「需求注释」**：B 端复用 `prototype-shell.html`，C 端复用 `mobile-shell.html`（手机壳内 100% 纯净业务界面，严禁混入蓝图/重置数据/拍板风险；壳外顶栏平铺「功能树 / 流程图 / 需求注释 / 更多」，壳外左侧默认提供可折叠「功能树 / 页面地图」，点击「流程图」在壳外全宽缩放画布查看）；「需求注释」抽屉采用 5 通用 + 1 按需（单用户 C 端自动隐藏权限）产品人话排版，空项自动隐藏不写 `—`，配合 Pass 1 闭环施工 + Pass 2 独立 `ui-ux-pro-max` 视觉精修。
 4. **Brownfield 存量逆向与结构化 Diff**：`baseline_extract.py` 自动扫描 OpenAPI/SQL/Prisma/TS/路由/`data-uc` 生成 `baseline.spec.yaml`，`spec_diff.py` 精确输出影响半径与 `LIGHT/STANDARD/HEAVY` 定级。
 5. **6 角色只读隔离评审（4 常驻 + 2 按需）+ 路由级攻击测试**：6 个严格只读 Subagent（`tools: Read, Grep, Glob`）输出 5 要素漏洞，`gen_attack_tests.py` 自动先跳转 `[data-nav-id]` 目标页再执行 Playwright 连击/幂等攻击与 Pytest 越权契约测试（默认输出至 `docs/03-redteam/`，避免污染原型目录）。
 6. **三 Hooks 质量护栏 + 长久记忆 + 安全避坑 + 安全自升级**：`hooks/prd_guard.py` 写入自动校验并加载 `scripts/pitfall_engine.py`（默认项目级 `PITFALLS.yml` P1，写全局/P0 须用户显式确认）；`scripts/pm_os_update.py` 采用 `_safe_extract_tar`（防路径穿越/链接攻击）、支持 `--tag`/`--sha256` 校验、覆盖前自动备份与 `--rollback` 回滚；`hooks/memory_sync.py` 与 `hooks/update_check.py` 维持 24h 非阻塞同步。
@@ -48,7 +48,7 @@ flowchart TD
 ## 四、核心引擎与自动化回归（`.github/workflows/validate.yml`）
 
 ### 11 大零依赖 Python 引擎清单
-1. `skills/pm-prd/scripts/domain_match.py`：27 份行业知识库（23 类活跃领域）关键词检索（支持 JSON 输出）。
+1. `skills/pm-prd/scripts/domain_match.py`：28 份行业知识库（24 类活跃领域）关键词检索（支持 JSON 输出）。
 2. `skills/pm-prd/scripts/spec_lint.py`：图论死锁/孤岛、正逆事件对称、二维矩阵、19 条行业/AI/强监管红线断言，以及 `--prototype-dir` 下的 `data-uc` 覆盖率、`PROTO-PRD-01`、`PROTO-FILE-01`、`PROTO-SYS-01`、`PROTO-LANG-01`（纯中文无技术黑话）、`PROTO-FILTER-01`（查询/重置/分页）与 `PROTO-DIAGRAM-01`（纯 SVG 直显）门禁检查。
 3. `skills/pm-prd/scripts/spec_to_prd.py` & `diagram_svg.py`：一键编译纯中文业务化 Markdown PRD（含 6 类独立 `.svg` 直显与折叠 Mermaid 源码）、离线内联 HTML PRD、OpenAPI 3.0.3、TypeScript Guard 与 QA 测试集 JSON。
 4. `skills/pm-change/scripts/baseline_extract.py`：存量代码/OpenAPI/SQL/Prisma/TS/`data-uc` 自动提取为 `baseline.spec.yaml`。

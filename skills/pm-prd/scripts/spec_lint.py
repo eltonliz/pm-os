@@ -935,14 +935,31 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
             "原型左侧栏检测到“P0 用例验收快捷导航”测试展板壳子，违背纯净企业级 UI 规范",
             "改用右侧停靠式联动 PRD 抽屉，业务主区只保留真实业务菜单。",
         )
+    meta_obj = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+    systems_decl = [s for s in (meta_obj.get("systems") or []) if isinstance(s, dict)]
+    terminals = {str(s.get("terminal") or "").upper() for s in systems_decl if s.get("terminal")}
+    is_mobile_only = bool(terminals) and terminals.issubset({"MINIPROGRAM", "H5", "APP", "MOBILE"})
+
     if (proto_dir / "index.html").exists() and not (proto_dir / "package.json").exists():
-        if "id: 'blueprint'" not in joined_proto and 'id: "blueprint"' not in joined_proto:
+        has_flow_entry = any(
+            tok in joined_proto
+            for tok in ("id: 'blueprint'", 'id: "blueprint"', "openFlowViewer", "blueprint-modal", "flow-modal", "流程图")
+        )
+        if not has_flow_entry:
             report.add(
                 "PROTO-FLOW-01",
                 "P1",
                 str(proto_dir / "index.html"),
-                "单文件原型缺失交互式“全链路业务流程图 (blueprint)”工作台页面",
-                "参照 html-starter/prototype-shell.html 在 MENU_TREE 工作台下内置 blueprint 交互流程图页。",
+                "单文件原型缺失顶栏/壳外「流程图」大画布视图入口",
+                "在顶栏演示工具条增加「流程图」按钮并在壳外全宽弹层/画布中展示，严禁塞进手机屏内部业务菜单。",
+            )
+        if is_mobile_only and not any(tok in joined_proto for tok in ("function-tree", "page-tree", "功能树", "页面地图")):
+            report.add(
+                "PROTO-TREE-01",
+                "P1",
+                str(proto_dir / "index.html"),
+                "C 端/移动端原型缺少壳外「功能树 / 页面地图」导航面板，研发难以一眼盘清全量页面并直达",
+                "参照 html-starter/mobile-shell.html 在手机壳外左侧提供可折叠「功能树」面板，点击节点直达页面。",
             )
         if "PRD_PAGE_SPECS" not in joined_proto or (
             "actions:" not in joined_proto and "pageRules:" not in joined_proto
@@ -951,8 +968,16 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 "PROTO-PRD-01",
                 "P1",
                 str(proto_dir / "index.html"),
-                "原型内嵌 PRD_PAGE_SPECS 缺少结构化交互行为表或字段字典",
-                "参照 html-starter/prototype-shell.html 为所有页面补全 4-Tab 页面级规格。",
+                "原型内嵌 PRD_PAGE_SPECS 缺少结构化操作流转或字段清单",
+                "参照 html-starter/prototype-shell.html 或 mobile-shell.html 补全产品人话版「需求注释」。",
+            )
+        if any(leak in joined_proto for leak in ("拍板点 ①", "拍板点 ②", "拍板点 ③", "盲区扫描")):
+            report.add(
+                "PROTO-LANG-01",
+                "P1",
+                str(proto_dir / "index.html"),
+                "原型界面或需求注释中泄露了工作流内部过程术语（如「拍板点 ①」「盲区扫描」）",
+                "将内部过程话术改为客观的产品范围与边界说明，并收敛至顶部「更多 → 范围与边界」。",
             )
         from html.parser import HTMLParser
         html_only = re.split(r"<script\b", (proto_dir / "index.html").read_text(encoding="utf-8", errors="ignore"), maxsplit=1)[0]
@@ -1028,8 +1053,8 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                     f"原型界面文案泄露英文错误码或技术黑话（发现 {len(jsx_leaks)} 处，如 {jsx_leaks[0].strip()[:48]}）",
                     "将面向用户的提示、状态标签与配置名称全部改为纯中文业务语言，技术错误码仅保留在后端/PRD附录。",
                 )
-            # PROTO-FILTER-01: 逐个表格页面文件检查筛选查询/重置/分页控件
-            table_files = [
+            # PROTO-FILTER-01: 逐个表格页面文件检查筛选查询/重置/分页控件（纯移动端项目豁免 PC 分页条）
+            table_files = [] if is_mobile_only else [
                 f for f in ui_files
                 if f.name != "PrdDrawer.tsx" and "<table" in f.read_text(encoding="utf-8", errors="ignore")
             ]
@@ -1108,6 +1133,133 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
     return {"p0_total": len(p0_ucs), "covered": len(p0_ucs) - len(missing), "missing": missing, "coverage_pct": round(cov, 1), "dir_exists": True}
 
 
+def check_business_closure(spec: Dict[str, Any], report: LintReport) -> None:
+    """
+    上下游业务闭环校验（L1 入口承接 / L2 跨角色协同 / L3 逆向分支 / L4 主数据归档删除的下游承接）：
+    1. FLOW-CLOSURE-01：若声明 business_flows，校验步骤连线目标存在、至少含条件分支或异常回退、引用的页面在 page_ledger 中存在；
+    2. FLOW-CLOSURE-02：若存在含归档/删除标记且被其他实体外键引用的主数据实体，检查业务规则是否显式说明下游引用承接策略。
+    """
+    ledger_ids: set[str] = set()
+    page_entries: Dict[str, List[str]] = {}
+    for grp in spec.get("page_ledger") or []:
+        if not isinstance(grp, dict):
+            continue
+        for pg in grp.get("pages") or []:
+            if isinstance(pg, dict) and pg.get("id"):
+                pid = str(pg["id"]).strip()
+                ledger_ids.add(pid)
+                page_entries[pid] = [str(x).strip() for x in (pg.get("entry_from") or []) if str(x).strip()]
+
+    flows = [f for f in (spec.get("business_flows") or []) if isinstance(f, dict)]
+    for idx, fl in enumerate(flows):
+        fid = str(fl.get("id") or f"FLOW-{idx + 1:03d}")
+        steps = [s for s in (fl.get("steps") or []) if isinstance(s, dict)]
+        if len(steps) < 2:
+            report.add(
+                "FLOW-CLOSURE-01",
+                "P1",
+                f"business_flows[{idx}]",
+                f"核心业务流程 {fid} 节点不足 2 个，无法表达上下游承接闭环",
+                "至少补齐「起点动作 → 校验/分支判断 → 下游落点/异常回退」闭环节点。",
+            )
+            continue
+        step_ids = {str(s.get("id") or "").strip() for s in steps if str(s.get("id") or "").strip()}
+        has_branch_or_exc = False
+        for s in steps:
+            sid = str(s.get("id") or "?")
+            if str(s.get("kind") or "") in ("decision", "exception"):
+                has_branch_or_exc = True
+            spage = str(s.get("page") or "").strip()
+            if ledger_ids and spage and spage not in ledger_ids:
+                report.add(
+                    "FLOW-CLOSURE-01",
+                    "P1",
+                    f"business_flows/{fid}/{sid}",
+                    f"流程节点 {sid} 引用的页面 '{spage}' 不在 page_ledger 页面总账中，存在页面断链风险",
+                    "将该页面补入 page_ledger 或修正 step.page 引用。",
+                )
+            for nxt in s.get("next") or []:
+                if str(nxt).strip() not in step_ids:
+                    report.add(
+                        "FLOW-CLOSURE-01",
+                        "P0",
+                        f"business_flows/{fid}/{sid}",
+                        f"流程节点 {sid} 的下游目标 '{nxt}' 不存在，导致业务流程断链",
+                        f"在 {fid}.steps 中补齐节点 '{nxt}' 或修正连线目标。",
+                    )
+            for br in s.get("branches") or []:
+                if isinstance(br, dict):
+                    has_branch_or_exc = True
+                    bto = str(br.get("to") or "").strip()
+                    if bto and bto not in step_ids:
+                        report.add(
+                            "FLOW-CLOSURE-01",
+                            "P0",
+                            f"business_flows/{fid}/{sid}",
+                            f"流程分支条件 '{br.get('condition', '')}' 指向不存在的节点 '{bto}'",
+                            f"在 {fid}.steps 中补齐节点 '{bto}' 或修正 branches[].to。",
+                        )
+        if not has_branch_or_exc:
+            report.add(
+                "FLOW-CLOSURE-01",
+                "P1",
+                f"business_flows/{fid}",
+                f"核心业务流程 {fid} 仅有直线步骤，缺少条件判断分支或异常回退落点",
+                "补充关键校验/审批判断节点（kind: decision）与异常回退分支（kind: exception）。",
+            )
+
+    # 校验孤岛页：若页面声明了 entry_from，检查上游入口页 ID 是否有效
+    if ledger_ids and any(page_entries.values()):
+        for pid, entries in page_entries.items():
+            for ep in entries:
+                if ep not in ledger_ids:
+                    report.add(
+                        "FLOW-CLOSURE-01",
+                        "P1",
+                        f"page_ledger/{pid}",
+                        f"页面 '{pid}' 声明的上游入口 '{ep}' 不在 page_ledger 中，可能导致入口断链",
+                        "核对 entry_from 中的上游页面 ID，确保上下游页面真实承接。",
+                    )
+
+    # L4 主数据归档/删除对下游引用实体的承接检查
+    entities = [e for e in (spec.get("entities") or []) if isinstance(e, dict)]
+    all_field_names = {
+        str(f.get("name") or "")
+        for e in entities
+        for f in (e.get("fields") or [])
+        if isinstance(f, dict)
+    }
+    rules_blob = "\n".join(
+        f"{r.get('title', '')} {r.get('rule', '')} {r.get('description', '')}"
+        for r in (spec.get("business_rules") or [])
+        if isinstance(r, dict)
+    )
+    archive_cascade_keywords = ("归档", "停用", "删除", "引用", "级联", "暂停", "历史快照", "在途")
+    for ent in entities:
+        efields = [str(f.get("name") or "") for f in (ent.get("fields") or []) if isinstance(f, dict)]
+        has_archive_flag = any(fn in ("is_archived", "is_deleted", "archived_at") for fn in efields)
+        if not has_archive_flag:
+            continue
+        # 检查是否存在其他实体通过外键引用该实体主键
+        pk_candidates = [fn for fn in efields if fn.endswith("_id") and fn not in ("tenant_id", "user_id", "parent_id")]
+        referenced_elsewhere = False
+        for other in entities:
+            if other is ent:
+                continue
+            ofields = {str(f.get("name") or "") for f in (other.get("fields") or []) if isinstance(f, dict)}
+            if any(pk in ofields for pk in pk_candidates):
+                referenced_elsewhere = True
+                break
+        if referenced_elsewhere and rules_blob and not any(k in rules_blob for k in archive_cascade_keywords):
+            report.add(
+                "FLOW-CLOSURE-02",
+                "P1",
+                f"entities/{ent.get('id', '?')}",
+                f"主数据实体 '{ent.get('name') or ent.get('id')}' 支持归档/删除且被下游实体引用，但 business_rules 未说明下游引用承接策略",
+                "在 business_rules 中明确归档/停用/删除后对下游在途单据、规则或历史展示的承接策略（禁止静默报错）。",
+            )
+
+
 def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
     report = LintReport()
     try:
@@ -1128,6 +1280,7 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
     check_placeholders_and_ids(spec, report)
     check_state_machines(spec, report)
     check_referential_integrity(spec, report)
+    check_business_closure(spec, report)
     triggered, triggered_reasons, waived_used = check_domain_assertions(spec, report)
 
     # 校验集中配置表（configs）与全站统计指标口径表（metrics_catalog）

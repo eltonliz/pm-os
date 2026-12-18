@@ -1,6 +1,6 @@
 ---
 name: pm-prd
-description: 专业 PRD 撰写与 Spec-IR 确定性业务建模引擎，自带 27 份实战行业知识库（覆盖 23 类活跃领域：B端金融信贷/跨境电商/供应链/B2B分销/业财税票/OA人事/数据BI/医疗/工业MES/教育/政务/AI大模型应用，以及电商/支付清结算/ERP/OMS/会员/直播/SCRM/SaaS/营销/第三方集成）与可执行行业红线断言库，支持区分普通软件 PRD 与 AI 产品 PRD（prd-ai-template.md / ai_spec），通过 spec_lint.py 与 spec_to_prd.py 确定性编译为 PRD、HTML、OpenAPI、TypeScript 状态机 Guard 与测试用例。当用户说“写 PRD”“需求文档”“做业务建模”“写 AI 产品 PRD”“画状态机和流程图”“梳理用例和规则”时使用。
+description: 专业 PRD 撰写与 Spec-IR 确定性业务建模引擎，自带 28 份实战行业知识库（覆盖 24 类活跃领域：B端金融信贷/跨境电商/供应链/B2B分销/业财税票/OA人事/数据BI/医疗/工业MES/教育/政务/AI大模型应用，以及电商/支付清结算/ERP/OMS/会员/直播/SCRM/SaaS/营销/第三方集成）与可执行行业红线断言库，支持区分普通软件 PRD 与 AI 产品 PRD（prd-ai-template.md / ai_spec），通过 spec_lint.py 与 spec_to_prd.py 确定性编译为 PRD、HTML、OpenAPI、TypeScript 状态机 Guard 与测试用例。当用户说“写 PRD”“需求文档”“做业务建模”“写 AI 产品 PRD”“画状态机和流程图”“梳理用例和规则”时使用。
 ---
 
 # PM PRD — Spec-IR 确定性建模与可编码级 PRD 引擎
@@ -24,27 +24,29 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
 4. **逆向与极值兜底**：退款/取消/降级时，关联的积分、优惠券、库存、分账如何逆向回滚？若积分已花光、余额不足或原路退回失败，具体怎么兜底？
 5. **存量兼容与灰度回滚**：上线时在途老订单/历史数据怎么处理（双轨兼容还是批量迁移）？灰度开关（Feature Flag）与异常一键回滚方案是什么？
 
-## 2. Spec-IR 完整业务建模 + 六类矢量图（默认调用 `diagram-design` / 内置 `diagram_svg.py`）
+## 2. Spec-IR 完整业务建模 + 七类矢量图（含核心业务闭环流程图）
 
-1. **严禁“标题承诺、正文落空”的业务断点检查**：
+1. **严禁“标题承诺、正文落空”与“业务闭环断链”检查**：
    - 凡在背景/目标或模块标题中承诺的核心能力（如拆合单、库位 WMS、盘点、智能采购、三单匹配、平台对账），**必须**在 Spec-IR 中落实对应的 `entities`（含主表+明细子表 `line_items`）、`master_data`、`state_machines`、`algorithms` / `accounting_rules` 与 `use_cases`，否则必须显式移入 `meta.out_of_scope`。
+   - **五层业务闭环建模（`business_flows`）**：Standard/Deep 档必须在 Spec-IR 中补齐 `business_flows`（含 `start / action / decision / handoff / exception / end` 节点与 `downstream_closure`），显式闭环：**L1 入口与页面承接（`entry_from` 防孤岛页）→ L2 跨角色待办与驳回回流 → L3 逆向与部分履约（单据/实物/资金三流合一）→ L4 上游主数据归档/停用对下游在途与引用的承接策略 → L5 外部回调超时与人工补单兜底**。
    - 每个核心单据的 `idempotency_key` 与唯一约束字段必须真实存在于该实体的 `fields` 定义中。
-   - **完整生产级结构**：严格参考 `assets/spec-schema.yaml`（推荐补齐 `meta.systems` 多端声明、`page_ledger`、`master_data`、`configs` 集中业务配置表、`metrics_catalog` 全站统计指标口径表、`algorithms`、`accounting_rules`、`nfr_sla`、`rollout` 及 8 维验收 AC）。写入 `docs/02-prd/<需求名>.spec.yaml`。
+   - **完整生产级结构**：严格参考 `assets/spec-schema.yaml`（推荐补齐 `meta.systems` 多端声明、`business_flows`、`page_ledger`、`master_data`、`configs` 集中业务配置表、`metrics_catalog` 全站统计指标口径表、`algorithms`、`accounting_rules`、`nfr_sla`、`rollout` 及 8 维验收 AC）。写入 `docs/02-prd/<需求名>.spec.yaml`。
    - 若为 AI/大模型/RAG/Agent 需求，必须设置 `meta.product_type: "ai"` 并补齐 `ai_spec`。
-2. **默认生成 6 类中文纯矢量图（含时序图，AI 工具原生直显）**（参见 `references/uml-standards.yml`）：
-   - 编译 PRD 时，默认调用本机 `diagram-design` Skill 或由 `spec_to_prd.py` 内置 `diagram_svg.py` 确定性生成以下 **6 类独立 `.svg` 纯矢量图**至 `docs/02-prd/diagrams/`，并在 Markdown PRD 中以标准图片语法 `![图名](./diagrams/xxx.svg)` 直接内嵌（同时折叠 Mermaid 源码，彻底避免 AI 工具预览乱码或只显示 `flowchart LR` 源码），**严禁再生成指向 `.html` 的死链**：
+2. **默认生成 7 类中文纯矢量图（核心业务流程图排第一，AI 工具原生直显）**（参见 `references/uml-standards.yml`）：
+   - 编译 PRD 时，默认调用本机 `diagram-design` Skill 或由 `spec_to_prd.py` 内置 `diagram_svg.py` 确定性生成以下 **7 类独立 `.svg` 纯矢量图**至 `docs/02-prd/diagrams/`，并在 Markdown PRD 中以标准图片语法 `![图名](./diagrams/xxx.svg)` 直接内嵌（同时折叠 Mermaid 源码），**严禁再生成指向 `.html` 的死链**：
+     0. **核心业务闭环流程图**（`DIAG-00`：头号主图，呈现核心主链路、菱形判断分支、异常回退与下游承接闭环）
      1. **业务功能树与页面总账视图**（`DIAG-01`）
-     2. **端到端跨角色业务泳道流程图**（`DIAG-02`：正逆全链路 + 异常处理）
-     3. **核心业务交互时序图**（`DIAG-03`：用户→界面→业务服务→数据账本→外部协同与异常补偿）
+     2. **跨角色职责与业务泳道图**（`DIAG-02`：自动折行防长条糖葫芦 + 逆向兜底闭环）
+     3. **核心业务交互时序图**（`DIAG-03`：发起人→前端→核心服务→数据账本→外部协同与异常补偿）
      4. **系统边界与数据流架构图**（`DIAG-04`）
      5. **核心实体 ER 与主子表关系图**（`DIAG-05`）
      6. **核心实体状态机与正逆流转图**（`DIAG-06`）
-   - **纯中文业务化人机分离红线**：PRD 正文的背景、规则、用例（`前置条件 → 操作步骤 → 后置结果 → 下一步去哪 → 异常提示与解决方案`）与图表文案必须使用**清晰无歧义的中文业务语言**，严禁把 `review_status=approved`、`reviewed_by != created_by`、`ERR_*`、`ENT_*`、`config.xx.yy`、`external_userid` 等开发伪代码直接堆进业务规则与页面文案；研发所需错误码与配置键统一沉淀至底部「附录：研发技术映射与错误码对照表」与 `openapi.yaml`。
-3. **确定性静态校验（图论 + 引用完整性 + 行业红线断言）**：
+   - **纯中文业务化人机分离红线**：PRD 正文的背景、规则、用例（`前置条件 → 操作步骤 → 后置结果 → 联动影响 → 下一步去哪 → 异常提示与解决方案`）与图表文案必须使用**清晰无歧义的中文业务语言**，严禁把 `review_status=approved`、`reviewed_by != created_by`、`ERR_*`、`ENT_*`、`config.xx.yy`、`external_userid`、`拍板点 ①` 等开发或过程黑话直接堆进业务规则与页面注释；研发所需错误码与配置键统一沉淀至底部「附录：研发技术映射与错误码对照表」与 `openapi.yaml`。
+3. **确定性静态校验（图论 + 五层闭环 + 引用完整性 + 行业红线断言）**：
    ```bash
    python3 <本Skill目录>/scripts/spec_lint.py docs/02-prd/<需求名>.spec.yaml
    ```
-   自动校验状态机孤岛/死锁/中间态超时兜底、正逆事件配对、二维决策矩阵完整性、实体主键/幂等键字段真实存在性，以及 `references/domain-assertions.yml` 19 条行业红线，直至 **0 P0 阻断错误**。
+   自动校验状态机孤岛/死锁/中间态超时兜底、`FLOW-CLOSURE-01/02` 上下游流程闭环与主数据归档承接、正逆事件配对、二维决策矩阵完整性、实体主键/幂等键字段真实存在性，以及 `references/domain-assertions.yml` 19 条行业红线，直至 **0 P0 阻断错误**。
 4. **一键确定性编译（Markdown PRD + HTML + OpenAPI + TS Guard + 测试集）**：
    ```bash
    python3 <本Skill目录>/scripts/spec_to_prd.py docs/02-prd/<需求名>.spec.yaml \

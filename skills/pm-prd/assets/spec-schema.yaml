@@ -292,11 +292,65 @@ use_cases:
         user_message: "退款已受理，对应已使用积分将在账户中记为负分"
         handling: "按 BR-002 记负分并冻结后续积分兑换，退款本身不卡死"
     postconditions: ["退款单状态落库", "积分流水写入逆向扣减记录"]
+    downstream_effect: "同步冲减订单实付净额、扣回已发积分并通知财务对账" # 可选：跨模块联动影响（纯人话，供原型需求注释直接展示）
     acceptance_criteria: # 可选：单用例验收标准
       - "给定已支付订单，当发起全额退款且积分已消费，则退款单成功落库、积分账户记负分并冻结兑换"
       - "给定他人订单 ID，当直接调用退款接口，则服务端返回 HTTP 403 与 ERR_ORDER_FORBIDDEN"
     rules: ["BR-002"]
     events: ["EVT-002"]
+
+# ============================================
+# 核心业务闭环流程（Standard / Deep 强烈推荐，用于生成核心业务流程图与上下游闭环校验）
+# 覆盖 L1 入口承接 / L2 跨角色待办回流 / L3 逆向与部分履约 / L4 主数据变更传播 / L5 外部回调补偿
+# ============================================
+business_flows:
+  - id: "FLOW-001"
+    name: "订单售后退款与积分逆向闭环"
+    entry_page: "dashboard"
+    trigger: "用户在订单详情点击申请退款"
+    downstream_closure: "退款成功后自动冲减实付净额、扣回积分（不足记负分冻结兑换）并写入对账账本"
+    steps:
+      - id: "S1"
+        label: "用户发起退款申请"
+        page: "refunds"
+        role: "ROLE_BUYER"
+        kind: "start" # start | action | decision | handoff | exception | end
+        next: ["S2"]
+      - id: "S2"
+        label: "校验订单归属与可退上限"
+        page: "refunds"
+        kind: "decision"
+        branches:
+          - condition: "校验不通过"
+            to: "S_ERR"
+            is_exception: true
+          - condition: "≤ 极速退款上限"
+            to: "S3"
+          - condition: "＞ 极速退款上限"
+            to: "S4"
+      - id: "S4"
+        label: "客服待办审核（通过 / 驳回回流）"
+        page: "refunds"
+        kind: "handoff"
+        branches:
+          - condition: "驳回并说明原因"
+            to: "S_ERR"
+            is_exception: true
+          - condition: "审核通过"
+            to: "S3"
+      - id: "S3"
+        label: "执行渠道原路退款并同步扣回积分"
+        page: "refunds"
+        kind: "action"
+        next: ["S_END"]
+      - id: "S_ERR"
+        label: "拦截提示或回流修改重提"
+        page: "refunds"
+        kind: "exception"
+      - id: "S_END"
+        label: "退款完成并通知用户与对账"
+        page: "dashboard"
+        kind: "end"
 
 # ============================================
 # 以下为生产级 PRD 完整结构块（Standard / Deep 推荐按需补齐）
@@ -308,6 +362,9 @@ page_ledger: # 冻结的 L1/L2/L3 页面总账（对齐行业标杆产品菜单�
     pages:
       - id: "dashboard"
         name: "经营驾驶舱"
+        page_type: "primary" # primary（主页面）| secondary（二级页）| modal（关键弹层）
+        priority: "P0"
+        default_state: "默认展示近 30 天已支付净额，不含已作废与已全额退款订单"
         uc_refs: ["UC-001"]
   - system_id: "SYS_TENANT"
     l1: "订单与交易"
@@ -315,6 +372,10 @@ page_ledger: # 冻结的 L1/L2/L3 页面总账（对齐行业标杆产品菜单�
     pages:
       - id: "refunds"
         name: "售后退款单"
+        page_type: "primary"
+        priority: "P0"
+        entry_from: ["dashboard"] # 上游入口页 ID，防孤岛页
+        default_state: "默认按申请时间倒序，每页 20 条，默认展示待处理与处理中单据"
         uc_refs: ["UC-001"]
 
 configs: # 可选：集中业务配置清单（CONFIG：阈值、开关、审批门槛等，严禁写死在代码里）

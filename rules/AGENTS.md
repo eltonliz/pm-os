@@ -1,4 +1,4 @@
-# PM-OS 3.3 — Spec-IR 驱动的五层一体 AI 产品经理工作流协作规则
+# PM-OS 3.4 — Spec-IR 驱动的五层一体 AI 产品经理工作流协作规则
 
 > 适用于 Antigravity、Claude Code、Codex、Cursor、Windsurf、Trae、CodeBuddy、WorkBuddy、Qoder。
 > 开箱即用，零第三方 Python 依赖（内置 `yaml_lite.py`），在任意项目目录用自然语言或 `/pm-run` 调用即可。
@@ -7,7 +7,7 @@
 
 1. **Commands（`commands/`，12 个）**：`/pm-run` 端到端全自动流水线 + `/pm-brainstorm` `/pm-prd` `/pm-redteam` `/pm-prototype` `/pm-qa` `/pm-change` `/pm-handoff` `/pm-learn` `/pm-pitfalls` `/pm-save` `/pm-upgrade`。
 2. **Subagents（`agents/`，6 个）**：6 个只读隔离上下文评审官——4 常驻（`redteam-breaker` 破坏者、`redteam-bypasser` 绕过者、`arch-reviewer` 首席架构官、`ux-reviewer` 体验总监）+ 2 按需（`ai-eval-reviewer` AI 评测安全官、`compliance-reviewer` 行业合规审计官），拒绝“自己写自己审”。
-3. **Skills（`skills/`，15 个）**：15 个自包含工程级 `SKILL.md`（内置需求体检纠偏、忽略风险标注、自动避坑指南 `pm-pitfalls` 与多格式学习报告 `pm-domain-learn`），自带 27 份行业知识库、19 条行业红线断言库、Spec-IR 同源校验/编译引擎（含 6 类纯中文 `.svg`、React `inline-dist` 单文件离线、`FilterBar`/`PaginationBar`/`BlueprintGalleryPage`/`MobilePhoneFrame`、`PROTO-*` 门禁）、`change_scope_guard.py` 外科手术范围锁与快照回滚、`doc_ingest.py` 多格式解析引擎、路由跳转级攻击测试生成器与研发交接编译器。
+3. **Skills（`skills/`，15 个）**：15 个自包含工程级 `SKILL.md`（内置需求体检纠偏、忽略风险标注、自动避坑指南 `pm-pitfalls` 与多格式学习报告 `pm-domain-learn`），自带 28 份行业知识库、19 条行业红线断言库、Spec-IR 同源校验/编译引擎（含 7 类纯中文 `.svg`、React `inline-dist` 单文件离线、`FilterBar`/`PaginationBar`/`BlueprintGalleryPage`/`MobilePhoneFrame`、`PROTO-*` 门禁）、`change_scope_guard.py` 外科手术范围锁与快照回滚、`doc_ingest.py` 多格式解析引擎、路由跳转级攻击测试生成器与研发交接编译器。
 4. **Hooks（`hooks/` & `hooks.json`，3 个）**：三护栏无感运行——`prd_guard.py` 在写完 PRD/`*.spec.yaml` 后自动查占位符、Mermaid 围栏与 `spec_lint.py`；`memory_sync.py` 在会话暂停/退出（`Stop`/`SessionEnd`/`PostInvocation`）时自动将变动产物按日期追加写入 `docs/99-memory/daily/YYYY-MM-DD.md`；`update_check.py` 每 24h 静默比对 GitHub `VERSION` 并配合 `scripts/pm_os_update.py` 支持自动升级。
 5. **MCP（`.mcp.json` & `mcp_config.json`）**：内置 Playwright 浏览器实测与 Context7 文档查询，让 AI 既能编译规格又能真点击验收原型。
 
@@ -16,7 +16,7 @@
 - **先访谈、后定制（选择题优先 + 自动带“其他”自由输入）**：接到新项目或模糊需求（如“我想做 SCRM”）时，**严禁直接套知识库模板，也严禁一上来拷问“北极星指标/止损线”**。必须先在 **Stage 0** 使用宿主原生选择题工具（Antigravity `ask_question` / Claude Code `AskUserQuestion`，自动提供「其他」自由输入，勿在选项中重复手写“其他”；无原生组件时用编号列表+末项“其他：请直接输入”）发起 3~4 道单选/多选题，问清：**具体场景痛点、最想做的核心/个性化功能、定制模式（垂直极简 / 行业底座+局部定制 / 先看标杆再勾选）、边界与对接**。后续 3 个拍板点同样优先用选择题呈现。
 - **三层定制优先级（知识库当护栏，不当死模板）**：始终遵守 **`P0 用户个性化定制` > `P1 行业知识库防呆红线（只防资损/越权/死锁，不替用户定产品形态）` > `P2 竞品标杆参考（按需借鉴，绝不强塞）`**。用户明确裁剪的标准模块写入 `excluded_standard_modules`，下游 `pm-prd` / `pm-prototype` 严禁擅自加回。
 - **三档自适应**：`Quick`（≤3 人日一页纸快闪）/ `Standard`（常规迭代，默认，强制 Spec-IR）/ `Deep`（复杂交易/清结算/ERP/多租户系统，7 环生命周期 + 时间驱动态 + 二维逆向矩阵 + 三数一致对账）。
-- **算力重心理念（黄金 7 步工程流水线 + 默认零依赖引擎）**：先由 `pm-discover` 完成 Stage 0 个性化访谈与合理性体检 → `pm-prd` 冻结 Spec-IR 并生成 **6 类纯中文 `.svg` 视图（含核心交互时序图）**（已安装 `diagram-design` 时增强渲染）→ `pm-ux` 冻结页面总账（支持 `ui-ux-pro-max` 增强）→ 基于 `html-starter` 或 `react-starter` 施工，内嵌纯中文 4-Tab 页面级 PRD 抽屉；重型 OpenAPI 与交接包在 Stage 6 由脚本确定性编译。
+- **算力重心理念（双端分流工程流水线 + 默认零依赖引擎）**：先由 `pm-discover` 完成 Stage 0 个性化访谈与合理性体检 → `pm-prd` 冻结 Spec-IR（含 `business_flows` 五层闭环与 `FLOW-CLOSURE-01/02` 门禁）并生成 **7 类纯中文 `.svg` 视图（`DIAG-00` 核心业务闭环流程图排第一）**→ `pm-ux` 强制执行 `ui-ux-pro-max` 落盘 Design Token 并冻结页面总账 → 按 B 端（`prototype-shell.html`）/ C 端（`mobile-shell.html`，壳内外严格隔离 + 壳外左侧「功能树」+ 顶栏「流程图」大画布 + 5+1 产品人话版「需求注释」抽屉）分 Pass 1 闭环施工 + Pass 2 独立视觉精修；重型 OpenAPI 与交接包在 Stage 6 确定性编译。
 - **先查行业库与存量基线，再动笔**：完成 Stage 0 个性化需求访谈后，运行 `pm-prd/scripts/domain_match.py "<业务关键词>"` 仅作为防呆护栏与积木参考；存量项目改版先运行 `pm-change/scripts/baseline_extract.py` 提取 `baseline.spec.yaml`。
 - **单一事实源（Spec-IR）同源编译**：Standard/Deep 档先写 `*.spec.yaml` → `spec_to_prd.py` 编译前自动运行 `spec_lint.py`（0 P0 才放行），并为所有编译产物写入源 Spec SHA256 指纹；**React 栈直接 `import spec-generated.ts` 消费 `GENERATED_PAGE_SPECS` 与 `ACCEPTED_RISKS`，单文件 HTML 同步内嵌状态机与页面规格**。
 - **人管拍板，AI 管重活（Stage 0 + 3 个拍板点）**：仅在 **Stage 0 访谈建档** 及 ① P0 范围与方案分歧、② 红队 P0 漏洞、③ Demo 验收反馈这 3 个阶段拍板点停下请 PM 决策，工程边界给默认建议并入拍板点一次确认。

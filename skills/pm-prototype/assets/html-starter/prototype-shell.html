@@ -89,10 +89,16 @@
         <span id="hdr-todo-badge" class="px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded-full text-[11px] font-semibold tabular-nums">0</span>
       </button>
 
-      <!-- 右侧实时联动 PRD 抽屉开关 -->
-      <button id="btn-toggle-prd" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center gap-1.5" title="查看与当前操作实时联动的 PRD 规格">
+      <!-- 顶部流程图快捷入口（大画布查看核心业务流程与全景图） -->
+      <button id="btn-open-flow" onclick="openPage('blueprint')" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center gap-1.5" title="查看核心业务流程图与全景视图">
+        <i data-lucide="git-branch" class="w-3.5 h-3.5 text-blue-700"></i>
+        <span class="hidden sm:inline">流程图</span>
+      </button>
+
+      <!-- 右侧实时联动需求注释抽屉开关 -->
+      <button id="btn-toggle-prd" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center gap-1.5" title="查看当前页面的产品需求注释">
         <i data-lucide="book-open" class="w-3.5 h-3.5 text-blue-700"></i>
-        <span class="hidden sm:inline">规格说明</span>
+        <span class="hidden sm:inline">需求注释</span>
       </button>
 
       <!-- 双级 RBAC 角色切换 -->
@@ -129,16 +135,16 @@
       <div id="main-content" class="flex-1 overflow-y-auto p-4 lg:p-5"></div>
     </main>
 
-    <!-- 右侧停靠式实时联动 PRD 规格抽屉（四维完整文档：页面规则/字段字典/业务规则与状态机/权限与验收） -->
+    <!-- 右侧停靠式实时联动「需求注释」抽屉（产品人话版 5 通用 + 1 按需分区） -->
     <aside id="prd-drawer" class="hidden border-l border-slate-200 bg-white flex-col shrink-0 z-20" style="width:410px;">
       <div class="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
         <div class="min-w-0">
-          <div class="font-semibold text-sm text-white truncate">页面级 PRD 规格说明书</div>
-          <div class="text-[11px] text-slate-300 truncate">随当前页面自动切换 · 点击按钮高亮</div>
+          <div class="font-semibold text-sm text-white truncate">需求注释</div>
+          <div class="text-[11px] text-slate-300 truncate">随当前页面自动切换 · 产品语言说明</div>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <button id="btn-prd-wide" class="px-2 py-1 text-[11px] rounded bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 shrink-0 whitespace-nowrap" title="切换宽屏阅读模式">宽屏</button>
-          <button id="btn-export-prd-md" class="px-2 py-1 text-[11px] rounded bg-blue-700 hover:bg-blue-600 text-white shrink-0 whitespace-nowrap">导出 MD</button>
+          <button id="btn-export-prd-md" class="px-2 py-1 text-[11px] rounded bg-blue-700 hover:bg-blue-600 text-white shrink-0 whitespace-nowrap">导出文档</button>
           <button id="btn-close-prd" class="p-1 rounded hover:bg-slate-800 text-slate-300 shrink-0">✕</button>
         </div>
       </div>
@@ -885,71 +891,60 @@
       if (!state.prdOpen) return;
       const curTab = state.prdTab || 'page';
       const tabs = [
-        { id: 'page', label: '1.页面规则' },
-        { id: 'fields', label: '2.字段字典' },
-        { id: 'biz', label: '3.规则与状态机' },
-        { id: 'rbac', label: '4.权限与验收' },
+        { id: 'page', label: '1.页面与交互' },
+        { id: 'fields', label: '2.字段与规则' },
+        { id: 'rbac', label: '3.权限与验收' },
       ];
+      const validTab = tabs.some(t => t.id === curTab) ? curTab : 'page';
       document.getElementById('prd-drawer-tabs').innerHTML = tabs.map(t => `
-        <button onclick="switchPrdTab('${t.id}')" class="px-2.5 py-1.5 rounded-t border-b-2 transition ${curTab === t.id ? 'border-blue-700 text-blue-800 font-semibold bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}">${t.label}</button>`).join('');
+        <button onclick="switchPrdTab('${t.id}')" class="px-2.5 py-1.5 rounded-t border-b-2 transition ${validTab === t.id ? 'border-blue-700 text-blue-800 font-semibold bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}">${t.label}</button>`).join('');
 
       const spec = PRD_PAGE_SPECS[state.activeTab] || { title: '当前业务页面' };
-      const relatedRules = PRD_RULES.filter(r => !r.pageId || r.pageId === state.activeTab || r.id === state.activePrdId);
+      const isValidVal = (v) => v && String(v).trim() && !['—', '-', '无', '不适用'].includes(String(v).trim());
       let html = `<div class="p-2.5 rounded-lg bg-blue-50/70 border border-blue-200">
-        <div class="flex items-center justify-between"><span class="font-semibold text-blue-900">当前页面：${esc(spec.title)}</span><button onclick="openPage('blueprint')" class="text-[11px] text-blue-700 hover:underline">查看全景视图 →</button></div>
+        <div class="flex items-center justify-between"><span class="font-semibold text-blue-900">当前页面：${esc(spec.title)}</span><button onclick="openPage('blueprint')" class="text-[11px] text-blue-700 hover:underline">查看流程图 →</button></div>
         ${spec.summary ? `<div class="text-[11px] text-slate-600 mt-1">${esc(spec.summary)}</div>` : ''}
+        ${spec.defaultState ? `<div class="text-[11px] text-blue-800 mt-1"><strong>默认展示与口径：</strong>${esc(spec.defaultState)}</div>` : ''}
       </div>`;
-      const allRisks = (typeof PRD_ACCEPTED_RISKS !== 'undefined' && Array.isArray(PRD_ACCEPTED_RISKS)) ? PRD_ACCEPTED_RISKS : [];
-      const pageRisks = allRisks.filter(r => !r.uiTarget || r.uiTarget === '全局' || r.uiTarget === state.activeTab);
-      if (pageRisks.length) {
-        html += `<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-[11px] space-y-1">
-          <div class="font-semibold text-amber-900">⚠️ 业务风险提示与后续优化建议（${pageRisks.length} 项）</div>` +
-          pageRisks.map(rk => `<div class="pt-1 border-t border-amber-200/70 first:border-t-0 first:pt-0"><div class="font-medium text-amber-950">${esc(rk.scene)}：${esc(rk.userDecision)}</div><div class="text-rose-700">风险说明：${esc(rk.risk)}</div><div class="text-slate-700">建议方案：${esc(rk.suggestion)}</div></div>`).join('') +
-        `</div>`;
-      }
 
-      if (curTab === 'page') {
+      if (validTab === 'page') {
         const actions = spec.actions || [];
-        const exceptions = spec.exceptions || (spec.errorCodes || []).map(e => ({ scene: e.scene || '业务拦截', display: e.msg, solution: e.handle }));
-        const states = spec.sevenStates || [];
+        const exceptions = (spec.exceptions || (spec.errorCodes || []).map(e => ({ scene: e.scene || '业务拦截', display: e.msg, solution: e.handle }))).filter(ex => isValidVal(ex.scene));
+        const states = (spec.sevenStates || []).filter(s => isValidVal(s.desc));
         const legacyRules = spec.pageRules || [];
         html += `<div class="space-y-2.5">
-          ${actions.length ? `<div class="font-semibold text-slate-800">1.1 操作流转（前置条件 → 后置结果 → 下一步去哪）</div>` +
+          ${actions.length ? `<div class="font-semibold text-slate-800">操作与交互规范</div>` +
             actions.map(a => `<div class="p-2.5 rounded-lg border border-slate-200 bg-white space-y-1 text-[11px]">
-              <div class="flex items-center justify-between"><strong class="text-blue-800">${esc(a.btn)}</strong><span class="text-[10px] text-slate-500">${esc(a.trigger)}</span></div>
-              <div><strong>前置条件：</strong>${esc(a.precondition || a.guard || '满足角色权限与单据状态要求')}</div>
-              <div><strong>后置结果：</strong>${esc(a.postcondition || a.result)}</div>
-              <div class="text-emerald-800 bg-emerald-50/70 px-2 py-1 rounded"><strong>下一步去哪：</strong>${esc(a.nextStep || '留在当前页刷新状态')}</div>
-              ${(a.errorDisplay || a.error || a.solution) ? `<div class="text-rose-800 bg-rose-50/70 px-2 py-1 rounded"><div><strong>异常提示：</strong>${esc(a.errorDisplay || a.error || '')}</div>${a.solution ? `<div class="text-slate-700"><strong>如何解决：</strong>${esc(a.solution)}</div>` : ''}</div>` : ''}
+              <div class="font-semibold text-blue-800">${esc(a.btn)}</div>
+              ${isValidVal(a.precondition || a.guard) ? `<div><strong>前置条件：</strong>${esc(a.precondition || a.guard)}</div>` : ''}
+              <div><strong>结果与去向：</strong>${esc(a.postcondition || a.result)}${isValidVal(a.nextStep) ? ` → ${esc(a.nextStep)}` : ''}</div>
+              ${isValidVal(a.downstreamEffect) ? `<div class="text-emerald-800 bg-emerald-50/70 px-2 py-1 rounded"><strong>联动影响：</strong>${esc(a.downstreamEffect)}</div>` : ''}
+              ${isValidVal(a.interactionNotes) ? `<div class="text-slate-600"><strong>交互细节：</strong>${esc(a.interactionNotes)}</div>` : ''}
+              ${(isValidVal(a.errorDisplay || a.error) || isValidVal(a.solution)) ? `<div class="text-rose-800 bg-rose-50/70 px-2 py-1 rounded">${isValidVal(a.errorDisplay || a.error) ? `<div><strong>异常提示：</strong>${esc(a.errorDisplay || a.error)}</div>` : ''}${isValidVal(a.solution) ? `<div class="text-slate-700"><strong>解决方案：</strong>${esc(a.solution)}</div>` : ''}</div>` : ''}
             </div>`).join('') : ''}
-          ${exceptions.length ? `<div class="font-semibold text-slate-800 pt-1">1.2 异常与边界处理方案</div>` + exceptions.map(ex => `<div class="p-2 rounded bg-amber-50/60 border border-amber-200 text-[11px] space-y-0.5"><div class="font-semibold text-amber-900">异常场景：${esc(ex.scene)}</div><div class="text-rose-700">页面显示：${esc(ex.display)}</div><div class="text-slate-700">解决方案：${esc(ex.solution)}</div></div>`).join('') : ''}
-          ${states.length ? `<div class="font-semibold text-slate-800 pt-1">1.3 页面状态兜底清单</div>` + states.map(s => `<div class="p-2 rounded bg-slate-50 border border-slate-200 text-[11px]"><strong class="text-slate-800">${esc(s.state)}：</strong>${esc(s.desc)}</div>`).join('') : ''}
+          ${exceptions.length ? `<div class="font-semibold text-slate-800 pt-1">异常场景与兜底</div>` + exceptions.map(ex => `<div class="p-2 rounded bg-amber-50/60 border border-amber-200 text-[11px] space-y-0.5"><div class="font-semibold text-amber-900">${esc(ex.scene)}</div><div class="text-rose-700">页面提示：${esc(ex.display)}</div><div class="text-slate-700">解决方案：${esc(ex.solution)}</div></div>`).join('') : ''}
+          ${states.length ? `<div class="font-semibold text-slate-800 pt-1">页面状态说明</div>` + states.map(s => `<div class="p-2 rounded bg-slate-50 border border-slate-200 text-[11px]"><strong class="text-slate-800">${esc(s.state)}：</strong>${esc(s.desc)}</div>`).join('') : ''}
           ${legacyRules.length ? `<div class="font-semibold text-slate-800 pt-1">补充交互规则</div>` + legacyRules.map((x, i) => `<div class="p-2 rounded bg-slate-50 border border-slate-200">${i + 1}. ${esc(x)}</div>`).join('') : ''}
         </div>`;
-      } else if (curTab === 'fields') {
+      } else if (validTab === 'fields') {
         const flds = spec.fields || [];
-        html += `<div class="font-semibold text-slate-800 mb-1.5">字段级数据字典（${flds.length} 项）</div>` +
-          (flds.length ? `<div class="border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]"><thead class="bg-slate-50 text-slate-500"><tr><th class="p-1.5 text-left">字段/来源</th><th class="p-1.5 text-left">类型/必填</th><th class="p-1.5 text-left">展示与校验规则</th></tr></thead><tbody>` +
-            flds.map(f => `<tr class="border-t border-slate-100"><td class="p-1.5 font-mono text-blue-800">${esc(f.name)}<div class="text-slate-600 font-sans">${esc(f.label)}</div>${f.source ? `<div class="text-[10px] text-slate-400 font-sans">来源:${esc(f.source)}</div>` : ''}</td><td class="p-1.5">${esc(f.type)}<div class="text-slate-500">${esc(f.required)}</div></td><td class="p-1.5 text-slate-700">${f.display ? `<div class="text-[10px] text-blue-700">${esc(f.display)}</div>` : ''}${esc(f.rule)}</td></tr>`).join('') +
-            `</tbody></table></div>` : '<div class="text-slate-400">暂无字段字典</div>');
-      } else if (curTab === 'biz') {
         const trs = spec.transitions || [];
-        const errs = spec.errorCodes || [];
-        html += `<div class="space-y-2.5"><div class="font-semibold text-slate-800">业务规则与状态迁移</div>` +
-          [...(spec.bizRules || []), ...(spec.stateMatrix || [])].map(x => `<div class="p-2 rounded bg-slate-50 border border-slate-200 leading-relaxed">${esc(x)}</div>`).join('') +
-          (trs.length ? `<div class="border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]"><thead class="bg-slate-50 text-slate-500"><tr><th class="p-1.5 text-left">迁移</th><th class="p-1.5 text-left">触发/岗位</th><th class="p-1.5 text-left">后置动作</th></tr></thead><tbody>` +
-            trs.map(t => `<tr class="border-t border-slate-100"><td class="p-1.5 font-mono">${esc(t.from)} → <strong>${esc(t.to)}</strong></td><td class="p-1.5">${esc(t.trigger)}<div class="text-[10px] text-slate-400">${esc(t.role || '')}</div></td><td class="p-1.5 text-slate-700">${esc(t.effect || t.guard || '')}</td></tr>`).join('') +
+        const bizList = [...(spec.bizRules || []), ...(spec.stateMatrix || [])];
+        html += `<div class="space-y-2.5">` +
+          (flds.length ? `<div class="font-semibold text-slate-800">字段与数据来源（${flds.length} 项）</div><div class="border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]"><thead class="bg-slate-50 text-slate-500"><tr><th class="p-1.5 text-left">字段名称</th><th class="p-1.5 text-left">数据来源</th><th class="p-1.5 text-left">展示与填写规则</th></tr></thead><tbody>` +
+            flds.map(f => `<tr class="border-t border-slate-100"><td class="p-1.5 font-medium text-slate-900">${esc(f.label || f.name)}<div class="text-[10px] text-slate-500">${esc(f.required || '')}</div></td><td class="p-1.5 text-slate-600">${esc(f.source || '用户输入')}</td><td class="p-1.5 text-slate-700">${f.display ? `<div class="text-[10px] text-blue-700">${esc(f.display)}</div>` : ''}${esc(f.rule || '')}</td></tr>`).join('') +
             `</tbody></table></div>` : '') +
-          (errs.length ? `<div class="font-semibold text-slate-800 pt-1">异常错误码字典</div>` + errs.map(e => `<div class="p-2 rounded bg-rose-50/60 border border-rose-200 text-[11px]"><strong class="font-mono text-rose-800">${esc(e.code)}</strong>：${esc(e.msg)}<div class="text-slate-600 mt-0.5">处理：${esc(e.handle)}</div></div>`).join('') : '') +
-          `<div class="font-semibold text-slate-800 pt-1">触发用例定位</div>` +
-          relatedRules.map(r => `<div class="p-2 rounded-lg border ${state.activePrdId === r.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200 bg-white'}"><div class="font-mono font-semibold text-blue-800">${esc(r.id)} · ${esc(r.title)}</div><div class="text-slate-600 mt-1">${esc(r.spec)}</div></div>`).join('') +
+          (bizList.length ? `<div class="font-semibold text-slate-800 pt-1">业务规则</div>` + bizList.map(x => `<div class="p-2 rounded bg-slate-50 border border-slate-200 leading-relaxed">${esc(x)}</div>`).join('') : '') +
+          (trs.length ? `<div class="font-semibold text-slate-800 pt-1">状态流转</div><div class="border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]"><thead class="bg-slate-50 text-slate-500"><tr><th class="p-1.5 text-left">状态变化</th><th class="p-1.5 text-left">触发动作</th><th class="p-1.5 text-left">流转后影响</th></tr></thead><tbody>` +
+            trs.map(t => `<tr class="border-t border-slate-100"><td class="p-1.5">${esc(t.from)} → <strong class="text-blue-700">${esc(t.to)}</strong></td><td class="p-1.5">${esc(t.trigger)}${t.role ? `<div class="text-[10px] text-slate-400">${esc(t.role)}</div>` : ''}</td><td class="p-1.5 text-slate-700">${esc(t.effect || t.guard || '')}</td></tr>`).join('') +
+            `</tbody></table></div>` : '') +
           `</div>`;
       } else {
         const rbacList = spec.rbac || spec.rbacAndAc || [];
         const acList = spec.acList || [];
-        html += `<div class="space-y-2.5"><div class="font-semibold text-slate-800">四维权限控制（菜单/数据/脱敏/制审）</div>` +
-          (rbacList.length ? rbacList.map(x => `<div class="p-2 rounded bg-slate-50 border border-slate-200 leading-relaxed">${esc(x)}</div>`).join('') : '<div class="text-slate-400">暂无权限描述</div>') +
-          (acList.length ? `<div class="font-semibold text-slate-800 pt-1">验收准则（AC Checklist）</div>` + acList.map(a => `<div class="p-2 rounded bg-emerald-50/50 border border-emerald-200 text-[11px]">☑ ${esc(a)}</div>`).join('') : '') +
+        html += `<div class="space-y-2.5">` +
+          (rbacList.length ? `<div class="font-semibold text-slate-800">可见范围与权限</div>` + rbacList.map(x => `<div class="p-2 rounded bg-slate-50 border border-slate-200 leading-relaxed">${esc(x)}</div>`).join('') : '') +
+          (acList.length ? `<div class="font-semibold text-slate-800 pt-1">验收要点</div>` + acList.map(a => `<div class="p-2 rounded bg-emerald-50/50 border border-emerald-200 text-[11px]">☑ ${esc(a)}</div>`).join('') : '') +
           `</div>`;
       }
       document.getElementById('prd-drawer-body').innerHTML = html;

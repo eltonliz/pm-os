@@ -1,9 +1,9 @@
 {
   "name": "pm-os",
-  "displayName": "PM-OS 3.3",
-  "version": "3.3.3",
+  "displayName": "PM-OS 3.4",
+  "version": "3.4.0",
   "license": "MIT",
-  "description": "PM-OS 3.3 — Spec-IR 驱动的五层一体跨平台 AI 产品经理工作流插件（Spec 确定性校验/编译 PRD+OpenAPI+TS Guard + 6 独立只读评审团[4常驻+2按需AI/合规]与可执行攻击测试 + 15 个工程级 Skills 与 27 份行业知识库/23类活跃领域 + 自动质量 Hooks + Playwright/Context7 MCP）。",
+  "description": "PM-OS 3.4 — Spec-IR 驱动的五层一体跨平台 AI 产品经理工作流插件（Spec 五层闭环校验/编译 PRD+7类SVG含核心业务流程图+OpenAPI+TS Guard + 6 独立只读评审团[4常驻+2按需AI/合规]与攻击测试 + 15 个工程级 Skills 与 28 份行业库/24类活跃领域 + 双端壳内外隔离原型[含C端功能树与产品人话需求注释] + 自动质量 Hooks + Playwright/Context7 MCP）。",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "帮我跑一套电商会员积分与退款逆分账体系的完整产品流程（Deep 档）",

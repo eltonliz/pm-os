@@ -107,7 +107,7 @@ def resolve_files(sub_dir: str, explicit_file: str = "", category_file: str = ""
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检索内置 27 份实战行业领域知识库（覆盖 23 类活跃领域）")
+    parser = argparse.ArgumentParser(description="检索内置 28 份实战行业领域知识库（覆盖 24 类活跃领域）")
     parser.add_argument("query", help="需求描述或业务关键词")
     parser.add_argument("--top", type=int, default=5, help="返回前 N 个匹配领域")
     parser.add_argument("--json", action="store_true", help="JSON 格式输出")

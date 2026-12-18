@@ -1,7 +1,7 @@
-# PM-OS 3.3 — Spec-IR 驱动的五层一体 AI 产品经理工作流插件
+# PM-OS 3.4 — Spec-IR 驱动的五层一体 AI 产品经理工作流插件
 
 > **Spec-IR 脚本零第三方 Python 依赖（内置 `yaml_lite.py`），不绑定特定工作区。**  
-> 一套 **Spec-First 工程级五层工作流插件（12 个 Commands + 6 个独立只读评审 Subagent[4常驻+2按需] + 15 个工程级 Skills & 27 份行业知识库[15深度模型+12速查卡/23类活跃领域] + 3 个质量/记忆/自升级 Hooks + Playwright/Context7 MCP）**。  
+> 一套 **Spec-First 工程级五层工作流插件（12 个 Commands + 6 个独立只读评审 Subagent[4常驻+2按需] + 15 个工程级 Skills & 28 份行业知识库[15深度模型+13速查/C端护栏卡/24类活跃领域] + 3 个质量/记忆/自升级 Hooks + Playwright/Context7 MCP）**。  
 > 适配 **Claude Code（完整 5 层原生）· Google Antigravity（原生插件）· OpenAI Codex / Cursor / Windsurf / Trae / CodeBuddy / WorkBuddy / Qoder（Skills 跨端）**。
 
 ---
@@ -21,12 +21,12 @@
 │   按需：ai-eval-reviewer(AI评测/幻觉/注入) · compliance-reviewer(行业合规) │
 ├───────────────────────────────────────────────────────────────────────────┤
 │ Layer 3: Skills（15 个 AAIF 标准工程级 Skill，按需渐进加载）                 │
-│   • 单一事实源 Spec-IR：*.spec.yaml → spec_lint.py → spec_to_prd.py       │
-│     同源编译纯中文 PRD / 6类SVG / HTML PRD / OpenAPI / TS+PrdDrawer / QA   │
+│   • 单一事实源 Spec-IR：*.spec.yaml → spec_lint.py(含五层闭环) → spec_to_prd│
+│     同源编译纯中文 PRD / 7类SVG(核心业务流程图排第一) / OpenAPI / TS / QA   │
 │   • 变更控制与防误伤：change_scope_guard.py（快照回滚 + 范围白名单锁）       │
 │   • 自动避坑与资料学习：pitfall_engine.py + doc_ingest.py（Word/Excel/PPT）│
-│   • 单文件双栈原型底座（HTML 零构建 / React 离线构建 + 完整交互套件）│
-│   • 27 份行业库（23 类活跃领域含B端与AI）+ 19 条红线断言 + AI PRD 专版模板 │
+│   • 双端壳内外隔离原型底座（B端工作台 / C端手机壳+功能树+流程图+需求注释）  │
+│   • 28 份行业库（24 类活跃领域含B端与AI）+ 19 条红线断言 + AI PRD 专版模板 │
 ├───────────────────────────────────────────────────────────────────────────┤
 │ Layer 4: Hooks（质量护栏 + 自动长久记忆快照 + 24h 自动跟版）               │
 │   • prd_guard.py：写完 PRD / *.spec.yaml 自动查占位符、Mermaid 与 spec_lint │
@@ -78,7 +78,7 @@ irm https://raw.githubusercontent.com/eltonliz/pm-os/main/install.ps1 | iex
 > **`/pm-run 帮我做一套电商会员积分与退款逆分账体系，走 Deep 档`**  
 > （不支持斜杠命令的 IDE 直接说人话即可自动激活 `pm-workflow`）
 
-AI 会自动识别新项目/存量项目及普通软件/AI 产品形态、检索 27 份行业知识库（23 类活跃领域），并只在 **3 个核心决策点** 停下来请你拍板：
+AI 会自动识别新项目/存量项目及普通软件/AI 产品形态、检索 28 份行业知识库（24 类活跃领域），并只在 **3 个核心决策点** 停下来请你拍板：
 1. **拍板点 ①**：确认 `P0` 范围（VCU 最小闭环）、本期不做清单与核心方案分歧
 2. **拍板点 ②**：`spec_lint.py` + 独立只读评审团（4 常驻 + 2 按需 AI/合规）并行挑刺完成后，对 `P0` 漏洞拍板并自动回写 `*.spec.yaml` 重编产物
 3. **拍板点 ③**：高保真原型直连 `spec-generated.ts` 并跑通冒烟 + 攻击测试后，逐条 `UC-xxx` 体验验收 → 一键导出交付包
@@ -88,7 +88,7 @@ AI 会自动识别新项目/存量项目及普通软件/AI 产品形态、检索
 | 命令 / 自然语言 | 核心能力 | 核心产物 |
 | :--- | :--- | :--- |
 | `/pm-brainstorm` / “帮我脑暴” | 5 问澄清 + 证据分级 OST + 4 视角对抗脑暴 | `docs/00-discover/` |
-| `/pm-prd` / “写份 PRD” | 检索 27 份行业库 + 区分普通/AI PRD + `spec_lint` → 编译 PRD/OpenAPI/TS/测试 | `docs/02-prd/` |
+| `/pm-prd` / “写份 PRD” | 检索 28 份行业库 + 区分普通/AI PRD + `spec_lint` → 编译 PRD/OpenAPI/TS/测试 | `docs/02-prd/` |
 | `/pm-redteam` / “拉红队挑刺” | 独立只读评审团（4常驻+2按需）攻防审查 + 生成 Playwright/Pytest 攻击测试 | `docs/03-redteam/` |
 | `/pm-prototype` / “做成能点的原型” | React+Tailwind（可选 Vue3 / FastAPI），直连 `spec-generated.ts` 与 `[?]` 验收卡 | `prototype/` |
 | `/pm-qa` / “模拟人工测试 / 测一遍原型” | Playwright 真浏览器 6 项冒烟 + 探索性真人乱点剧本（狂点/脏数据/弱网/截图留证） | `docs/05-demo/` |
@@ -119,13 +119,13 @@ AI 会自动识别新项目/存量项目及普通软件/AI 产品形态、检索
 2. **普通软件 & AI 产品双轨 PRD 模板**：除 Quick/Standard/Deep 三档外，内置 AI 产品专版 `prd-ai-template.md` 与 `ai_spec` 工程区块（模型路由降级、RAG 检索权限、Agent 工具确认、Token SLA 与数据飞轮），兼顾大厂跨团队治理与研发可编码细节。
 3. **Brownfield 存量改版不靠肉眼猜**：`baseline_extract.py` 自动扫描 OpenAPI / SQL DDL / Prisma / TS Interface / 路由与 `data-uc` 生成存量基线（复杂 Java/Go 存量项目配合 `pm-domain-learn` 人工语义补全），`spec_diff.py` 精确算出影响半径与 `LIGHT/STANDARD/HEAVY` 变更定级。
 4. **真·独立 6 角色评审团（4 常驻 + 2 按需）+ 可执行攻击测试**：4 个常驻只读 Subagent + 2 个按需专家（`ai-eval-reviewer` AI 评测安全官、`compliance-reviewer` 行业合规审计官）隔离上下文输出 5 要素漏洞清单，并由 `gen_attack_tests.py` 编译 Playwright 与 Pytest 攻击代码去打原型（需本机启动原型前后端与 Node.js/Playwright 环境）。
-5. **27 份行业知识库（23 类活跃领域：15 份深度建模库 + 12 份行业避坑速查卡）+ 核心引擎零 Python 依赖**：内置 `yaml_lite.py`，Spec 校验与编译脚本仅需系统 Python 3 即可运行。
+5. **28 份行业知识库（24 类活跃领域：15 份深度建模库 + 13 份行业避坑与 C 端护栏卡）+ 核心引擎零 Python 依赖**：内置 `yaml_lite.py`，Spec 校验与编译脚本仅需系统 Python 3 即可运行。
 
 ---
 
 ## 📚 完整说明文档
 
-- **[产品经理使用手册 (`docs/USER-GUIDE.md`)](./docs/USER-GUIDE.md)**：全平台安装、Quick/Standard/Deep/AI 实战对话模板、Spec-IR 流水线与 27 份行业库（23 类活跃领域）速查。
+- **[产品经理使用手册 (`docs/USER-GUIDE.md`)](./docs/USER-GUIDE.md)**：全平台安装、Quick/Standard/Deep/AI 实战对话模板、Spec-IR 流水线与 28 份行业库（24 类活跃领域）速查。
 - **[五层架构与团队扩展指南 (`docs/ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)**：Spec-IR 编译器架构、双端自动 Lint Hook 原理、CI 回归与二次定制手册。
 - **[GitHub 互补开源插件与 MCP 清单 (`ecosystem/github-plugins.md`)](./ecosystem/github-plugins.md)**：如何叠加社区工具与 MCP。
 

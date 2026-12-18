@@ -114,7 +114,60 @@ def test_yaml_and_spec_negative_gates() -> None:
         )
         mr = spec_lint.lint_spec(mp)
         assert any(f["code"] == "DOM-PAY-02" and "ENT_REFUND" in f["location"] for f in mr.findings), mr.findings
-    print("  [PASS] Negative gates (yaml_lite strict, schema, completeness, no false domain trigger, per-entity idem)")
+        # 6. Business closure gate (FLOW-CLOSURE-01 broken target P0 & FLOW-CLOSURE-02 archive cascade P1)
+        bp = tdir / "broken_flow.spec.yaml"
+        bp.write_text(
+            "meta:\n  id: FLOW-BAD\n  title: 断链测试\n  tier: Standard\n"
+            "entities:\n"
+            "  - id: ENT_ACC\n    name: 支付账户\n    fields:\n      - name: account_id\n        type: string\n      - name: is_archived\n        type: boolean\n"
+            "  - id: ENT_RULE\n    name: 周期规则\n    fields:\n      - name: account_id\n        type: string\n"
+            "use_cases:\n  - id: UC-1\n    title: 新建规则\n"
+            "business_rules:\n  - id: BR-1\n    rule: 仅校验名称不为空\n"
+            "business_flows:\n"
+            "  - id: FLOW-001\n    name: 测试流程\n    steps:\n"
+            "      - id: S1\n        label: 发起\n        kind: start\n        next: [S_MISSING]\n"
+            "      - id: S2\n        label: 结束\n        kind: end\n",
+            encoding="utf-8",
+        )
+        br = spec_lint.lint_spec(bp)
+        assert any(f["code"] == "FLOW-CLOSURE-01" and f["severity"] == "P0" for f in br.findings), br.findings
+        assert any(f["code"] == "FLOW-CLOSURE-02" for f in br.findings), br.findings
+
+        # 7. Mobile-shell prototype gate: mobile-shell.html passes clean & missing tree triggers PROTO-TREE-01
+        mob_spec = tdir / "mobile.spec.yaml"
+        mob_spec.write_text(
+            "meta:\n  id: MOB-1\n  title: 轻记小程序\n  tier: Standard\n"
+            "  systems:\n    - id: SYS_MP\n      name: 小程序\n      terminal: MINIPROGRAM\n"
+            "entities:\n  - id: ENT_NOTE\n    name: 记录\n"
+            "use_cases:\n  - id: UC-001\n    priority: P0\n    title: 记一笔\n    ui_target: home\n"
+            "    exceptions:\n"
+            "      - category: data\n        scenario: 金额为空\n        user_message: 请输入金额\n        handling: 拦截\n"
+            "      - category: concurrency\n        scenario: 连点提交\n        user_message: 处理中\n        handling: 防重\n"
+            "      - category: permission\n        scenario: 未登录\n        user_message: 请先登录\n        handling: 拦截\n"
+            "business_rules:\n  - id: BR-1\n    rule: 金额大于零\n",
+            encoding="utf-8",
+        )
+        mob_proto = tdir / "mob_proto"
+        mob_proto.mkdir()
+        shutil.copy(
+            ROOT / "skills" / "pm-prototype" / "assets" / "html-starter" / "mobile-shell.html",
+            mob_proto / "index.html",
+        )
+        raw_mob = (mob_proto / "index.html").read_text(encoding="utf-8").replace("__PROJECT_TITLE__", "轻记小程序")
+        (mob_proto / "index.html").write_text(raw_mob, encoding="utf-8")
+        mr_ok = spec_lint.lint_spec(mob_spec, proto_dir=mob_proto)
+        assert mr_ok.p0_count == 0 and mr_ok.p1_count == 0, f"mobile-shell.html lint issues: {mr_ok.findings}"
+
+        bad_mob = tdir / "bad_mob"
+        bad_mob.mkdir()
+        (bad_mob / "index.html").write_text(
+            "<!DOCTYPE html><html><body><main><button data-uc='UC-001'>记一笔</button><div>拍板点 ① 盲区扫描</div></main></body></html>",
+            encoding="utf-8",
+        )
+        mr_bad = spec_lint.lint_spec(mob_spec, proto_dir=bad_mob)
+        bad_codes = {f["code"] for f in mr_bad.findings}
+        assert "PROTO-TREE-01" in bad_codes and "PROTO-LANG-01" in bad_codes, mr_bad.findings
+    print("  [PASS] Negative gates (yaml_lite strict, schema, closure, mobile shell, no false domain trigger, per-entity idem)")
 
 
 def test_official_specs_and_attack_tests() -> None:
@@ -134,7 +187,8 @@ def test_official_specs_and_attack_tests() -> None:
                  str(sp), "-o", str(out_md), "--diagrams-dir", str(diag_dir)],
                 check=True, stdout=subprocess.DEVNULL,
             )
-            assert len(list(diag_dir.glob("*.svg"))) == 6
+            assert len(list(diag_dir.glob("*.svg"))) == 7
+            assert (diag_dir / "00-DIAG-00-核心业务闭环流程图.svg").exists(), "Missing DIAG-00 core business flowchart"
             pw_out = tdir / f"{sp.stem}.spec.ts"
             py_out = tdir / f"test_{sp.stem.replace('-', '_')}.py"
             subprocess.run(
