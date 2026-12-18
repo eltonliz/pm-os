@@ -392,13 +392,14 @@
     </div>`;
 
     if (state.noteTab === 'overview') {
+      const okVal = (v) => v && String(v).trim() && !['—', '-', '无', '不适用'].includes(String(v).trim());
       if ((sp.actions || []).length) {
         html += `<div class="sec"><div class="sec-h">操作与交互规范</div>` + sp.actions.map((a) => `<div class="ncard">
           <div style="font-weight:700;color:#1D4ED8;">${esc(a.btn)}</div>
-          ${a.precondition ? `<div class="kv-line"><b>前置条件：</b>${esc(a.precondition)}</div>` : ''}
-          ${a.result ? `<div class="kv-line"><b>结果与去向：</b>${esc(a.result)}${a.nextStep ? ` → ${esc(a.nextStep)}` : ''}</div>` : ''}
-          ${a.downstreamEffect ? `<div class="kv-line" style="color:#047857;"><b>联动影响：</b>${esc(a.downstreamEffect)}</div>` : ''}
-          ${a.interactionNotes ? `<div class="kv-line"><b>交互细节：</b>${esc(a.interactionNotes)}</div>` : ''}
+          ${okVal(a.precondition) ? `<div class="kv-line"><b>前置条件：</b>${esc(a.precondition)}</div>` : ''}
+          ${okVal(a.result) ? `<div class="kv-line"><b>结果与去向：</b>${esc(a.result)}${okVal(a.nextStep) ? ` → ${esc(a.nextStep)}` : ''}</div>` : ''}
+          ${okVal(a.downstreamEffect) ? `<div class="kv-line" style="color:#047857;"><b>联动影响：</b>${esc(a.downstreamEffect)}</div>` : ''}
+          ${okVal(a.interactionNotes) ? `<div class="kv-line"><b>交互细节：</b>${esc(a.interactionNotes)}</div>` : ''}
         </div>`).join('') + `</div>`;
       }
       if ((sp.exceptions || []).length) {
