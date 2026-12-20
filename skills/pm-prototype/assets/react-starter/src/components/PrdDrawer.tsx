@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 
 export interface PrdActionItem {
+  ucId?: string;
   btn: string;
   trigger?: string;
   precondition?: string;
@@ -69,6 +70,9 @@ export interface PrdRoleMeta {
   scopeAccess?: string;
   maskCost?: boolean;
   allowedPages?: string[];
+  canCreate?: boolean;
+  canReview?: boolean;
+  ownerName?: string;
 }
 
 export interface PrdAcceptedRiskItem {
@@ -125,6 +129,18 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
       // ignore storage quota error
     }
   }, [checks]);
+
+  useEffect(() => {
+    if (!open || !activeUcId) return;
+    setTab('page');
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`prd-action-${activeUcId}`);
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [activeUcId, activePageId, open]);
 
   if (!open) return null;
 
@@ -292,7 +308,16 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
               <div className="space-y-2">
                 <div className="font-semibold text-slate-800">1.1 操作流转（前置条件 → 后置结果 → 下一步去哪）</div>
                 {spec.actions.map((a, idx) => (
-                  <div key={idx} className="p-2.5 rounded-lg border border-slate-200 bg-white space-y-1.5">
+                  <div
+                    key={idx}
+                    id={a.ucId ? `prd-action-${a.ucId}` : undefined}
+                    data-active-uc={a.ucId || undefined}
+                    className={`p-2.5 rounded-lg border space-y-1.5 ${
+                      activeUcId && a.ucId === activeUcId
+                        ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-200'
+                        : 'border-slate-200 bg-white'
+                    }`}
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-blue-800">{a.btn}</span>
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{a.trigger}</span>
@@ -428,7 +453,7 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
                   onClick={() => onNavigate('blueprint')}
                   className="text-[11px] text-blue-700 hover:underline"
                 >
-                  查看六类全景图 →
+                  查看七类全景图 →
                 </button>
               )}
             </div>

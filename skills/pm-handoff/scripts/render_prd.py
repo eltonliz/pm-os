@@ -20,6 +20,37 @@ from typing import List, Tuple
 SAFE_REL_URL_RE = re.compile(r"^[A-Za-z0-9_.-]+(?:[/?#][^\s]*)?$")
 UNSAFE_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 BADGE_ID_CODE_RE = re.compile(r"^(?:UC|BR|FR|EVT|US|SM|ENT|DM|ROLE)[-_][A-Za-z0-9_-]+$")
+_SVG_INSTANCE_SEQ = 0
+
+
+def _next_svg_prefix() -> str:
+    global _SVG_INSTANCE_SEQ
+    _SVG_INSTANCE_SEQ += 1
+    return f"svg{_SVG_INSTANCE_SEQ}_"
+
+
+def _namespace_svg_ids(svg: str) -> str:
+    """为每份内联 SVG 的 id 与 url(#id)/href=\"#id\" 引用注入唯一实例前缀，避免 DOM ID 冲突。"""
+    prefix = _next_svg_prefix()
+    old_ids: List[str] = []
+    for m in re.finditer(r"(?<![A-Za-z0-9_-])id\s*=\s*([\"'])(.*?)\1", svg):
+        old = m.group(2)
+        if old and old not in old_ids:
+            old_ids.append(old)
+    for old in old_ids:
+        new = prefix + old
+        svg = re.sub(
+            r"((?<![A-Za-z0-9_-])id\s*=\s*)([\"'])" + re.escape(old) + r"\2",
+            lambda mm: f"{mm.group(1)}{mm.group(2)}{new}{mm.group(2)}",
+            svg,
+        )
+        svg = svg.replace(f"url(#{old})", f"url(#{new})")
+        svg = re.sub(
+            r"((?:xlink:)?href\s*=\s*)([\"'])#" + re.escape(old) + r"\2",
+            lambda mm: f"{mm.group(1)}{mm.group(2)}#{new}{mm.group(2)}",
+            svg,
+        )
+    return svg
 
 
 def _is_safe_url(url: str) -> bool:
@@ -71,19 +102,19 @@ def md_inline(text: str, base_dir: Path | None = None, diagrams_dir: Path | None
             return stash(html.escape(alt_raw or "[image]"))
         if url_raw.lower().endswith(".svg") and not url_raw.lower().startswith(("http://", "https://")):
             cand_paths: List[Path] = []
-            clean_rel = url_raw.lstrip("./")
             if base_dir:
-                cand_paths.append((base_dir / clean_rel).resolve())
+                cand_paths.append((base_dir / url_raw).resolve())
             if diagrams_dir:
-                cand_paths.append((diagrams_dir / Path(clean_rel).name).resolve())
+                cand_paths.append((diagrams_dir / Path(url_raw).name).resolve())
             for cp in cand_paths:
                 if cp.is_file():
                     raw_svg = cp.read_text(encoding="utf-8", errors="ignore")
                     m_svg = re.search(r"(<svg\b[\s\S]*?</svg>)", raw_svg, flags=re.IGNORECASE)
                     if m_svg:
+                        svg_instance = _namespace_svg_ids(m_svg.group(1))
                         return stash(
                             f'<div class="inline-svg-box" style="margin:14px 0;padding:12px;background:#fff;border:1px solid var(--border);border-radius:10px;overflow-x:auto;">'
-                            f'{m_svg.group(1)}</div>'
+                            f'{svg_instance}</div>'
                         )
         safe_src = html.escape(url_raw, quote=True)
         safe_alt = html.escape(alt_raw, quote=True)
@@ -146,7 +177,12 @@ def split_table_row(line: str) -> List[str]:
     return cells
 
 
-def render_list_block(lines: List[str], start: int) -> Tuple[str, int]:
+def render_list_block(
+    lines: List[str],
+    start: int,
+    base_dir: Path | None = None,
+    diagrams_dir: Path | None = None,
+) -> Tuple[str, int]:
     """支持缩进嵌套的有序/无序列表渲染。"""
     n = len(lines)
     i = start
@@ -184,7 +220,7 @@ def render_list_block(lines: List[str], start: int) -> Tuple[str, int]:
                 _, prev_tag = stack.pop()
                 html_parts.append(f"</{prev_tag}><{tag}>")
                 stack.append((indent, tag))
-        html_parts.append(f"<li>{md_inline(content)}</li>")
+        html_parts.append(f"<li>{md_inline(content, base_dir=base_dir, diagrams_dir=diagrams_dir)}</li>")
 
     while stack:
         _, prev_tag = stack.pop()
@@ -207,8 +243,13 @@ def markdown_to_html(
         line = lines[i]
         stripped = line.strip()
 
-        if stripped in ("<details>", "</details>") or (stripped.startswith("<summary>") and stripped.endswith("</summary>")):
+        if stripped in ("<details>", "</details>"):
             out.append(stripped)
+            i += 1
+            continue
+        if stripped.lower().startswith("<summary>") and stripped.lower().endswith("</summary>"):
+            summary_inner = stripped[len("<summary>"):-len("</summary>")]
+            out.append(f"<summary>{html.escape(summary_inner, quote=False)}</summary>")
             i += 1
             continue
 
@@ -238,7 +279,7 @@ def markdown_to_html(
             hid = f"sec-{h_idx}"
             if lvl <= 3:
                 toc.append((lvl, hid, _clean_toc_title(title)))
-            out.append(f'<h{lvl} id="{hid}">{md_inline(title)}</h{lvl}>')
+            out.append(f'<h{lvl} id="{hid}">{md_inline(title, base_dir=base_dir, diagrams_dir=diagrams_dir)}</h{lvl}>')
             i += 1
             continue
 
@@ -260,8 +301,8 @@ def markdown_to_html(
                     r = r[:col_count]
                 rows.append(r)
                 i += 1
-            th = "".join(f"<th>{md_inline(h)}</th>" for h in headers)
-            tbody = "".join("<tr>" + "".join(f"<td>{md_inline(c)}</td>" for c in r) + "</tr>" for r in rows)
+            th = "".join(f"<th>{md_inline(h, base_dir=base_dir, diagrams_dir=diagrams_dir)}</th>" for h in headers)
+            tbody = "".join("<tr>" + "".join(f"<td>{md_inline(c, base_dir=base_dir, diagrams_dir=diagrams_dir)}</td>" for c in r) + "</tr>" for r in rows)
             out.append(f'<div class="table-wrap"><table><thead><tr>{th}</tr></thead><tbody>{tbody}</tbody></table></div>')
             continue
 
@@ -270,11 +311,11 @@ def markdown_to_html(
             while i < n and lines[i].strip().startswith(">"):
                 qs.append(lines[i].strip().lstrip(">").strip())
                 i += 1
-            out.append(f"<blockquote>{'<br/>'.join(md_inline(x) for x in qs)}</blockquote>")
+            out.append(f"<blockquote>{'<br/>'.join(md_inline(x, base_dir=base_dir, diagrams_dir=diagrams_dir) for x in qs)}</blockquote>")
             continue
 
         if re.match(r"^\s*(?:[-*+]|\d+\.)\s+", line):
-            list_html, i = render_list_block(lines, i)
+            list_html, i = render_list_block(lines, i, base_dir=base_dir, diagrams_dir=diagrams_dir)
             out.append(list_html)
             continue
 
@@ -306,7 +347,7 @@ def _load_embedded_diagrams(diagrams_dir: Path | None) -> str:
         if not svg_m:
             continue
         clean_title = re.sub(r"^\d+-DIAG-\d+-", "", fp.stem)
-        cards.append((fp.stem, clean_title or fp.stem, svg_m.group(1)))
+        cards.append((fp.stem, clean_title or fp.stem, _namespace_svg_ids(svg_m.group(1))))
         seen_stems.add(fp.stem)
     for fp in sorted(diagrams_dir.glob("*.html")):
         if fp.stem in seen_stems:
@@ -317,7 +358,7 @@ def _load_embedded_diagrams(diagrams_dir: Path | None) -> str:
             continue
         h1_m = re.search(r"<h1[^>]*>(.*?)</h1>", raw, flags=re.IGNORECASE | re.DOTALL)
         title_txt = re.sub(r"<[^>]+>", "", h1_m.group(1)).strip() if h1_m else fp.stem
-        cards.append((fp.stem, title_txt, svg_m.group(1)))
+        cards.append((fp.stem, title_txt, _namespace_svg_ids(svg_m.group(1))))
     if not cards:
         return ""
     tab_btns = "\n".join(
@@ -333,7 +374,7 @@ def _load_embedded_diagrams(diagrams_dir: Path | None) -> str:
     return (
         '<section id="diag-gallery" style="margin:20px 0 28px;padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--surface);">'
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">'
-        '<strong style="font-size:15px;">六类核心业务与架构矢量图（离线直显）</strong>'
+        '<strong style="font-size:15px;">七类核心业务与架构矢量图（离线直显）</strong>'
         f'<div>{tab_btns}</div></div>{panels}</section>'
     )
 
@@ -360,6 +401,9 @@ def main() -> int:
     elif (out_path.parent.parent / "02-prd" / "diagrams").is_dir():
         diag_dir = out_path.parent.parent / "02-prd" / "diagrams"
 
+    # 一次渲染内从头编号，保证画廊与正文每次内联 SVG 的实例前缀全局唯一且输出可复现。
+    global _SVG_INSTANCE_SEQ
+    _SVG_INSTANCE_SEQ = 0
     diagrams_html = _load_embedded_diagrams(diag_dir)
     body_html, toc = markdown_to_html(src.read_text(encoding="utf-8"), base_dir=src.parent, diagrams_dir=diag_dir)
     doc_title = args.title or (toc[0][2] if toc else src.stem)
@@ -422,7 +466,12 @@ def main() -> int:
   details {{ margin: 10px 0 18px; padding: 10px 14px; background: var(--surface); border: 1px dashed var(--border); border-radius: 8px; }}
   details summary {{ cursor: pointer; font-size: 12px; color: var(--muted); font-weight: 600; }}
   @media (max-width: 860px) {{ aside {{ display: none; }} main {{ padding: 20px; }} }}
-  @media print {{ aside, .topbar .actions {{ display: none !important; }} main {{ max-width: 100%; padding: 0; }} }}
+  @media print {{
+    aside, .topbar .actions, .diag-tab {{ display: none !important; }}
+    main {{ max-width: 100%; padding: 0; }}
+    .diag-panel {{ display: block !important; break-inside: avoid; margin-bottom: 18px; }}
+    details {{ break-inside: avoid; }}
+  }}
 </style>
 </head>
 <body>

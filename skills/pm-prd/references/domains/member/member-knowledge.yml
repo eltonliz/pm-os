@@ -192,6 +192,8 @@ state_machines:
   # ========== 会员等级状态机 ==========
   member_tier_state_machine:
     entity: "会员等级"
+    initial: "普通"
+    terminals: ["钻石"]
     states: ["普通", "银卡", "金卡", "钻石"]
     time_driven_states:
       - state: "金卡"
@@ -217,6 +219,12 @@ state_machines:
         operator: "系统自动定时任务"
         precondition: "预降级预警已发+缓冲期已过"
         postaction: "回收金卡权益+降级通知"
+      - from: "金卡"
+        to: "钻石"
+        trigger: "成长值达到钻石阈值"
+        operator: "系统自动"
+        precondition: "成长值≥钻石阈值"
+        postaction: "发放钻石权益+升级通知"
     linked_state_machines:
       - source_entity: "会员等级SM"
         source_transition: "金卡→银卡(降级)"
@@ -234,7 +242,9 @@ state_machines:
   # ========== 活跃度状态机（时间驱动核心） ==========
   member_activity_state_machine:
     entity: "会员活跃度"
-    states: ["高活跃", "活跃", "一般", "低活跃", "流失风险", "已流失"]
+    initial: "高活跃"
+    terminals: ["已注销"]
+    states: ["高活跃", "活跃", "一般", "低活跃", "流失风险", "已流失", "已注销"]
     time_driven_states:
       - state: "活跃"
         trigger_window: "30天无活跃操作"
@@ -261,11 +271,43 @@ state_machines:
         operator: "系统自动"
         precondition: "用户完成召回活动/重新登录消费"
         postaction: "恢复活跃状态+发放回归礼包"
+      - from: "活跃"
+        to: "一般"
+        trigger: "活跃度下降至一般档"
+        operator: "系统自动定时任务"
+        precondition: "30天内活跃频次低于阈值"
+        postaction: "进入一般活跃观察"
+      - from: "一般"
+        to: "低活跃"
+        trigger: "30天无活跃操作"
+        operator: "系统自动定时任务"
+        precondition: "活跃窗口达到30天"
+        postaction: "发送流失预警通知"
+      - from: "低活跃"
+        to: "流失风险"
+        trigger: "60天无活跃操作"
+        operator: "系统自动定时任务"
+        precondition: "活跃窗口达到60天"
+        postaction: "发送召回优惠"
+      - from: "流失风险"
+        to: "已流失"
+        trigger: "90天无活跃操作"
+        operator: "系统自动定时任务"
+        precondition: "活跃窗口达到90天"
+        postaction: "标记已流失+触发召回活动"
+      - from: "已流失"
+        to: "已注销"
+        trigger: "长期注销申请或沉默账户清理"
+        operator: "系统自动"
+        precondition: "用户确认注销或法务清理期届满"
+        postaction: "归档活跃度记录并关闭账户"
     key_insight: "活跃度6档是典型时间驱动状态机——触发条件是时间窗口而非操作事件"
 
   # ========== 权益状态机 ==========
   benefit_state_machine:
     entity: "会员权益"
+    initial: "待生效"
+    terminals: ["已使用", "已过期", "已回收"]
     states: ["待生效", "生效中", "已使用", "已过期", "已回收"]
     time_driven_states:
       - state: "生效中"
@@ -285,6 +327,18 @@ state_machines:
         operator: "系统自动"
         precondition: "等级降级或违规判定"
         postaction: "回收权益+预警通知"
+      - from: "生效中"
+        to: "已使用"
+        trigger: "权益核销成功"
+        operator: "系统自动"
+        precondition: "在有效期内且额度充足"
+        postaction: "记录核销流水并通知用户"
+      - from: "生效中"
+        to: "已过期"
+        trigger: "到达权益有效期"
+        operator: "系统自动定时任务"
+        precondition: "有效期到期未使用"
+        postaction: "清理权益并发送过期通知"
 
 # ============================================================
 # 模块3: 数据实体（data_entities）
@@ -419,4 +473,3 @@ industry_standards:
     reference: "正面×逆向联动矩阵"
     example: "订单支付成功→积分/成长值/权益三联动发放；订单退款→三联动逆向扣减"
     principle: "正向事件和逆向事件必须成对定义联动动作，防止套利"
-

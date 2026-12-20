@@ -1,7 +1,17 @@
 # ============================================
 # PM-OS 3.0 人机拍板确认协议
 # ============================================
-version: "3.0.0"
+version: "3.4.0"
+
+stage0_questionnaire:
+  count: "3~4 道单选/多选题（禁止开场拷问北极星指标 / 止损线 / 研发人力）"
+  interface: "Antigravity 用 ask_question，Claude Code 用 AskUserQuestion；原生选项自动附带「其他」自由输入，禁止在 options 中重复手写其他"
+  flow: "先问定制模式、痛点、核心玩法与业务边界；指标由 AI 反推建议值后带到拍板点 ① 确认"
+
+accepted_risks_protocol:
+  when: "用户已了解风险但仍明确拍板按当前口径推进时"
+  record: "写入 *.spec.yaml 的 meta.accepted_risks：scene / user_decision / risk / suggestion / ui_target"
+  display: "主 PRD 顶部展示；B 端原型右侧 PrdDrawer 展示；C 端手机壳内严禁展示，仅在壳外顶栏「更多 → 范围与边界」弹窗展示"
 
 when_to_stop:
   - "存在 2 个及以上互斥业务方案且影响范围/成本/风控差异显著"

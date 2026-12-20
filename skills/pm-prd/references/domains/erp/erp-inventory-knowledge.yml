@@ -383,6 +383,8 @@ state_machines:
   purchase_order:
     entity: "采购单"
     description: "采购单全生命周期状态（审核/发货/收货三维状态）"
+    initial: "待审核"
+    terminals: ["归档", "作废"]
     states: ["待审核", "已确认", "部分发货", "已发货", "部分收货", "已收货", "完成", "作废", "归档"]
     transitions:
       - from: "待审核"
@@ -397,7 +399,13 @@ state_machines:
         operator: "供应商/系统同步"
         precondition: "审核生效"
         postaction: "发货数量记录"
-      - from: "已确认/部分发货"
+      - from: "已确认"
+        to: "已发货"
+        trigger: "供应商发货(全部)"
+        operator: "供应商/系统同步"
+        precondition: "剩余全部发出"
+        postaction: "可生成入库单"
+      - from: "部分发货"
         to: "已发货"
         trigger: "供应商发货(全部)"
         operator: "供应商/系统同步"
@@ -421,7 +429,43 @@ state_machines:
         operator: "系统自动"
         precondition: "全部入库"
         postaction: "单据锁定不可修改"
-      - from: "待审核/已确认/部分发货/已发货/部分收货/已收货"
+      - from: "完成"
+        to: "归档"
+        trigger: "财务结算完成后归档"
+        operator: "系统自动"
+        precondition: "采购单已结算"
+        postaction: "只读归档并保留审计快照"
+      - from: "待审核"
+        to: "作废"
+        trigger: "作废操作"
+        operator: "采购员"
+        precondition: "未完成"
+        postaction: "单据失效"
+      - from: "已确认"
+        to: "作废"
+        trigger: "作废操作"
+        operator: "采购员"
+        precondition: "未完成"
+        postaction: "单据失效"
+      - from: "部分发货"
+        to: "作废"
+        trigger: "作废操作"
+        operator: "采购员"
+        precondition: "未完成"
+        postaction: "单据失效"
+      - from: "已发货"
+        to: "作废"
+        trigger: "作废操作"
+        operator: "采购员"
+        precondition: "未完成"
+        postaction: "单据失效"
+      - from: "部分收货"
+        to: "作废"
+        trigger: "作废操作"
+        operator: "采购员"
+        precondition: "未完成"
+        postaction: "单据失效"
+      - from: "已收货"
         to: "作废"
         trigger: "作废操作"
         operator: "采购员"
@@ -451,7 +495,9 @@ state_machines:
   stock_transfer:
     entity: "库存调拨单"
     description: "调拨单状态（仓内/跨仓流程差异）"
-    states: ["草拟", "待发货", "调拨中", "完成", "取消"]
+    initial: "草拟"
+    terminals: ["完成", "取消", "已红冲"]
+    states: ["草拟", "待发货", "调拨中", "完成", "取消", "已红冲"]
     transitions:
       - from: "草拟"
         to: "待发货"
@@ -490,7 +536,7 @@ state_machines:
         precondition: "直接取消"
         postaction: "无库存变动"
       - from: "调拨中"
-        to: "完成+红冲"
+        to: "已红冲"
         trigger: "取消(调拨中)"
         operator: "调出仓仓管"
         precondition: "货物已发出需退回"
@@ -509,6 +555,8 @@ state_machines:
   stock_lock:
     entity: "商品库存锁定单"
     description: "库存锁定单状态（锁定→解锁生命周期）"
+    initial: "锁定中"
+    terminals: ["已解锁"]
     states: ["锁定中", "已解锁"]
     transitions:
       - from: "锁定中"

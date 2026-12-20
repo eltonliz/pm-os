@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# PM-OS 3.3 一键安装脚本（macOS / Linux）
+# PM-OS 3.4 一键安装脚本（macOS / Linux）
 # 支持所有主流 AI IDE 从 GitHub 或本地源码安装 Skills（Claude Code 同步安装 Commands + Subagents）。
 # 如需完整 5 层原生插件（含 Hooks + MCP），请使用 /plugin install 或 agy plugin install。
 #
@@ -45,6 +45,7 @@ PM_OS_SKILLS=(
   "pm-discover"
   "pm-domain-learn"
   "pm-handoff"
+  "pm-launch"
   "pm-memory"
   "pm-pitfalls"
   "pm-plan"
@@ -61,6 +62,7 @@ PM_OS_COMMANDS=(
   "pm-change.md"
   "pm-handoff.md"
   "pm-learn.md"
+  "pm-launch.md"
   "pm-pitfalls.md"
   "pm-prd.md"
   "pm-prototype.md"
@@ -103,7 +105,7 @@ IDE_DIRS=(
 )
 
 if [ "$UNINSTALL" = true ]; then
-  echo "🧹 正在卸载 PM-OS 3.3 已安装的 Skills / Commands / Subagents..."
+  echo "🧹 正在卸载 PM-OS 3.4 已安装的 Skills / Commands / Subagents..."
   for i in "${!IDE_DIRS[@]}"; do
     dir="${IDE_DIRS[$i]}"
     label="${IDE_LABELS[$i]}"
@@ -134,6 +136,14 @@ if [ "$UNINSTALL" = true ]; then
       fi
     fi
   done
+  if [ -d "$HOME/.pm-os-updater" ]; then
+    if [ "$DRY_RUN" = true ]; then
+      echo "   [dry-run] 将删除 $HOME/.pm-os-updater"
+    else
+      rm -rf "$HOME/.pm-os-updater"
+      echo "   ✅ 已清理 $HOME/.pm-os-updater"
+    fi
+  fi
   echo "🎉 卸载完成。"
   exit 0
 fi
@@ -200,12 +210,21 @@ install_to_dir() {
     cp -R "$SRC_SKILLS/$s" "$target_dir/$s"
     find "$target_dir/$s" \( -name '.DS_Store' -o -name '__pycache__' \) -exec rm -rf {} + 2>/dev/null || true
   done
+  # 跨端安装没有仓库根 scripts/，把避坑引擎复制到技能内部供 spec_lint / pm-pitfalls 定位。
+  if [ -f "$SRC_ROOT/scripts/pitfall_engine.py" ]; then
+    for s in pm-prd pm-pitfalls; do
+      if [ -d "$target_dir/$s" ]; then
+        mkdir -p "$target_dir/$s/scripts"
+        cp "$SRC_ROOT/scripts/pitfall_engine.py" "$target_dir/$s/scripts/pitfall_engine.py"
+      fi
+    done
+  fi
   find "$target_dir" -path '*/scripts/*.py' -exec chmod +x {} + 2>/dev/null || true
   echo "   ✅ ${label} → ${target_dir} (${#SKILL_LIST[@]} skills)"
 }
 
 echo ""
-echo "🚀 正在安装 PM-OS 3.3 跨端核心套件（${#SKILL_LIST[@]} Skills；Claude Code 同步 Commands + Subagents）..."
+echo "🚀 正在安装 PM-OS 3.4 跨端核心套件（${#SKILL_LIST[@]} Skills；Claude Code 同步 Commands + Subagents）..."
 for i in "${!IDE_DIRS[@]}"; do
   install_to_dir "${IDE_LABELS[$i]}" "${IDE_DIRS[$i]}"
 done

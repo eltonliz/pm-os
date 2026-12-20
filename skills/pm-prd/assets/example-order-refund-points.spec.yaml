@@ -18,6 +18,10 @@ meta:
   out_of_scope:
     - "跨境外币多币种汇率差价结算（二期规划）"
     - "线下门店 POS 现金退款场景"
+  rollout:
+    feature_flag: "refund_points_v2_enabled"
+    legacy_migration: "上线前在途旧单沿用 v1 结算逻辑，新单按 10%→50%→100% 灰度切入 v2"
+    rollback_plan: "关闭 feature_flag 后 1 分钟内新请求切回旧链路，已落库新流水只读兼容"
 
 roles:
   - id: "ROLE_BUYER"
@@ -38,6 +42,12 @@ roles:
     data_scope: "全量"
     sensitive_masking: "全量审计留痕"
     approval_separation: "严格遵循资金三权分离（操作/审核/对账分离）"
+  - id: "ROLE_CUSTOMER_SERVICE"
+    name: "售后客服专员"
+    permissions: ["查询退款单", "人工干预退款异常", "联系用户与财务", "查看商户欠款账单"]
+    data_scope: "所属业务线全量售后单"
+    sensitive_masking: "手机号与银行卡号脱敏展示"
+    approval_separation: "客服只做人工干预与升级，不直接执行资金调账"
 
 entities:
   - id: "ENT_ORDER"
@@ -99,6 +109,131 @@ entities:
         type: "int"
         required: true
         description: "变动后余额（允许负分）"
+
+  - id: "ENT_REFUND_ORDER"
+    name: "退款申请单"
+    idempotency_key: "refund_req_no"
+    fields:
+      - name: "refund_no"
+        type: "string"
+        required: true
+        unique: true
+        description: "退款单全局唯一 ID"
+      - name: "refund_req_no"
+        type: "string"
+        required: true
+        unique: true
+        description: "退款申请幂等业务单号"
+      - name: "order_id"
+        type: "string"
+        required: true
+        description: "关联主交易订单 ID"
+      - name: "refund_amount_fen"
+        type: "bigint"
+        required: true
+        precision: "fen"
+        description: "本次申请退款金额（分）"
+      - name: "refund_status"
+        type: "string"
+        required: true
+        description: "退款申请状态"
+      - name: "reason"
+        type: "string"
+        required: false
+        description: "买家退款原因"
+
+  - id: "ENT_ORDER_ITEM"
+    name: "订单商品明细"
+    idempotency_key: "order_item_no"
+    fields:
+      - name: "order_item_no"
+        type: "string"
+        required: true
+        unique: true
+        description: "订单行唯一 ID"
+      - name: "order_id"
+        type: "string"
+        required: true
+        description: "关联主交易订单 ID"
+      - name: "sku_id"
+        type: "string"
+        required: true
+        description: "商品 SKU ID"
+      - name: "quantity"
+        type: "int"
+        required: true
+        description: "购买数量"
+      - name: "refunded_qty"
+        type: "int"
+        required: true
+        description: "累计已退数量"
+      - name: "unit_price_fen"
+        type: "bigint"
+        required: true
+        precision: "fen"
+        description: "商品成交单价（分）"
+
+  - id: "ENT_MERCHANT_DEBT"
+    name: "商户欠款账单"
+    idempotency_key: "debt_no"
+    fields:
+      - name: "debt_no"
+        type: "string"
+        required: true
+        unique: true
+        description: "商户欠款账单唯一 ID"
+      - name: "merchant_id"
+        type: "string"
+        required: true
+        description: "欠款商户 ID"
+      - name: "order_id"
+        type: "string"
+        required: true
+        description: "关联订单 ID"
+      - name: "debt_amount_fen"
+        type: "bigint"
+        required: true
+        precision: "fen"
+        description: "欠款总额（分）"
+      - name: "outstanding_amount_fen"
+        type: "bigint"
+        required: true
+        precision: "fen"
+        description: "当前未核销金额（分）"
+      - name: "debt_status"
+        type: "string"
+        required: true
+        description: "欠款账单状态"
+
+  - id: "ENT_MEMBER_ACCOUNT"
+    name: "会员账户"
+    idempotency_key: "member_id"
+    fields:
+      - name: "member_id"
+        type: "string"
+        required: true
+        unique: true
+        description: "会员账户唯一 ID"
+      - name: "user_id"
+        type: "string"
+        required: true
+        description: "买家用户 ID"
+      - name: "level_id"
+        type: "string"
+        required: true
+        description: "当前会员等级"
+      - name: "growth_value"
+        type: "int"
+        required: true
+        description: "当前成长值"
+      - name: "points_balance"
+        type: "int"
+        required: true
+        description: "当前可用积分余额（允许负分冻结）"
+      - name: "version"
+        type: "int"
+        required: true
+        description: "乐观锁版本号"
 
 state_machines:
   - id: "SM_ORDER"
@@ -178,6 +313,13 @@ state_machines:
         guard: "refunded_amount_fen == 0"
         side_effects: ["解除冻结并通知用户/财务重试"]
         rollback: "记录渠道错误码"
+      - from: "refunding"
+        to: "partial_refunded"
+        trigger: "渠道明确返回退款失败且已有部分退款"
+        guard: "refunded_amount_fen > 0 且 refunded_amount_fen < pay_amount_fen"
+        side_effects: ["恢复到部分已退款状态并解除本次冻结", "通知客服介入跟进剩余售后"]
+        rollback: "保持退款单失败待人工复核"
+        is_reverse: true
       - from: "paid"
         to: "completed"
         trigger: "确认收货满 7 天售后期"
@@ -193,9 +335,9 @@ state_machines:
 
   - id: "SM_MEMBER_LEVEL"
     name: "会员保级与降级预警状态机"
-    entity: "ENT_POINTS_LEDGER"
+    entity: "ENT_MEMBER_ACCOUNT"
     initial: "active_vip"
-    terminals: ["downgraded"]
+    terminals: ["closed"]
     states:
       - id: "active_vip"
         label: "有效会员"
@@ -206,6 +348,9 @@ state_machines:
         timeout_rule: "提前 7 天发送站内信+模板消息预警，7 天缓冲期满未补齐成长值则降级"
       - id: "downgraded"
         label: "已降级"
+        type: "normal"
+      - id: "closed"
+        label: "会员账户已关闭"
         type: "terminal"
     transitions:
       - from: "active_vip"
@@ -228,6 +373,26 @@ state_machines:
         side_effects: ["执行降级并同步回收未核销专属权益"]
         rollback: "异常记录审计日志"
         is_reverse: true
+      - from: "downgraded"
+        to: "active_vip"
+        trigger: "降级后重新消费达标升级"
+        guard: "当前成长值 >= 等级保级阈值"
+        side_effects: ["恢复有效会员并重新计算权益有效期"]
+        rollback: "并发扣减重新校验成长值阈值"
+      - from: "downgraded"
+        to: "closed"
+        trigger: "会员账户注销或长期沉默满 2 年"
+        guard: "用户主动注销或沉默期届满且无未结清售后"
+        side_effects: ["关闭会员账户并保留历史积分流水快照"]
+        rollback: "存在未结清退款时延迟关闭"
+        is_reverse: true
+      - from: "active_vip"
+        to: "closed"
+        trigger: "会员账户注销或长期沉默满 2 年"
+        guard: "用户主动注销或沉默期届满且无未结清售后"
+        side_effects: ["关闭会员账户并保留历史积分流水快照"]
+        rollback: "存在未结清退款时延迟关闭"
+        is_reverse: true
 
 events:
   - id: "EVT-001"
@@ -236,8 +401,11 @@ events:
     paired_event: "EVT-002"
     trigger: "SM_ORDER 进入 paid"
     state_machine: "SM_ORDER"
+    delivery_mode: "async_mq"
+    idempotency_key: "evt001:{out_trade_no}"
+    retry_policy: "积分发放失败进入死信队列并重试 3 次，仍失败转人工补偿"
     rules: ["BR-001", "BR-003"]
-    compensation: "基于 biz_event_id 幂等重试，确保单笔订单只发放一次积分"
+    compensation: "基于 biz_event_id 幂等重试，写入 ENT_POINTS_LEDGER 流水并创建/更新 ENT_MEMBER_ACCOUNT；单笔订单只发放一次积分"
     notification: "站内信提示积分预计到账"
     metrics: ["实付GMV", "发放积分总量"]
   - id: "EVT-002"
@@ -246,8 +414,11 @@ events:
     paired_event: "EVT-001"
     trigger: "SM_ORDER 进入 partial_refunded 或 refunded"
     state_machine: "SM_ORDER"
+    delivery_mode: "async_mq"
+    idempotency_key: "evt002:{refund_req_no}"
+    retry_policy: "逆分账失败进入死信队列并重试 3 次，仍失败转人工补偿与对账"
     rules: ["BR-002", "BR-003"]
-    compensation: "积分不足允许记负分并冻结积分兑换，不阻断用户退款；商户待结算余额不足生成欠款账单"
+    compensation: "写入 ENT_POINTS_LEDGER 负向流水；积分不足允许记负分并冻结兑换；商户待结算余额不足生成 ENT_MERCHANT_DEBT 欠款账单"
     notification: "站内信+短信告知积分扣回明细；触发降级阈值时先入 downgrade_warning 预警"
     metrics: ["退款积分回收率", "商户欠款挂账金额"]
 
@@ -289,12 +460,12 @@ use_cases:
     priority: "P0"
     role: "ROLE_BUYER"
     terminal: "微信小程序 / H5"
-    ui_target: "OrderDetailPage#btn-refund-submit"
+    ui_target: "order-detail#btn-refund-submit"
     preconditions: ["买家已登录且为订单归属人", "订单处于 paid 或 partial_refunded 状态"]
     steps:
-      - "买家勾选退款商品与金额并提交申请"
-      - "后端基于退款幂等键与订单乐观锁校验可退余额并推进至 refunding"
-      - "收到渠道退款成功回调后推进订单状态，并触发 EVT-002 完成积分扣回与 DM-001 逆分账"
+      - "买家勾选 ENT_ORDER_ITEM 退款明细与金额并提交申请，创建 ENT_REFUND_ORDER 退款单并推进 ENT_ORDER 状态至 refunding"
+      - "后端基于 refund_req_no 幂等键与 ENT_ORDER.version 乐观锁校验可退余额，防止超退与重复申请"
+      - "渠道退款成功且仍有剩余实付金额时推进至 partial_refunded；渠道退款成功且累计已退满实付金额时推进至 refunded，并触发 EVT-002 完成积分扣回与 DM-001 逆分账"
     exceptions:
       - category: "data"
         scenario: "退款金额 <= 0 或大于剩余可退金额"
@@ -308,7 +479,7 @@ use_cases:
       - category: "boundary"
         scenario: "用户已花光积分导致余额不足以扣回"
         handling: "按 BR-002 记负分并冻结积分兑换，不阻断正常退款"
-    postconditions: ["订单状态迁移并更新 refunded_amount_fen", "写入负向 ENT_POINTS_LEDGER 流水"]
+    postconditions: ["订单状态迁移并更新 refunded_amount_fen 与 ENT_REFUND_ORDER.refund_status", "写入负向 ENT_POINTS_LEDGER 流水并更新 ENT_MEMBER_ACCOUNT 成长值"]
     rules: ["BR-002", "BR-003"]
     events: ["EVT-002"]
 
@@ -317,12 +488,12 @@ use_cases:
     priority: "P0"
     role: "ROLE_FINANCE_OP"
     terminal: "PC 运营后台"
-    ui_target: "SettlementReconcilePage#btn-retry-reverse-split"
+    ui_target: "refund-reconcile#btn-retry-reverse-split"
     preconditions: ["已登录且具备财务清结算权限", "存在日切对账差错或逆分账失败单"]
     steps:
-      - "筛选异常逆分账单据并核对 DM-001 决策结果"
-      - "发起幂等重试或提交大额调账审批给 ROLE_FINANCE_AUDITOR"
-      - "审批通过后自动核销商户欠款并更新对账状态"
+      - "查询 ENT_REFUND_ORDER 退款单与 ENT_MERCHANT_DEBT 商户欠款账单，筛选异常逆分账单据并核对 DM-001 决策结果"
+      - "对退款失败或逆分账失败事件发起异常补偿与幂等重试，或提交大额调账审批给 ROLE_FINANCE_AUDITOR"
+      - "审批通过后自动核销 ENT_MERCHANT_DEBT 并更新对账状态"
     exceptions:
       - category: "data"
         scenario: "关联渠道流水尚未入库导致对账缺失"
@@ -336,3 +507,387 @@ use_cases:
     postconditions: ["差错单闭环并记录操作审计日志"]
     rules: ["BR-003"]
     events: ["EVT-002"]
+
+  - id: "UC-003"
+    title: "买家下单支付、订单明细创建与售后期自动完成"
+    priority: "P0"
+    role: "ROLE_BUYER"
+    terminal: "微信小程序 / H5"
+    ui_target: "order-create#btn-submit"
+    preconditions: ["买家已登录且库存充足", "支付渠道可用"]
+    steps:
+      - "买家选择商品下单，创建 ENT_ORDER 与 ENT_ORDER_ITEM 订单明细并锁定库存"
+      - "支付渠道回调成功后将 ENT_ORDER 从 pending_pay 推进至 paid，并写入 ENT_POINTS_LEDGER 发放积分与创建 ENT_MEMBER_ACCOUNT 会员账户"
+      - "用户主动取消或 15 分钟超时，自动取消待支付订单并释放锁定库存"
+      - "确认收货满 7 天售后期后订单进入 completed；剩余商品确认收货满 7 天售后期同样完成最终分账"
+    exceptions:
+      - category: "data"
+        scenario: "支付回调金额与订单实付金额不一致"
+        handling: "拒绝推进订单状态，保持 pending_pay 并记录风控异常供人工复核"
+      - category: "concurrency"
+        scenario: "支付渠道重复回调或用户连点提交订单"
+        handling: "基于 out_trade_no 幂等键拦截重复建单与重复支付回调"
+      - category: "permission"
+        scenario: "篡改 user_id 查看或操作他人订单"
+        handling: "强制校验 order.user_id == session.user_id，越权直接拒绝并记审计日志"
+    postconditions: ["ENT_ORDER 与 ENT_ORDER_ITEM 落库并进入平台交易主流程", "按 EVT-001 写入 ENT_POINTS_LEDGER 并更新 ENT_MEMBER_ACCOUNT"]
+    acceptance_criteria: ["给定有效支付回调，当金额与订单一致，则订单进入 paid 且积分流水仅写入一次"]
+    rules: ["BR-001"]
+    events: ["EVT-001"]
+
+  - id: "UC-004"
+    title: "会员账户等级预警、降级与降级后恢复升级"
+    priority: "P1"
+    role: "ROLE_BUYER"
+    terminal: "微信小程序 / H5"
+    ui_target: "member-center#btn-check-level"
+    preconditions: ["买家拥有有效 ENT_MEMBER_ACCOUNT"]
+    steps:
+      - "查询 ENT_MEMBER_ACCOUNT 成长值与等级阈值，展示当前权益"
+      - "退款扣回成长值后低于当前等级阈值或保级到期前 7 天，进入 downgrade_warning 并发送站内信预警"
+      - "缓冲期内消费补齐成长值，恢复 active_vip"
+      - "7 天缓冲期届满仍未达标，进入 downgraded 并回收未核销权益"
+      - "降级后重新消费达标升级，从 downgraded 恢复到 active_vip"
+      - "会员账户注销或长期沉默满 2 年后，关闭 ENT_MEMBER_ACCOUNT 并进入 closed"
+    postconditions: ["ENT_MEMBER_ACCOUNT 等级与成长值一致", "降级后仍保留合法恢复升级通道"]
+    rules: ["BR-002"]
+    events: ["EVT-002"]
+
+  - id: "UC-005"
+    title: "客服处理退款超时、人工干预与商户欠款账单核销"
+    priority: "P0"
+    role: "ROLE_CUSTOMER_SERVICE"
+    terminal: "PC 客服工作台"
+    ui_target: "cs-tickets#btn-manual-handle"
+    preconditions: ["客服已登录且有售后工单处理权限"]
+    steps:
+      - "客服查询 ENT_REFUND_ORDER 退款单与 ENT_ORDER_ITEM 明细，处理渠道退款超过 30 分钟无回调的异常单"
+      - "对连续 3 次失败或渠道异常退款单发起人工补偿、重试或转财务复核"
+      - "商户待结算余额不足时生成 ENT_MERCHANT_DEBT 商户欠款账单并通知商户，后续查询/核销 ENT_MERCHANT_DEBT"
+      - "渠道明确返回退款失败且此前无部分退款时回滚到 paid，渠道明确返回退款失败且已有部分退款时回滚到 partial_refunded"
+    exceptions:
+      - category: "data"
+        scenario: "退款单关联的渠道流水缺失"
+        handling: "标记待补单并转财务人工查单，不直接改状态"
+      - category: "concurrency"
+        scenario: "两名客服同时领取同一异常退款单"
+        handling: "基于 refund_req_no 工单锁确保只有一人可操作"
+      - category: "permission"
+        scenario: "客服尝试直接执行资金调账"
+        handling: "权限拦截并要求转交 ROLE_FINANCE_AUDITOR 审批"
+    postconditions: ["异常退款单有跟踪结论并通知用户", "ENT_MERCHANT_DEBT 账单状态与核销结果可追溯"]
+    acceptance_criteria: ["给定渠道退款超时工单，当客服发起人工补偿，则系统记录操作人、原因与重试结果"]
+    rules: ["BR-002", "BR-003"]
+    events: ["EVT-002"]
+
+  - id: "UC-006"
+    title: "财务复核主管审批大额逆分账调账与商户欠款核销"
+    priority: "P0"
+    role: "ROLE_FINANCE_AUDITOR"
+    terminal: "PC 财务后台"
+    ui_target: "finance-approval#btn-approve-adjustment"
+    preconditions: ["财务复核主管已登录", "待审批任务已由财务专员提交且未自审"]
+    steps:
+      - "查询 ENT_MERCHANT_DEBT 与 ENT_REFUND_ORDER 明细，核对大额调账原因与凭证"
+      - "对超过 1 万元的逆分账调账进行独立审批，通过后更新 ENT_MERCHANT_DEBT 并核销欠款"
+      - "驳回时记录审批意见并通知 ROLE_FINANCE_OP 补充材料"
+    exceptions:
+      - category: "data"
+        scenario: "提交的调账凭证与欠款账单金额不一致"
+        handling: "阻断审批并要求重新对账，不生成账务凭证"
+      - category: "concurrency"
+        scenario: "两名复核主管并发审批同一调账单"
+        handling: "基于调账任务版本号乐观锁确保只产生一次审批结果"
+      - category: "permission"
+        scenario: "财务专员尝试自审大额调账单"
+        handling: "强制三权分离拦截，审批人必须为 ROLE_FINANCE_AUDITOR 且非提交人"
+    postconditions: ["大额调账审批留痕且 ENT_MERCHANT_DEBT 状态更新", "审批结果通知财务专员与客诉工单"]
+    acceptance_criteria: ["给定超过 1 万元的调账单，当由同一操作员自审，则系统必须拒绝并记录审计日志"]
+    rules: ["BR-003"]
+    events: ["EVT-002"]
+
+  - id: "UC-007"
+    title: "订单全生命周期状态流转与对账巡检"
+    priority: "P1"
+    role: "ROLE_FINANCE_OP"
+    terminal: "PC 财务后台"
+    ui_target: "order-lifecycle#btn-audit"
+    preconditions: ["财务清结算专员已登录", "拥有只读全量订单与退款对账权限"]
+    steps:
+      - "支付渠道回调成功：pending_pay→paid；发起部分或全额退款：paid→refunding；发起二次部分或剩余全额退款：partial_refunded→refunding"
+      - "渠道退款成功且仍有剩余实付金额：refunding→partial_refunded；渠道退款成功且累计已退满实付金额：refunding→refunded"
+      - "渠道明确返回退款失败且此前无部分退款：refunding→paid；渠道明确返回退款失败且已有部分退款：refunding→partial_refunded"
+      - "用户主动取消或 15 分钟超时：pending_pay→cancelled；确认收货满 7 天售后期：paid→completed；剩余商品确认收货满 7 天售后期：partial_refunded→completed"
+      - "逐日对账订单、退款单与积分流水，发现差异转 UC-005 客服人工干预或 UC-006 财务复核"
+    postconditions: ["状态机每条合法迁移均可追溯到对账巡检证据", "所有异常单进入客服/财务人工兜底队列"]
+    acceptance_criteria: ["给定全部合法状态转换，当按本用例巡检，则每条转换都有明确触发来源与操作人"]
+    rules: ["BR-003"]
+    events: ["EVT-001", "EVT-002"]
+
+business_flows:
+  - id: "FLOW-001"
+    name: "退款申请、积分逆扣与财务对账闭环"
+    steps:
+      - id: "S1"
+        label: "买家提交部分或全额退款申请"
+        page: "order-detail"
+        kind: "start"
+        next: ["S2"]
+      - id: "S2"
+        label: "校验可退余额、幂等键与渠道退款结果"
+        page: "order-detail"
+        kind: "decision"
+        branches:
+          - condition: "校验通过且渠道退款成功"
+            to: "S3"
+          - condition: "校验失败或渠道异常"
+            to: "S_ERR"
+            is_exception: true
+      - id: "S3"
+        label: "退款成功后异步通知买家并转财务清结算对账"
+        page: "refund-reconcile"
+        kind: "handoff"
+        next: ["S4"]
+      - id: "S4"
+        label: "完成积分逆向扣回与分账对账并归档"
+        page: "refund-reconcile"
+        kind: "end"
+      - id: "S_ERR"
+        label: "拦截请求并提示可退金额不足或处理中"
+        page: "cs-tickets"
+        kind: "exception"
+        next: ["S1"]
+
+  - id: "FLOW-002"
+    name: "会员等级预警、缓冲保级与降级恢复闭环"
+    steps:
+      - id: "M1"
+        label: "买家查看会员账户成长值与等级阈值"
+        page: "member-center"
+        kind: "start"
+        next: ["M2"]
+      - id: "M2"
+        label: "判断是否触发预警或降级阈值"
+        page: "member-center"
+        kind: "decision"
+        branches:
+          - condition: "达标或缓冲期补齐"
+            to: "M3"
+          - condition: "缓冲期届满仍未达标"
+            to: "M_ERR"
+            is_exception: true
+      - id: "M3"
+        label: "恢复或保持有效会员并发送站内信确认"
+        page: "member-center"
+        kind: "end"
+      - id: "M_ERR"
+        label: "降级后保留恢复入口并转客服人工关怀"
+        page: "cs-tickets"
+        kind: "exception"
+        next: ["M1"]
+
+  - id: "FLOW-003"
+    name: "退款异常客服人工干预与财务复核审批闭环"
+    steps:
+      - id: "C1"
+        label: "客服领取退款超时或逆分账失败工单"
+        page: "cs-tickets"
+        kind: "start"
+        next: ["C2"]
+      - id: "C2"
+        label: "判断是否需要人工补偿或升级财务审批"
+        page: "cs-tickets"
+        kind: "decision"
+        branches:
+          - condition: "需要大额调账或欠款核销"
+            to: "C3"
+          - condition: "仅需客服补偿重试"
+            to: "C_ERR"
+            is_exception: true
+      - id: "C3"
+        label: "提交并等待财务复核主管独立审批"
+        page: "finance-approval"
+        kind: "handoff"
+        next: ["C4"]
+      - id: "C4"
+        label: "完成审批留痕并通知客服与用户"
+        page: "finance-approval"
+        kind: "end"
+      - id: "C_ERR"
+        label: "客服完成异常补偿、重试并记录工单结论"
+        page: "cs-tickets"
+        kind: "exception"
+        next: ["C1"]
+
+page_ledger:
+  - l1: "订单履约"
+    l2: "订单管理"
+    pages:
+      - id: "order-create"
+        name: "下单支付"
+        page_type: "primary"
+        priority: "P0"
+        default_state: "默认展示购物车商品与实时库存，未支付订单 15 分钟自动取消"
+        entry_from: []
+        uc_refs: ["UC-003"]
+      - id: "order-detail"
+        name: "订单详情与退款"
+        page_type: "primary"
+        priority: "P0"
+        default_state: "默认展示订单状态、商品明细与可退金额"
+        entry_from: ["order-create"]
+        uc_refs: ["UC-001"]
+      - id: "order-lifecycle"
+        name: "订单全生命周期对账"
+        page_type: "secondary"
+        priority: "P1"
+        default_state: "默认按创建时间倒序展示全部合法状态迁移与对账证据"
+        entry_from: ["order-detail"]
+        uc_refs: ["UC-007"]
+  - l1: "会员与售后"
+    l2: "会员及客服工作台"
+    pages:
+      - id: "member-center"
+        name: "会员中心"
+        page_type: "primary"
+        priority: "P1"
+        default_state: "默认展示会员等级、成长值与保级预警倒计时"
+        entry_from: []
+        uc_refs: ["UC-004"]
+      - id: "cs-tickets"
+        name: "客服异常工单台"
+        page_type: "primary"
+        priority: "P0"
+        default_state: "默认展示待处理退款超时、逆分账失败与商户欠款工单"
+        entry_from: ["order-detail"]
+        uc_refs: ["UC-005"]
+  - l1: "财务清结算"
+    l2: "退款与复核"
+    pages:
+      - id: "refund-reconcile"
+        name: "退款与逆分账对账"
+        page_type: "primary"
+        priority: "P0"
+        default_state: "默认展示日切对账差错与逆分账失败单"
+        entry_from: ["order-detail"]
+        uc_refs: ["UC-002"]
+      - id: "finance-approval"
+        name: "大额调账与欠款核销审批"
+        page_type: "primary"
+        priority: "P0"
+        default_state: "默认展示待复核的大额调账与商户欠款账单"
+        entry_from: ["cs-tickets"]
+        uc_refs: ["UC-006"]
+
+configs:
+  - key: "refund.auto_approve_max_fen"
+    name: "极速退款自动通过金额上限"
+    category: "风控与审批"
+    value_type: "int(分)"
+    default_value: "10000"
+    range_or_enum: "0 ~ 500000"
+    scope: "租户级"
+    effect: "低于该金额的常规退款自动过审，高于该值进入人工复核"
+  - key: "refund.channel_timeout_minutes"
+    name: "渠道退款查单超时"
+    category: "时效与补偿"
+    value_type: "int(分钟)"
+    default_value: "30"
+    range_or_enum: "10 ~ 120"
+    scope: "全局"
+    effect: "超过该时间无回调触发主动查单，连续失败转客服人工干预"
+  - key: "member.level_warning_days"
+    name: "会员降级缓冲期"
+    category: "会员权益"
+    value_type: "int(天)"
+    default_value: "7"
+    range_or_enum: "1 ~ 30"
+    scope: "全局"
+    effect: "保级预警后保留权益的缓冲天数，届满仍未达标执行降级"
+  - key: "order.auto_complete_after_days"
+    name: "确认收货自动完成售后期"
+    category: "订单与售后"
+    value_type: "int(天)"
+    default_value: "7"
+    range_or_enum: "1 ~ 30"
+    scope: "租户级"
+    effect: "售后期满且无进行中退款单时自动完成订单并触发分账结算"
+
+metrics_catalog:
+  - id: "MET-001"
+    name: "退款逆向联动自动闭环率"
+    page_ref: "order-lifecycle"
+    formula: "自动完成退款且积分扣回与逆分账单数 / 总退款单数 × 100%"
+    granularity: "按日"
+    refresh_freq: "T+1 日终 + 准实时(5min)"
+    owner: "交易数据域"
+  - id: "MET-002"
+    name: "商户欠款回收率"
+    page_ref: "finance-approval"
+    formula: "已核销商户欠款金额 / 已生成商户欠款金额 × 100%"
+    granularity: "按日"
+    refresh_freq: "T+1"
+    owner: "财务数据组"
+
+algorithms:
+  - id: "ALG-001"
+    name: "可退金额与积分逆向分摊算法"
+    inputs: ["实付金额分", "已退金额分", "不可退运费分", "已发积分"]
+    formula: "可退上限 = 实付金额分 - 已退金额分 - 不可退运费分；应扣回积分 = ceil(已发积分 × 本次退款金额分 / 原实付金额分)"
+    edge_cases: "积分余额不足时按 BR-002 记负分并冻结积分兑换"
+
+accounting_rules:
+  - scene: "售后退款成功"
+    debit: "主营业务收入 / 应付暂估"
+    credit: "银行存款 / 第三方支付通道"
+    tolerance_rule: "退款金额严格按分冲回，不允许 0.01 元尾差挂账"
+  - scene: "商户欠款账单核销"
+    debit: "其他应收款-商户欠款"
+    credit: "待结算款-商户"
+    tolerance_rule: "欠款核销金额不得超过未核销余额，差额转入人工调账复核"
+
+nfr_sla:
+  peak_tps: "退款申请与状态流转峰值 >= 800 TPS"
+  latency_p95: "订单/退款查询 P95 <= 300ms，写接口 P99 <= 500ms"
+  rto_rpo: "RTO <= 15 分钟，RPO == 0（同城双活 + 交易日志归档）"
+  weak_network: "移动端弱网提交退款带幂等键缓存，禁止断网重连重复提交"
+
+notifications:
+  - id: "NOTIF-001"
+    event_or_state: "EVT-001 / SM_ORDER.paid"
+    target_role: "ROLE_BUYER"
+    channel: "站内信 + 短信"
+    template: "订单支付成功，积分已发放"
+    deep_link: "/orders/{order_id}"
+    throttle: "同订单号 5 分钟内合并 1 条"
+    fallback: "短信发送失败重试 3 次后降级站内信，仍失败转人工客服待办队列"
+  - id: "NOTIF-002"
+    event_or_state: "EVT-002 / SM_ORDER.refunded"
+    target_role: "ROLE_BUYER"
+    channel: "站内信 + 短信"
+    template: "退款已到账，积分已按比例扣回"
+    deep_link: "/orders/{order_id}?tab=refund"
+    throttle: "同退款单 1 分钟内合并 1 条"
+    fallback: "渠道发送失败重试 3 次后转客服人工电话触达"
+  - id: "NOTIF-003"
+    event_or_state: "FLOW-003 / cs-tickets 财务复核"
+    target_role: "ROLE_FINANCE_AUDITOR"
+    channel: "站内信 + 企业微信待办"
+    template: "有大额调账或商户欠款待复核"
+    deep_link: "/finance/approval/{task_id}"
+    throttle: "同一任务仅首次与超时前 1 小时各提醒 1 次"
+    fallback: "企业微信发送失败降级站内信并记录运维告警"
+
+tracking_events:
+  - name: "refund_apply_submit"
+    trigger: "买家点击并成功提交退款申请"
+    report_source: "微信小程序 / H5 退款页"
+    properties: ["order_id", "refund_amount_fen", "role_id", "tenant_id"]
+    metric_refs: ["MET-001"]
+    owner: "交易数据组"
+  - name: "merchant_debt_recovered"
+    trigger: "财务复核通过并核销商户欠款账单"
+    report_source: "PC 财务后台"
+    properties: ["debt_no", "merchant_id", "debt_amount_fen", "operator_role"]
+    metric_refs: ["MET-002"]
+    owner: "财务数据组"

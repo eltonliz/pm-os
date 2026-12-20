@@ -100,20 +100,25 @@ def generate_playwright_spec(spec: Dict[str, Any]) -> str:
         uc_id = str(uc.get("id", "UC-UNKNOWN"))
         uc_id_lit = json.dumps(uc_id, ensure_ascii=False)
         title = str(uc.get("title", ""))
-        test_name_lit = json.dumps(f"[{uc_id}] 验收卡锚点与交互路径存在：{title}", ensure_ascii=False)
+        test_name_lit = json.dumps(f"[{uc_id}] 用例锚点与交互路径存在：{title}", ensure_ascii=False)
         ui_target = str(uc.get("ui_target", ""))
-        ui_target_lit = json.dumps(ui_target, ensure_ascii=False)
+        page_id = str(uc.get("page_id") or ui_target.split("#", 1)[0]).strip()
+        page_id_lit = json.dumps(page_id, ensure_ascii=False)
         lines.extend(
             [
                 f"  test({test_name_lit}, async ({{ page }}) => {{",
                 "    await page.goto(QA_URL, { waitUntil: 'networkidle' });",
-                f"    // 目标锚点: {ui_target}",
-                f"    const navBtn = page.locator(`[data-nav-id=\"${{{ui_target_lit}}}\"]`).first();",
+                f"    // 目标锚点: {ui_target}（page_id = ui_target.split('#')[0] = {page_id}）",
+                f"    const navBtn = page.locator(`[data-nav-id=\"${{{page_id_lit}}}\"]`).first();",
                 "    if (await navBtn.count() > 0 && await navBtn.isVisible()) {",
                 "      await navBtn.click();",
+                "    } else {",
+                f"      await page.evaluate((pid) => {{ (window as any).navigateTo?.(pid); }}, {page_id_lit});",
                 "    }",
                 f"    const badge = page.locator(`[data-uc=\"${{{uc_id_lit}}}\"]`).first();",
-                "    await expect(badge).toBeAttached();",
+                "    await expect(badge).toBeVisible();",
+                "    const badgeText = ((await badge.innerText()).trim() || (await badge.getAttribute('aria-label')) || '').trim();",
+                "    expect(badgeText.length, '验收锚点不得是 hidden 空 span 占位').toBeGreaterThan(0);",
                 "  });",
                 "",
             ]
@@ -131,15 +136,18 @@ def generate_playwright_spec(spec: Dict[str, Any]) -> str:
                         "    const pageErrors: string[] = [];",
                         "    page.on('pageerror', (err) => pageErrors.push(err.message));",
                         "    await page.goto(QA_URL, { waitUntil: 'networkidle' });",
-                        f"    const navBtn = page.locator(`[data-nav-id=\"${{{ui_target_lit}}}\"]`).first();",
+                        f"    const navBtn = page.locator(`[data-nav-id=\"${{{page_id_lit}}}\"]`).first();",
                         "    if (await navBtn.count() > 0 && await navBtn.isVisible()) {",
                         "      await navBtn.click();",
                         "    } else {",
-                        f"      await page.evaluate((pid) => {{ (window as any).navigateTo?.(pid); }}, {ui_target_lit});",
+                        f"      await page.evaluate((pid) => {{ (window as any).navigateTo?.(pid); }}, {page_id_lit});",
                         "    }",
                         f"    const anchor = page.locator(`[data-uc=\"${{{uc_id_lit}}}\"]`).first();",
-                        "    await expect(anchor).toBeAttached();",
-                        f"    const actionBtn = page.locator(`[data-uc-action=\"${{{uc_id_lit}}}\"]`).first();",
+                        "    await expect(anchor).toBeVisible();",
+                        f"    let actionBtn = page.locator(`[data-uc-action=\"${{{uc_id_lit}}}\"]`).first();",
+                        "    if (await actionBtn.count() === 0) {",
+                        f"      actionBtn = page.locator(`[data-uc=\"${{{uc_id_lit}}}\"]`).first();",
+                        "    }",
                         "    if (await actionBtn.count() === 0 || !(await actionBtn.isVisible())) {",
                         *(
                             [
@@ -153,8 +161,19 @@ def generate_playwright_spec(spec: Dict[str, Any]) -> str:
                             ]
                         ),
                         "    }",
+                        "    const rowCountBefore = await page.locator('table tbody tr').count();",
+                        "    const dialogCountBefore = await page.locator('[role=\"dialog\"]:visible, #modal-box:visible').count();",
                         "    await Promise.all([actionBtn.click(), actionBtn.click({ force: true })]);",
+                        "    await page.waitForTimeout(300);",
+                        "    const rowCountAfter = await page.locator('table tbody tr').count();",
+                        "    const dialogCountAfter = await page.locator('[role=\"dialog\"]:visible, #modal-box:visible').count();",
+                        "    const bodyAfter = await page.locator('body').innerText();",
+                        "    const guardSignal = /(请勿重复|重复提交|处理中|正在提交|请稍候|已提交|已创建|已生成|防重|只能提交一次)/.test(bodyAfter);",
+                        "    const buttonDisabled = await actionBtn.isDisabled().catch(() => false);",
                         "    expect(pageErrors, '快速双击触发了未捕获前端异常').toEqual([]);",
+                        "    expect(rowCountAfter - rowCountBefore, '快速双击后列表记录数不得翻倍').toBeLessThanOrEqual(1);",
+                        "    expect(dialogCountAfter - dialogCountBefore, '快速双击后不得叠加两个提交弹层').toBeLessThanOrEqual(1);",
+                        "    expect(guardSignal || buttonDisabled || (rowCountAfter <= rowCountBefore && dialogCountAfter <= dialogCountBefore), '快速双击后未观测到防重提示、按钮锁定或记录数受控').toBeTruthy();",
                         "  });",
                         "",
                     ]
@@ -162,13 +181,32 @@ def generate_playwright_spec(spec: Dict[str, Any]) -> str:
 
     ai_spec = spec.get("ai_spec") if isinstance(spec.get("ai_spec"), dict) else None
     if ai_spec:
+        write_tool_names = [
+            str(t.get("name") or "")
+            for t in (ai_spec.get("agent_tools") or [])
+            if isinstance(t, dict)
+            and str(t.get("access") or "").lower() in ("write", "write_high_risk", "mutate", "delete", "execute", "read_write")
+        ]
+        ai_anchor_comment = "AI 高危工具确认锚点: " + (", ".join(write_tool_names) or "AI 写工具")
         lines.extend(
             [
+                f"  // {ai_anchor_comment}",
                 "  test('[AI-GATE] AI 原型基础交互渲染与零前端崩溃验证', async ({ page }) => {",
                 "    const pageErrors: string[] = [];",
                 "    page.on('pageerror', (err) => pageErrors.push(err.message));",
                 "    await page.goto(QA_URL, { waitUntil: 'networkidle' });",
                 "    await expect(page.locator('body')).not.toBeEmpty();",
+                "    const aiBody = await page.locator('body').innerText();",
+                "    const confirmHit = /(确认|确认执行|确认提交|取消|暂不执行|放弃)/.test(aiBody) || (await page.locator('[data-ai-confirm], [data-confirm-card], [data-tool-confirm], [role=\"dialog\"]').count()) > 0;",
+                "    expect(confirmHit, 'AI 高危写工具缺少人工确认卡片（确认/取消）文案锚点').toBeTruthy();",
+                "    const cancelBtn = page.getByRole('button', { name: /取消|暂不|放弃|关闭/ }).first();",
+                "    if (await cancelBtn.count() > 0 && await cancelBtn.isVisible()) {",
+                "      await cancelBtn.click({ timeout: 1500 }).catch(() => {});",
+                "      expect(pageErrors, '取消确认卡后前端不得崩溃').toEqual([]);",
+                "      await expect(page.locator('body')).not.toBeEmpty();",
+                "    }",
+                "    const refusalHit = /(拒答|无依据|无法回答|未找到.*依据|暂无.*依据|无权|无权限|超出.*范围|无法处理|请补充)/.test(aiBody) || (await page.locator('[data-ai-refusal], [data-ai-guard], [data-refusal]').count()) > 0;",
+                "    expect(refusalHit, 'AI 低置信度/无权限场景缺少拒答文案或锚点').toBeTruthy();",
                 "    expect(pageErrors).toEqual([]);",
                 "  });",
                 "",
@@ -185,6 +223,23 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
     sms = [s for s in (spec.get("state_machines") or []) if isinstance(s, dict)]
     ents = [e for e in (spec.get("entities") or []) if isinstance(e, dict) and e.get("idempotency_key")]
     ai_spec = spec.get("ai_spec") if isinstance(spec.get("ai_spec"), dict) else None
+    role_scopes = [
+        [str(r.get("id") or ""), str(r.get("data_scope") or "")]
+        for r in (spec.get("roles") or [])
+        if isinstance(r, dict) and r.get("id")
+    ]
+    permission_cases = [
+        [
+            str(uc.get("id") or ""),
+            str(ex.get("scenario") or ""),
+            str(ex.get("user_message") or ex.get("handling") or ""),
+            str(ex.get("error_code") or ""),
+        ]
+        for uc in (spec.get("use_cases") or [])
+        if isinstance(uc, dict)
+        for ex in (uc.get("exceptions") or [])
+        if isinstance(ex, dict) and str(ex.get("category") or "").lower() == "permission"
+    ]
 
     spec_id_doc = json.dumps(f"Auto-generated RedTeam Attack & Contract Tests from {meta.get('id', 'SPEC')}", ensure_ascii=False)
     lines: List[str] = [
@@ -212,8 +267,8 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
         "        return False",
         "",
         "",
-        "def _send_json(method: str, path: str, payload: dict, headers: dict | None = None) -> tuple[int, str]:",
-        "    data = json.dumps(payload).encode('utf-8')",
+        "def _send_json(method: str, path: str, payload: dict | None = None, headers: dict | None = None) -> tuple[int, str]:",
+        "    data = json.dumps(payload).encode('utf-8') if payload is not None else None",
         "    hdrs = {'Content-Type': 'application/json', **(headers or {})}",
         "    req = urllib.request.Request(f'{API_BASE}{path}', data=data, headers=hdrs, method=method)",
         "    try:",
@@ -221,6 +276,30 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
         "            return resp.status, resp.read().decode('utf-8', errors='ignore')",
         "    except urllib.error.HTTPError as err:",
         "        return err.code, err.read().decode('utf-8', errors='ignore')",
+        "",
+        "",
+        "def _prepare_source_state(entity_slug: str, sm_id: str, src: str) -> str:",
+        '    """非法迁移攻击前校验或创建源态夹具，避免向不处于 src 的记录发请求而得到假保护结论。"""',
+        '    item_id = os.environ.get("ATTACK_ITEM_ID", "1").strip() or "1"',
+        '    status, body = _send_json("GET", f"/api/v1/{entity_slug}/{item_id}", None)',
+        "    if status == 200:",
+        "        try:",
+        "            data = json.loads(body)",
+        "        except Exception:",
+        "            data = {}",
+        '        current = str(data.get("status") or data.get("state") or data.get("current_state") or data.get("state_machine_status") or "") if isinstance(data, dict) else ""',
+        "        if current == src:",
+        "            return item_id",
+        "    payload = {'status': src, 'state': src, 'state_machine': sm_id, 'fixture': 'pm-os-illegal-transition'}",
+        '    cstatus, cbody = _send_json("POST", ATTACK_CREATE_PATH, payload)',
+        "    if cstatus in (200, 201):",
+        "        try:",
+        "            data = json.loads(cbody)",
+        '            if isinstance(data, dict) and data.get("id") is not None:',
+        '                return str(data["id"])',
+        "        except Exception:",
+        "            pass",
+        '    pytest.skip(f"无法校验或创建状态机 {sm_id} 的源态夹具 {src}（GET={status}, POST={cstatus}），跳过非法迁移攻击")',
         "",
     ]
 
@@ -230,7 +309,12 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
         if not isinstance(sm, dict):
             continue
         sm_id = str(sm.get("id") or "SM")
-        term_ids = {str(s.get("id")) for s in (sm.get("states") or []) if isinstance(s, dict) and s.get("type") == "terminal" and s.get("id")}
+        term_ids = {str(t) for t in (sm.get("terminals") or []) if t}
+        term_ids |= {
+            str(s.get("id"))
+            for s in (sm.get("states") or [])
+            if isinstance(s, dict) and s.get("type") == "terminal" and s.get("id")
+        }
         bad_escapes = [
             f"{tr.get('from')}->{tr.get('to')}"
             for tr in (sm.get("transitions") or [])
@@ -247,10 +331,17 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
     for dm in (spec.get("decision_matrices") or []):
         if not isinstance(dm, dict):
             continue
-        rows = len(dm.get("rows") or dm.get("row_axis") or [])
-        cols = len(dm.get("cols") or dm.get("col_axis") or [])
-        cells = len(dm.get("cells") or [])
-        matrix_checks.append((str(dm.get("id") or "DM"), rows * cols, cells))
+        x_values = dm.get("x_values") or dm.get("cols") or dm.get("col_axis") or []
+        y_values = dm.get("y_values") or dm.get("rows") or dm.get("row_axis") or []
+        if not isinstance(x_values, list):
+            x_values = [x_values]
+        if not isinstance(y_values, list):
+            y_values = [y_values]
+        raw_cells = dm.get("cells")
+        cells = raw_cells if isinstance(raw_cells, dict) else {}
+        expected_keys = [f"{y}|{x}" for y in y_values for x in x_values if str(y).strip() and str(x).strip()]
+        missing_keys = [k for k in expected_keys if not str(cells.get(k) or "").strip()]
+        matrix_checks.append((str(dm.get("id") or "DM"), expected_keys, missing_keys))
 
     lines.extend([
         f"MODEL_SM_INVARIANTS = {repr(sm_invariants)}",
@@ -266,9 +357,9 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
         "def test_spec_model_event_pairing_and_matrices() -> None:",
         '    """[Model Gate] 离线校验正逆事件配对与二维决策矩阵完整性（无需启动后端）"""',
         "    assert not MODEL_BAD_EVENT_PAIRS, f'存在无效或同向的正逆事件配对: {MODEL_BAD_EVENT_PAIRS}'",
-        "    for dm_id, expected_cells, actual_cells in MODEL_MATRIX_CHECKS:",
-        "        if expected_cells > 0:",
-        "            assert actual_cells >= expected_cells, f'二维矩阵 {dm_id} 存在未覆盖空单元: {actual_cells}/{expected_cells}'",
+        "    for dm_id, expected_keys, missing_keys in MODEL_MATRIX_CHECKS:",
+        "        assert expected_keys, f'二维矩阵 {dm_id} 缺少 x_values/y_values 定义，无法证明笛卡尔积全覆盖'",
+        "        assert not missing_keys, f'二维矩阵 {dm_id} 存在未覆盖空单元: {missing_keys}'",
         "",
     ])
 
@@ -278,6 +369,11 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
     if ents_all:
         first_slug = str(ents_all[0]["id"]).removeprefix("ENT_").lower().replace("_", "-")
     generated_test_count = 0
+    ent_sm_counts: Dict[str, int] = {}
+    for sm in sms:
+        ent_key = str(sm.get("entity") or "").strip()
+        if ent_key:
+            ent_sm_counts[ent_key] = ent_sm_counts.get(ent_key, 0) + 1
 
     for idx, sm in enumerate(sms):
         raw_sm_id = str(sm.get("id") or f"SM_{idx}")
@@ -285,6 +381,13 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
         upper_ident = f"{ident.upper()}_{idx}"
         sm_ent = str(sm.get("entity") or "")
         sm_slug = sm_ent.removeprefix("ENT_").lower().replace("_", "-") if sm_ent else first_slug
+        sm_slug_id = raw_sm_id.lower().replace("_", "-")
+        multi_sm = bool(sm_ent) and ent_sm_counts.get(sm_ent, 0) > 1
+        path_template = (
+            f"/api/v1/{sm_slug}/{{item_id}}"
+            + (f"/{sm_slug_id}" if multi_sm else "")
+            + "/transitions/{dst}"
+        )
         illegal = compute_illegal_transitions(sm)
         sample = illegal[:12]  # 优先包含终态逃逸边
 
@@ -297,10 +400,42 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
             lines.append(f"    {json.dumps(f'[Live Attack] 向在线后端发送非法状态跳转 {raw_sm_id}: src -> dst 必须被 400/409/422 拦截', ensure_ascii=False)}")
             lines.append("    if not _probe_backend_alive():")
             lines.append('        pytest.skip(f"在线后端未启动 ({API_BASE})，跳过实时接口状态机攻击")')
-            lines.append(f"    status, body = _send_json('POST', f'/api/v1/{sm_slug}/1/transitions/{{dst}}', {{'from': src}})")
+            lines.append(f"    item_id = _prepare_source_state({json.dumps(sm_slug)}, {json.dumps(raw_sm_id)}, src)")
+            lines.append(f"    path = {path_template!r}.format(item_id=item_id, dst=dst)")
+            lines.append("    status, body = _send_json('POST', path, {'from': src})")
             lines.append("    if status == 404:")
-            lines.append(f"        pytest.skip('后端未实现 /api/v1/{sm_slug}/1/transitions/{{dst}} 状态机转换端点，跳过')")
+            lines.append('        pytest.skip(f"后端未实现 {path} 状态机转换端点，跳过")')
             lines.append("    assert status in (400, 409, 422), f'后端未拦截非法状态迁移 {src}->{dst}: HTTP {status} {body}'")
+            lines.append("")
+
+    # 1.5 Permission / IDOR contract tests driven by roles[].data_scope + permission exceptions
+    if role_scopes or permission_cases:
+        generated_test_count += 1
+        lines.append(f"ROLE_DATA_SCOPES = {json.dumps(role_scopes, ensure_ascii=False)}")
+        lines.append(f"PERMISSION_CASES = {json.dumps(permission_cases, ensure_ascii=False)}")
+        lines.append("")
+        lines.append("def test_spec_model_role_data_scope_and_permission_contract() -> None:")
+        lines.append('    """[Model Gate] roles[].data_scope 与 permission 异常用例必须声明真实范围与用户提示"""')
+        lines.append("    if ROLE_DATA_SCOPES:")
+        lines.append("        for role_id, data_scope in ROLE_DATA_SCOPES:")
+        lines.append("            assert str(role_id).strip(), 'roles 存在空角色 ID'")
+        lines.append("            assert str(data_scope).strip(), f'角色 {role_id} 未声明 data_scope 数据权限范围'")
+        lines.append("    if PERMISSION_CASES:")
+        lines.append("        for uc_id, scenario, message, error_code in PERMISSION_CASES:")
+        lines.append("            assert scenario.strip() and message.strip(), f'用例 {uc_id} permission 越权异常缺少场景或用户提示'")
+        lines.append("")
+        if role_scopes or permission_cases:
+            lines.append("def test_live_breaker_idor_cross_scope_contract_403() -> None:")
+            lines.append('    """[Live Attack] 低权限角色访问他域/他租户记录必须返回 403/401，禁止 IDOR 越权"""')
+            lines.append("    if not _probe_backend_alive():")
+            lines.append('        pytest.skip(f"在线后端未启动 ({API_BASE})，跳过实时 IDOR 越权契约测试")')
+            lines.append('    foreign_id = os.environ.get("ATTACK_FOREIGN_ITEM_ID", "999999")')
+            lines.append("    low_role = ROLE_DATA_SCOPES[0][0] if ROLE_DATA_SCOPES else 'anonymous'")
+            lines.append("    headers = {'X-Role': low_role, 'X-User-Role': low_role, 'X-Data-Scope': 'foreign'}")
+            lines.append(f"    status, body = _send_json('GET', f'/api/v1/{first_slug}/{{foreign_id}}', None, headers)")
+            lines.append("    if status == 404:")
+            lines.append('        pytest.skip("后端未暴露实体详情端点，无法实测跨域越权")')
+            lines.append("    assert status in (401, 403), f'低权限角色访问他域记录未被拦截（期望 403）: HTTP {status} {body}'")
             lines.append("")
 
     # 2. Idempotency live replay attack

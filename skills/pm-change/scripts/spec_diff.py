@@ -15,9 +15,10 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List, Set, Tuple
 
 _SELF_DIR = Path(__file__).resolve().parent
 if (_SELF_DIR / "yaml_lite.py").exists():
@@ -35,6 +36,12 @@ def _transition_key(tr: Dict[str, Any]) -> str:
     trig = str(tr.get("trigger") or "").strip()
     base = f"{tr.get('from')}->{tr.get('to')}"
     return f"{base} [{trig}]" if trig else base
+
+
+def _contains_id_token(text: str, entity_id: str) -> bool:
+    if not entity_id:
+        return False
+    return bool(re.search(r"(?<![A-Za-z0-9_])" + re.escape(entity_id) + r"(?![A-Za-z0-9_])", text))
 
 
 def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
@@ -159,6 +166,8 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
                         record("~", "transition", f"{smid}:{edge}", f"Guard 条件变更：{bt[edge].get('guard')} → {tt[edge].get('guard')}", "HEAVY")
                     if bt[edge].get("rollback") != tt[edge].get("rollback") or bt[edge].get("is_reverse") != tt[edge].get("is_reverse"):
                         record("~", "transition_rollback", f"{smid}:{edge}", "转换回滚或逆向标识变更", "HEAVY")
+                    if bt[edge].get("side_effects") != tt[edge].get("side_effects"):
+                        record("~", "transition_side_effect", f"{smid}:{edge}", "状态转换副作用 / 联动动作变更", "HEAVY")
 
     # 5. Events
     b_evts = _index_by_id(base.get("events") or [])
@@ -185,8 +194,14 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
         elif dmid not in t_dms:
             record("-", "decision_matrix", dmid, f"删除二维决策矩阵 {b_dms[dmid].get('name')}", "HEAVY")
         else:
-            bc = b_dms[dmid].get("cells") or {}
-            tc = t_dms[dmid].get("cells") or {}
+            bdm, tdm = b_dms[dmid], t_dms[dmid]
+            for axis_field in ("name", "x_axis", "y_axis", "x_values", "y_values"):
+                if bdm.get(axis_field) != tdm.get(axis_field):
+                    record("~", "decision_matrix_axis", dmid, f"二维决策矩阵 {axis_field} 维度/轴定义变更", "HEAVY")
+            if (not isinstance(bdm.get("cells"), dict) or not isinstance(tdm.get("cells"), dict)) and bdm.get("cells") != tdm.get("cells"):
+                record("~", "decision_matrix_cells", dmid, "二维决策矩阵 cells 非字典结构或结构变更", "HEAVY")
+            bc = bdm.get("cells") if isinstance(bdm.get("cells"), dict) else {}
+            tc = tdm.get("cells") if isinstance(tdm.get("cells"), dict) else {}
             for k in sorted(set(bc) | set(tc)):
                 if bc.get(k) != tc.get(k):
                     record("~", "decision_cell", f"{dmid}[{k}]", f"决策动作变更：{bc.get(k, '无')} → {tc.get(k, '无')}", "HEAVY")
@@ -208,6 +223,140 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
         ):
             changed_brs.add(brid)
             record("~", "business_rule", brid, f"核心公式或舍入口径变更：{t_brs[brid].get('title')}", "HEAVY")
+        elif (
+            b_brs[brid].get("rule") != t_brs[brid].get("rule")
+            or b_brs[brid].get("description") != t_brs[brid].get("description")
+        ):
+            changed_brs.add(brid)
+            record("~", "business_rule", brid, f"业务规则约束/说明变更：{t_brs[brid].get('title')}", "HEAVY")
+
+    # 7.5 Other Spec-IR blocks: full semantic coverage (no silent skips)
+    def _index_fallback(items: Any, key_fields: Tuple[str, ...], prefix: str) -> Dict[str, Dict[str, Any]]:
+        indexed: Dict[str, Dict[str, Any]] = {}
+        for i, item in enumerate(items or []):
+            if not isinstance(item, dict):
+                continue
+            key = next((str(item.get(f)).strip() for f in key_fields if str(item.get(f) or "").strip()), "")
+            indexed[key or f"{prefix}[{i}]"] = item
+        return indexed
+
+    b_flows = _index_by_id(base.get("business_flows") or [])
+    t_flows = _index_by_id(target.get("business_flows") or [])
+    for fid in sorted(set(b_flows) | set(t_flows)):
+        if fid not in b_flows:
+            record("+", "business_flow", fid, f"新增核心业务闭环流程 {t_flows[fid].get('name', fid)}", "HEAVY")
+        elif fid not in t_flows:
+            record("-", "business_flow", fid, f"删除核心业务闭环流程 {b_flows[fid].get('name', fid)}", "HEAVY")
+        elif b_flows[fid] != t_flows[fid]:
+            record("~", "business_flow", fid, f"业务闭环步骤/分支/交接点变更：{t_flows[fid].get('name', fid)}", "HEAVY")
+
+    b_algos = _index_by_id(base.get("algorithms") or [])
+    t_algos = _index_by_id(target.get("algorithms") or [])
+    for aid in sorted(set(b_algos) | set(t_algos)):
+        if aid not in b_algos:
+            record("+", "algorithm", aid, f"新增核心算法 {t_algos[aid].get('name', aid)}", "HEAVY")
+        elif aid not in t_algos:
+            record("-", "algorithm", aid, f"删除核心算法 {b_algos[aid].get('name', aid)}", "HEAVY")
+        elif b_algos[aid] != t_algos[aid]:
+            record("~", "algorithm", aid, f"核心算法公式/边界条件变更：{t_algos[aid].get('name', aid)}", "HEAVY")
+
+    b_acct = _index_fallback(base.get("accounting_rules"), ("id", "scene"), "accounting_rules")
+    t_acct = _index_fallback(target.get("accounting_rules"), ("id", "scene"), "accounting_rules")
+    for aid in sorted(set(b_acct) | set(t_acct)):
+        if aid not in b_acct:
+            record("+", "accounting_rule", aid, f"新增业财/记账规则 {aid}", "HEAVY")
+        elif aid not in t_acct:
+            record("-", "accounting_rule", aid, f"删除业财/记账规则 {aid}", "HEAVY")
+        elif b_acct[aid] != t_acct[aid]:
+            record("~", "accounting_rule", aid, f"业财/记账规则变更：{aid}", "HEAVY")
+
+    b_cfgs = _index_fallback(base.get("configs"), ("key", "id"), "configs")
+    t_cfgs = _index_fallback(target.get("configs"), ("key", "id"), "configs")
+    for cid in sorted(set(b_cfgs) | set(t_cfgs)):
+        if cid not in b_cfgs:
+            record("+", "config", cid, f"新增集中业务配置 {cid}", "STANDARD")
+        elif cid not in t_cfgs:
+            record("-", "config", cid, f"删除集中业务配置 {cid}", "STANDARD")
+        elif b_cfgs[cid] != t_cfgs[cid]:
+            record("~", "config", cid, f"集中业务配置项变更：{cid}", "STANDARD")
+
+    b_mets = _index_fallback(base.get("metrics_catalog"), ("id", "name"), "metrics_catalog")
+    t_mets = _index_fallback(target.get("metrics_catalog"), ("id", "name"), "metrics_catalog")
+    for mid in sorted(set(b_mets) | set(t_mets)):
+        if mid not in b_mets:
+            record("+", "metric", mid, f"新增统计指标口径 {mid}", "STANDARD")
+        elif mid not in t_mets:
+            record("-", "metric", mid, f"删除统计指标口径 {mid}", "STANDARD")
+        elif b_mets[mid] != t_mets[mid]:
+            record("~", "metric", mid, f"统计指标公式/粒度变更：{mid}", "STANDARD")
+
+    b_master = _index_fallback(base.get("master_data"), ("entity_ref", "id"), "master_data")
+    t_master = _index_fallback(target.get("master_data"), ("entity_ref", "id"), "master_data")
+    for kid in sorted(set(b_master) | set(t_master)):
+        if kid not in b_master:
+            record("+", "master_data", kid, f"新增基础资料 {kid}", "STANDARD")
+        elif kid not in t_master:
+            record("-", "master_data", kid, f"删除基础资料 {kid}", "HEAVY")
+        elif b_master[kid] != t_master[kid]:
+            record("~", "master_data", kid, f"基础资料范围/操作规则变更：{kid}", "STANDARD")
+
+    b_pages: Dict[str, Dict[str, Any]] = {}
+    t_pages: Dict[str, Dict[str, Any]] = {}
+    for doc, bucket in ((base, b_pages), (target, t_pages)):
+        for grp in (doc.get("page_ledger") or []):
+            if not isinstance(grp, dict):
+                continue
+            for pg in (grp.get("pages") or []):
+                if isinstance(pg, dict) and pg.get("id"):
+                    bucket[str(pg["id"])] = {
+                        **pg,
+                        "_l1": grp.get("l1"), "_l2": grp.get("l2"), "_system_id": grp.get("system_id"),
+                    }
+    page_changed = False
+    for pid in sorted(set(b_pages) | set(t_pages)):
+        if pid not in b_pages:
+            page_changed = True
+            record("+", "page", pid, f"新增页面总账条目 {t_pages[pid].get('name', pid)}", "STANDARD")
+        elif pid not in t_pages:
+            page_changed = True
+            record("-", "page", pid, f"删除页面总账条目 {b_pages[pid].get('name', pid)}", "STANDARD")
+        elif b_pages[pid] != t_pages[pid]:
+            page_changed = True
+            record("~", "page", pid, f"页面总账/入口/默认态变更：{pid}", "STANDARD")
+    if not page_changed and base.get("page_ledger") != target.get("page_ledger"):
+        record("~", "page_ledger", "page_ledger", "页面总账分组或页面元数据变更", "STANDARD")
+
+    if base.get("nfr_sla") != target.get("nfr_sla"):
+        record("~", "nfr_sla", "nfr_sla", "非功能指标与 SLA 变更", "STANDARD")
+
+    b_meta = base.get("meta") if isinstance(base.get("meta"), dict) else {}
+    t_meta = target.get("meta") if isinstance(target.get("meta"), dict) else {}
+    b_sys = _index_fallback(b_meta.get("systems"), ("id", "name"), "systems")
+    t_sys = _index_fallback(t_meta.get("systems"), ("id", "name"), "systems")
+    for sid in sorted(set(b_sys) | set(t_sys)):
+        if sid not in b_sys:
+            record("+", "system", sid, f"新增业务系统/终端 {sid}", "STANDARD")
+        elif sid not in t_sys:
+            record("-", "system", sid, f"删除业务系统/终端 {sid}", "STANDARD")
+        elif b_sys[sid] != t_sys[sid]:
+            record("~", "system", sid, f"业务系统/终端边界变更：{sid}", "STANDARD")
+    b_oos = {json.dumps(x, ensure_ascii=False, sort_keys=True) for x in (b_meta.get("out_of_scope") or [])}
+    t_oos = {json.dumps(x, ensure_ascii=False, sort_keys=True) for x in (t_meta.get("out_of_scope") or [])}
+    for item in sorted(t_oos - b_oos):
+        record("+", "out_of_scope", item, f"新增不做范围边界：{item}", "STANDARD")
+    for item in sorted(b_oos - t_oos):
+        record("-", "out_of_scope", item, f"移出不做范围边界：{item}", "STANDARD")
+    if b_meta.get("rollout") != t_meta.get("rollout"):
+        record("~", "rollout", "meta.rollout", "灰度发布/存量迁移/回滚预案变更", "STANDARD")
+    b_risks = _index_fallback(b_meta.get("accepted_risks"), ("id", "scene"), "accepted_risks")
+    t_risks = _index_fallback(t_meta.get("accepted_risks"), ("id", "scene"), "accepted_risks")
+    for rid in sorted(set(b_risks) | set(t_risks)):
+        if rid not in b_risks:
+            record("+", "accepted_risk", rid, f"新增已接受风险 {rid}", "STANDARD")
+        elif rid not in t_risks:
+            record("-", "accepted_risk", rid, f"移除已接受风险 {rid}", "STANDARD")
+        elif b_risks[rid] != t_risks[rid]:
+            record("~", "accepted_risk", rid, f"已接受风险/用户决策变更：{rid}", "STANDARD")
 
     # 8. AI Spec (RAG ACL / Human-in-the-loop / Eval Gates / Guardrails)
     b_ai = base.get("ai_spec") if isinstance(base.get("ai_spec"), dict) else {}
@@ -250,6 +399,7 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
                     and b_ucs[ucid].get("exceptions") == t_ucs[ucid].get("exceptions")
                     and b_ucs[ucid].get("rules") == t_ucs[ucid].get("rules")
                     and b_ucs[ucid].get("role") == t_ucs[ucid].get("role")
+                    and b_ucs[ucid].get("role_refs") == t_ucs[ucid].get("role_refs")
                     and b_ucs[ucid].get("events") == t_ucs[ucid].get("events")
                     and b_ucs[ucid].get("input_fields") == t_ucs[ucid].get("input_fields")
                     and b_ucs[ucid].get("preconditions") == t_ucs[ucid].get("preconditions")
@@ -260,7 +410,11 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
 
     changed_evts = {c["id"] for c in changes if c["kind"] == "event"}
     changed_roles = {c["id"] for c in changes if c["kind"].startswith("role")}
-    changed_sms = {c["id"].split(".")[0].split(":")[0] for c in changes if "state" in c["kind"] or c["kind"] in ("transition", "transition_rollback")}
+    changed_sms = {
+        c["id"].split(".")[0].split(":")[0]
+        for c in changes
+        if "state" in c["kind"] or c["kind"].startswith("transition")
+    }
     sm_entities = {}
     for src_doc in (base, target):
         for sm in (src_doc.get("state_machines") or []):
@@ -273,7 +427,7 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
 
     for ucid, uc in t_ucs.items():
         uc_text = json.dumps(uc, ensure_ascii=False)
-        hit_ent = any(eid in uc_text for eid in changed_ents)
+        hit_ent = any(_contains_id_token(uc_text, eid) for eid in changed_ents)
         if (
             (set(uc.get("rules") or []) & changed_brs)
             or (set(uc.get("events") or []) & changed_evts)

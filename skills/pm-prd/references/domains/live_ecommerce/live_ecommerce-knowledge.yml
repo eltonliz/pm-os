@@ -199,6 +199,12 @@ state_machines:
         actor: "主播"
         pre_condition: "无"
         post_action: "移出列表"
+      - from: "已售罄"
+        to: "已上架"
+        trigger: "补货后重新上架"
+        actor: "主播/运营"
+        pre_condition: "可售库存>0"
+        post_action: "恢复讲解与购买入口"
 
   seckill_activity:
     description: "秒杀活动状态机"

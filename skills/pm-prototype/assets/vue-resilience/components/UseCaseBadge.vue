@@ -36,7 +36,7 @@
 import { computed, inject, ref, type Ref } from 'vue'
 
 /**
- * 页面元素旁的 [?] PRD 用例验收卡（Vue 3 版，与 React UseCaseBadge.tsx 对齐）
+ * 页面元素旁的问号 PRD 用例验收浮标（Vue 3 版，与 React UseCaseBadge.tsx 对齐）
  * 在根组件中通过 provide('pmOsUcInspection', ref(false)) 控制全局开关；
  * 支持 URL 参数 ?pm_qa=1 自动开启，关闭状态下保留隐藏 data-uc 锚点供 E2E 定位。
  */

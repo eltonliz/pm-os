@@ -249,11 +249,13 @@ state_machines:
       - "201-210：异常状态（超时/拒收/派件异常/滞留/破损/销单）"
 
   - name: "订阅监控状态机"
+    initial: "polling监控中"
+    terminals: ["shutdown结束", "abort中止", "updateall重新推送"]
     states: ["polling监控中", "shutdown结束", "abort中止", "updateall重新推送"]
     transitions:
-      - { from: "polling", trigger: "快递已签收", to: "shutdown", note: "已签收后推送结束" }
-      - { from: "polling", trigger: "3天查询无记录 或 60天无变化", to: "abort", note: "abort 需增加额外处理逻辑" }
-      - { from: "polling", trigger: "快递公司编码错误被纠正", to: "abort + 重新订阅", note: "autoCheck=1 + comOld/comNew，用正确编码重新订阅并开启监控" }
+      - { from: "polling监控中", trigger: "快递已签收", to: "shutdown结束", note: "已签收后推送结束" }
+      - { from: "polling监控中", trigger: "3天查询无记录 或 60天无变化", to: "abort中止", note: "abort 需增加额外处理逻辑" }
+      - { from: "polling监控中", trigger: "快递公司编码错误被纠正", to: "updateall重新推送", note: "autoCheck=1 + comOld/comNew，用正确编码重新订阅并开启监控" }
 
 business_rules:
   - id: "K100-RULE-01"

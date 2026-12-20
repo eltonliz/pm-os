@@ -1,60 +1,220 @@
-# ============================================
-# consumer-guardrails.yml — C 端通用平台合规与体验护栏卡（非行业功能模板）
-# 版本：v1.0.0 | 定位：仅管防提审被拒、防隐私违规、防反人类 C 端体验，绝不干涉产品功能创意
-# ============================================
-
 domain:
-  name: "C 端通用平台合规与体验护栏"
-  category: "consumer"
-  version: "v1.0.0"
+  name: C 端通用平台合规与体验护栏
+  category: consumer
+  version: v1.1.0
   created: "2026-12-18"
-  last_updated: "2026-12-18"
-  sources: ["微信小程序提审与隐私规范", "App Store Review Guidelines", "C 端移动端高频体验底线"]
+  last_updated: "2026-12-20"
+  sources:
+    - 微信小程序提审与隐私规范
+    - App Store Review Guidelines
+    - C 端移动端高频体验底线
   product_layers:
     api_knowledge_layer: false
     business_modeling_layer: true
-
   design_principle:
-    - "本护栏卡不是行业菜单模板！严禁据此向 C 端产品强塞无关标准模块，仅用于防止提审驳回、合规风险与低级体验事故。"
-
+    - 本护栏卡不是行业菜单模板！严禁据此向 C 端产品强塞无关标准模块，仅用于防止提审驳回、合规风险与低级体验事故。
   part1_compliance_redlines:
-    description: "平台审核与隐私合规硬红线（漏了直接拒审或下架）"
+    description: 平台审核与隐私合规硬红线（漏了直接拒审或下架）
     redlines:
-      - id: "C-COMP-01"
-        name: "隐私前置与最小权限原则"
-        rule: "未获得用户明确同意隐私保护指引前，严禁静默采集手机号/通讯录/定位，严禁一打开就强制登录阻断全部浏览（允许先浏览或体验核心价值再按需登录）。"
-      - id: "C-COMP-02"
-        name: "账号注销与个人数据清除闭环"
-        rule: "凡含账号体系或云端个人数据的 C 端 App / 小程序，必须在『设置/隐私』中提供明确的账号注销入口与云端数据清除说明（App Store 与微信小程序硬性审核要求）。"
-      - id: "C-COMP-03"
-        name: "微信小程序订阅消息类目边界"
-        rule: "普通工具/记账/效率/内容类目无法申请长期订阅消息，仅可使用一次性订阅消息（用户授权 1 次累加 1 次发送额度，发完需引导再次授权，不可假设可无限主动推送）。"
-      - id: "C-COMP-04"
-        name: "UGC 内容安全与举报拉黑"
-        rule: "凡允许用户输入公开可见的头像、昵称、评论、帖子或图片，必须接入平台内容安全机审（如微信 msgSecCheck/imgSecCheck）并提供举报、屏蔽与敏感词拦截。"
-      - id: "C-COMP-05"
-        name: "虚拟商品内购与自动续费透明化"
-        rule: "iOS 端虚拟会员/道具消费须遵循苹果内购（IAP）规范；连续包月/包年必须显著告知续费金额、周期与一键退订路径，严禁隐蔽默认勾选。"
-
+      - id: C-COMP-01
+        name: 隐私前置与最小权限原则
+        rule: 未获得用户明确同意隐私保护指引前，严禁静默采集手机号/通讯录/定位，严禁一打开就强制登录阻断全部浏览（允许先浏览或体验核心价值再按需登录）。
+      - id: C-COMP-02
+        name: 账号注销与个人数据清除闭环
+        rule: 凡含账号体系或云端个人数据的 C 端 App / 小程序，必须在『设置/隐私』中提供明确的账号注销入口与云端数据清除说明（App Store 与微信小程序硬性审核要求）。
+      - id: C-COMP-03
+        name: 微信小程序订阅消息类目边界
+        rule: 普通工具/记账/效率/内容类目无法申请长期订阅消息，仅可使用一次性订阅消息（用户授权 1 次累加 1 次发送额度，发完需引导再次授权，不可假设可无限主动推送）。
+      - id: C-COMP-04
+        name: UGC 内容安全与举报拉黑
+        rule: 凡允许用户输入公开可见的头像、昵称、评论、帖子或图片，必须接入平台内容安全机审（如微信 msgSecCheck/imgSecCheck）并提供举报、屏蔽与敏感词拦截。
+      - id: C-COMP-05
+        name: 虚拟商品内购与自动续费透明化
+        rule: iOS 端虚拟会员/道具消费须遵循苹果内购（IAP）规范；连续包月/包年必须显著告知续费金额、周期与一键退订路径，严禁隐蔽默认勾选。
   part2_ux_baselines:
-    description: "C 端移动端高频体验底线（防把 C 端做成 B 端后台）"
+    description: C 端移动端高频体验底线（防把 C 端做成 B 端后台）
     baselines:
-      - id: "C-UX-01"
-        name: "冷启动 30 秒见效"
-        rule: "首次进入核心路径需预置默认分类/示例或免注册体验，核心操作控制在 3 步内完成，严禁首屏抛出长表单劝退。"
-      - id: "C-UX-02"
-        name: "弱网、切后台与误操作兜底"
-        rule: "写操作按钮必须防连点（500ms 防抖/Loading 锁）；高频删除提供 5 秒可撤销条或二次确认；弱网/异常报错保留用户输入不清空表单。"
-      - id: "C-UX-03"
-        name: "触达克制与拒绝授权降级"
-        rule: "每日主动提醒设置频控上限；用户拒绝通知/定位/相机授权时必须给出人话降级路径，严禁反复弹窗骚扰。"
-      - id: "C-UX-04"
-        name: "零技术黑话与零 B 端控件污染"
-        rule: "终端界面严禁暴露 openid、错误码、状态枚举或 PC 后台分页栏；原型交付物须严格区分手机壳内（纯净用户界面）与壳外（功能树/流程图/需求注释）。"
-
+      - id: C-UX-01
+        name: 冷启动 30 秒见效
+        rule: 首次进入核心路径需预置默认分类/示例或免注册体验，核心操作控制在 3 步内完成，严禁首屏抛出长表单劝退。
+      - id: C-UX-02
+        name: 弱网、切后台与误操作兜底
+        rule: 写操作按钮必须防连点（500ms 防抖/Loading 锁）；高频删除提供 5 秒可撤销条或二次确认；弱网/异常报错保留用户输入不清空表单。
+      - id: C-UX-03
+        name: 触达克制与拒绝授权降级
+        rule: 每日主动提醒设置频控上限；用户拒绝通知/定位/相机授权时必须给出人话降级路径，严禁反复弹窗骚扰。
+      - id: C-UX-04
+        name: 零技术黑话与零 B 端控件污染
+        rule: 终端界面严禁暴露 openid、错误码、状态枚举或 PC 后台分页栏；原型交付物须严格区分手机壳内（纯净用户界面）与壳外（功能树/流程图/需求注释）。
   part3_growth_anti_abuse:
-    description: "按需触发的增长与变现防刷护栏（仅在涉及会员/裂变/签到/领券时启用）"
+    description: 按需触发的增长与变现防刷护栏（仅在涉及会员/裂变/签到/领券时启用）
     rules:
-      - "邀请裂变与新人福利须按设备/账号维度防重复薅羊毛，明确双方达标条件与发放时机。"
-      - "签到、领券、抽奖写操作须带幂等防并发重领，奖品库存扣减与发奖需原子化。"
-      - "付费会员/权益到期前须提前预警，到期后对已保存的历史数据须明确保留/只读边界，严禁静默清空用户历史数据。"
+      - 邀请裂变与新人福利须按设备/账号维度防重复薅羊毛，明确双方达标条件与发放时机。
+      - 签到、领券、抽奖写操作须带幂等防并发重领，奖品库存扣减与发奖需原子化。
+      - 付费会员/权益到期前须提前预警，到期后对已保存的历史数据须明确保留/只读边界，严禁静默清空用户历史数据。
+  part1_swimlanes:
+    description: C 端用户、平台审核与内容安全职责边界
+    roles:
+      - id: ROLE_C_USER
+        name: C 端用户
+        responsibilities:
+          - 浏览与体验核心价值
+          - 授权隐私与账号注销
+        permissions:
+          - 仅查看本人数据
+        data_scope: user_id == ctx.user_id
+      - id: ROLE_C_REVIEWER
+        name: 内容安全审核员
+        responsibilities:
+          - 审核 UGC、处理举报与申诉
+        permissions:
+          - 下架违规内容并记审计
+        data_scope: tenant_id == ctx.tenant_id
+  part5_solution:
+    description: C 端平台合规与反骚扰护栏
+    best_practices:
+      - 隐私授权同意前不采集手机号、定位与通讯录；账号可注销且云端数据按约定期限清除。
+      - UGC 先机审后发布，保留举报与快速下架路径；虚拟支付明确 IAP 规则与退订入口。
+      - 主动触达有频控上限与退订入口；被拒授权时给降级路径，不反复弹窗。
+    common_pitfalls:
+      - 默认勾选隐私同意 → 提审被拒 → 必须显式主动勾选并保存可撤回同意记录。
+      - 账号注销仅隐藏登录 → 监管/用户投诉 → 必须删除云端个人数据并保留注销审计。
+      - UGC 未审核直接公开 → 违规内容传播 → 必须先审后发并可举报下架。
+  part2_flows:
+    description: C 端账号注销与 UGC 审核状态机
+    standard_flows:
+      - id: FL-CONS-001
+        name: 隐私同意、账号注销与 UGC 内容审核流程
+        trigger: 用户注册登录或发布 UGC / 申请注销账号
+        steps:
+          - 1. 先展示隐私指引并经用户主动同意后最小化采集资料
+          - 2. 用户申请注销须验证身份并进入冷静期，期满删除云端个人数据
+          - 3. UGC 先机审再发布，违规即下架并通知申诉渠道
+    state_machines:
+      - entity: C 端用户账号（ENT_CONSUMER_ACCOUNT）
+        initial: active
+        terminals:
+          - deleted
+          - cancelled
+        states:
+          - active
+          - deletion_requested
+          - cooling_off
+          - deleted
+          - cancelled
+        transitions:
+          - from: active
+            to: deletion_requested
+            trigger: 用户在设置中申请注销账号
+          - from: deletion_requested
+            to: cooling_off
+            trigger: 身份验证通过进入冷静期
+          - from: cooling_off
+            to: deleted
+            trigger: 冷静期满并清理云端个人数据
+          - from: deletion_requested
+            to: cancelled
+            trigger: 用户撤回注销申请
+          - from: cooling_off
+            to: cancelled
+            trigger: 冷静期内用户撤回注销
+      - entity: UGC 内容（ENT_UGC_CONTENT）
+        initial: draft
+        terminals:
+          - removed
+          - rejected
+        states:
+          - draft
+          - pending_review
+          - published
+          - hidden
+          - removed
+          - rejected
+        transitions:
+          - from: draft
+            to: pending_review
+            trigger: 用户提交图文/评论
+          - from: pending_review
+            to: published
+            trigger: 内容安全机审通过
+          - from: pending_review
+            to: rejected
+            trigger: 机审命中违规
+          - from: published
+            to: hidden
+            trigger: 用户举报或复审命中
+          - from: hidden
+            to: removed
+            trigger: 审核确认违规并留痕
+  part17_business_data_objects:
+    description: C 端隐私、UGC 与虚拟支付核心实体
+    data_objects:
+      - object_id: ENT_CONSUMER_ACCOUNT
+        name: C 端用户账号
+        idempotency_key: account_id
+        fields:
+          - field_name: account_id
+            field_type: string
+            required: true
+            description: 账号幂等主键
+          - field_name: user_id
+            field_type: string
+            required: true
+            description: 用户 ID
+          - field_name: privacy_consent_at
+            field_type: datetime
+            required: true
+            description: 主动同意隐私指引时间
+          - field_name: status
+            field_type: string
+            required: true
+            description: 账号状态
+      - object_id: ENT_UGC_CONTENT
+        name: UGC 内容
+        idempotency_key: post_request_no
+        fields:
+          - field_name: post_request_no
+            field_type: string
+            required: true
+            description: 发帖幂等键
+          - field_name: author_id
+            field_type: string
+            required: true
+            description: 发布人 ID
+          - field_name: body
+            field_type: string
+            required: true
+            description: 内容正文
+          - field_name: moderation_status
+            field_type: string
+            required: true
+            description: 机审/人工审核状态
+      - object_id: ENT_CONSUMER_ORDER
+        name: C 端虚拟商品订单
+        idempotency_key: order_no
+        fields:
+          - field_name: order_no
+            field_type: string
+            required: true
+            description: 订单幂等键
+          - field_name: amount_fen
+            field_type: bigint
+            required: true
+            description: 实付金额（分）
+          - field_name: virtual_coin_delta
+            field_type: int
+            required: true
+            description: 虚拟币变动（整数）
+          - field_name: platform
+            field_type: string
+            required: true
+            description: iOS/Android/微信等平台
+    reconciliation_rule: 用户充值净额 == 已消费额 + 可退余额 + 过期清零金额；账号注销后云端个人数据残留 == 0；UGC 审核记录与发布内容一一对应
+  part19_business_rules:
+    description: C 端隐私、注销、UGC 与虚拟支付红线
+    rules:
+      - rule_id: BR-CONS-001
+        name: 隐私同意、注销清空与虚拟币精度
+        formula: 可退虚拟币 = 充值净额 - 已消费虚拟币 - 已赠未消费部分；删除冷静期 T+0 后不可恢复
+        rounding_policy: 虚拟币为整数个；人民币按整数分，消费抵扣按比例 floor 取整
+        action: 未同意隐私指引前不得采集手机号/定位；注销须清空云端个人数据并留审计；UGC 先审后发或机审拦截。

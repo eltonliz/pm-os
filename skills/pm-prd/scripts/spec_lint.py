@@ -29,12 +29,23 @@ PITFALL_ENGINE_PATH = PLUGIN_ROOT / "scripts" / "pitfall_engine.py"
 ASSERTIONS_FILE = SKILL_DIR / "references" / "domain-assertions.yml"
 
 
+def _pitfall_engine_candidates() -> List[Path]:
+    """源码/完整插件优先，其次跨端安装时复制到 skill 目录内的副本。"""
+    return [
+        PITFALL_ENGINE_PATH,
+        SKILL_DIR / "scripts" / "pitfall_engine.py",
+        SKILL_DIR.parent / "pm-pitfalls" / "scripts" / "pitfall_engine.py",
+    ]
+
+
 def _scan_user_pitfalls(text: str, stage: str, target_kind: str, spec_path: Path, report: "LintReport") -> None:
-    if not PITFALL_ENGINE_PATH.is_file():
-        return
     try:
         import importlib.util
-        sp = importlib.util.spec_from_file_location("pm_os_pitfall_engine", PITFALL_ENGINE_PATH)
+        engine_path = next((p for p in _pitfall_engine_candidates() if p.is_file()), None)
+        if engine_path is None:
+            return
+        mod_name = "_pm_os_pitfall_engine_installed" if engine_path != PITFALL_ENGINE_PATH else "pm_os_pitfall_engine"
+        sp = importlib.util.spec_from_file_location(mod_name, engine_path)
         if sp is None or sp.loader is None:
             return
         pm = importlib.util.module_from_spec(sp)
@@ -448,6 +459,13 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
     br_ids = {str(b.get("id")) for b in (spec.get("business_rules") or []) if isinstance(b, dict) and b.get("id")}
     evt_map = {str(e.get("id")): e for e in (spec.get("events") or []) if isinstance(e, dict) and e.get("id")}
     sm_ids = {str(s.get("id")) for s in (spec.get("state_machines") or []) if isinstance(s, dict) and s.get("id")}
+    ledger_page_ids = {
+        str(pg.get("id")).strip()
+        for grp in (spec.get("page_ledger") or [])
+        if isinstance(grp, dict)
+        for pg in (grp.get("pages") or [])
+        if isinstance(pg, dict) and pg.get("id")
+    }
 
     # 0. 实体幂等键与字段一致性和父子关系校验
     ent_ids = {str(e.get("id")) for e in (spec.get("entities") or []) if isinstance(e, dict) and e.get("id")}
@@ -557,9 +575,18 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
                     "UC-UI-01",
                     "P1",
                     loc,
-                    f"P0 用例 '{uc_id}' 缺少 ui_target 页面元素锚点，无法自动对齐原型 [?] 验收卡",
+                    f"P0 用例 '{uc_id}' 缺少 ui_target 页面元素锚点，无法自动对齐原型用例锚点",
                     "补充 ui_target（例如 OrderDetailPage#btn-refund）。",
                 )
+        uc_page_id = str(uc.get("page_id") or str(uc.get("ui_target") or "").split("#", 1)[0]).strip()
+        if ledger_page_ids and uc_page_id and uc_page_id not in ledger_page_ids:
+            report.add(
+                "UC-PAGE-01",
+                "P0",
+                loc,
+                f"用例 '{uc_id}' 的页面主键 '{uc_page_id}' 不在 page_ledger 已注册页面中（ui_target 应按 <page_id>#<element_id> 约定填写）",
+                "将 ui_target 的 # 前缀或 page_id 改为 page_ledger[].pages[].id 中已存在的页面主键。",
+            )
 
 
 def _match_keyword(kw: str, text: str) -> bool:
@@ -884,6 +911,17 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> Tuple[L
             if not has_pause or not has_sep:
                 report.add(rid, sev, "state_machines/business_rules/roles", rule["description"], rule.get("fix_hint", ""))
 
+        elif ctype == "require_guardrail_terms":
+            required_any = [str(k) for k in (rule.get("required_any") or []) if str(k).strip()]
+            if required_any and not any(_match_keyword(k, signal_text) for k in required_any):
+                report.add(
+                    rid,
+                    sev,
+                    "business_rules/use_cases",
+                    f"{rule['description']}（未找到护栏口径：{' / '.join(required_any[:4])}）",
+                    rule.get("fix_hint", ""),
+                )
+
     return triggered, triggered_reasons, waived_used
 
 
@@ -971,16 +1009,23 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 "原型内嵌 PRD_PAGE_SPECS 缺少结构化操作流转或字段清单",
                 "参照 html-starter/prototype-shell.html 或 mobile-shell.html 补全产品人话版「需求注释」。",
             )
-        if any(leak in joined_proto for leak in ("拍板点 ①", "拍板点 ②", "拍板点 ③", "盲区扫描")):
+        index_html_path = proto_dir / "index.html"
+        html_source = index_html_path.read_text(encoding="utf-8", errors="ignore")
+        visible_html = re.sub(r"<(script|style)\b[^>]*>[\s\S]*?</\1>", " ", html_source, flags=re.I)
+        visible_html = re.sub(r"<[^>]+>", "\n", visible_html)
+        process_leaks_html = [x for x in ("拍板点 ①", "拍板点 ②", "拍板点 ③", "盲区扫描") if x in joined_proto]
+        err_leaks_html = re.findall(r"\bERR_[A-Z0-9_]{3,}\b", visible_html)
+        if process_leaks_html or err_leaks_html:
+            leak_sample = (process_leaks_html + err_leaks_html)[:3]
             report.add(
                 "PROTO-LANG-01",
                 "P1",
                 str(proto_dir / "index.html"),
-                "原型界面或需求注释中泄露了工作流内部过程术语（如「拍板点 ①」「盲区扫描」）",
-                "将内部过程话术改为客观的产品范围与边界说明，并收敛至顶部「更多 → 范围与边界」。",
+                f"原型界面或需求注释中泄露了工作流内部过程术语或英文错误码（如 {leak_sample}）",
+                "将内部过程话术改为客观的产品范围与边界说明；面向用户的提示改为纯中文人话与解决方案，错误码仅留 PRD 附录/OpenAPI。",
             )
         from html.parser import HTMLParser
-        html_only = re.split(r"<script\b", (proto_dir / "index.html").read_text(encoding="utf-8", errors="ignore"), maxsplit=1)[0]
+        html_only = re.sub(r"<script\b[^>]*>[\s\S]*?</script>", "", html_source, flags=re.I)
         class _TagGuard(HTMLParser):
             def __init__(self):
                 super().__init__()
@@ -1006,6 +1051,8 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 f"单文件原型 HTML 骨架存在未闭合或错位布局标签：{(tg.errors or tg.stack)[:2]}",
                 "修复 <main>/<aside>/<div> 闭合嵌套，防止抽屉或侧栏塌陷到视口下方。",
             )
+        if spec_path is not None:
+            _scan_user_pitfalls(html_source, stage="prototype", target_kind="prototype_single_file", spec_path=spec_path, report=report)
     elif (proto_dir / "package.json").exists():
         # React/Vue 工程栈：同步强制检查工程级 PRD 抽屉、多端显式切换与离线 dist 单文件可开性
         if "PrdDrawer" not in joined_proto or (
@@ -1015,7 +1062,7 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 "PROTO-PRD-01",
                 "P1",
                 str(proto_dir),
-                "React/Vue 工程原型缺少标杆级 4-Tab PrdDrawer（含前后置条件、异常方案、导出文档与权限矩阵）",
+                "React/Vue 工程原型缺少标杆级 5+1「需求注释」PrdDrawer（含前后置条件、异常方案、导出文档与权限矩阵）",
                 "复用 skills/pm-prototype/assets/react-kit/PrdDrawer.tsx 并补全每页 PAGE_SPECS。",
             )
         dist_html = proto_dir / "dist" / "index.html"
@@ -1045,13 +1092,15 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 r">[^<\n]*\b(?:ERR_[A-Z0-9_]{3,}|external_userid|feature\.\*|Normal\s+正常态|Loading\s+加载态|Empty\s+空态|Error\s+异常态)\b[^<\n]*<",
                 ui_text,
             )
-            if jsx_leaks:
+            process_leaks = [x for x in ("拍板点 ①", "拍板点 ②", "拍板点 ③", "盲区扫描") if x in ui_text]
+            if jsx_leaks or process_leaks:
+                leak_sample = (jsx_leaks[:1] + process_leaks[:2])
                 report.add(
                     "PROTO-LANG-01",
                     "P1",
                     str(proto_dir),
-                    f"原型界面文案泄露英文错误码或技术黑话（发现 {len(jsx_leaks)} 处，如 {jsx_leaks[0].strip()[:48]}）",
-                    "将面向用户的提示、状态标签与配置名称全部改为纯中文业务语言，技术错误码仅保留在后端/PRD附录。",
+                    f"原型界面文案泄露英文错误码、技术黑话或工作流内部过程术语（如 {leak_sample}）",
+                    "将面向用户的提示、状态标签与配置名称全部改为纯中文业务语言，内部过程话术收敛至范围与边界说明，技术错误码仅保留在后端/PRD附录。",
                 )
             # PROTO-FILTER-01: 逐个表格页面文件检查筛选查询/重置/分页控件（纯移动端项目豁免 PC 分页条）
             table_files = [] if is_mobile_only else [
@@ -1133,7 +1182,66 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
     return {"p0_total": len(p0_ucs), "covered": len(p0_ucs) - len(missing), "missing": missing, "coverage_pct": round(cov, 1), "dir_exists": True}
 
 
-def check_business_closure(spec: Dict[str, Any], report: LintReport) -> None:
+def _closure_waiver_map(spec: Dict[str, Any]) -> Dict[str, str]:
+    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+    waived: Dict[str, str] = {}
+    for w in meta.get("waived_assertions") or []:
+        if isinstance(w, dict) and w.get("id") and str(w.get("reason") or "").strip():
+            waived[str(w["id"]).strip()] = str(w["reason"]).strip()
+    return waived
+
+
+def _is_virtual_role(role: Dict[str, Any]) -> bool:
+    for key in ("is_external", "external", "is_readonly", "readonly", "read_only", "is_listener", "listener", "is_virtual", "virtual"):
+        if role.get(key) is True:
+            return True
+    marker = " ".join(
+        str(role.get(k) or "")
+        for k in ("id", "name", "type", "role_type", "kind", "category", "role_category", "description")
+    ).lower()
+    marker += " " + " ".join(str(x) for x in (role.get("permissions") or []))
+    return any(
+        tok in marker
+        for tok in (
+            "external", "readonly", "read_only", "listener", "external_system",
+            "外部系统", "外部只读", "外部监听", "只读监听", "监听角色", "系统回调", "webhook listener",
+        )
+    )
+
+
+def _closure_trigger_supported(trigger: str, haystack: str) -> bool:
+    """判断状态机转换 trigger 是否在 use_cases/events/timeout_rule 中有对应说明。"""
+    trig = re.sub(r"\s+", "", str(trigger or "")).lower()
+    hay = re.sub(r"\s+", "", str(haystack or "")).lower()
+    if len(trig) < 2 or not hay:
+        return False
+    if trig in hay:
+        return True
+    for part in re.split(r"[，,。.;；、/（）()\s]+", str(trigger or "")):
+        p = re.sub(r"\s+", "", part).lower()
+        if len(p) >= 2 and p in hay:
+            return True
+    grams = {trig[i:i + 2] for i in range(len(trig) - 1) if trig[i:i + 2].strip()}
+    if grams:
+        hit = sum(1 for g in grams if g in hay)
+        if hit / len(grams) >= 0.6:
+            return True
+    return False
+
+
+def _closure_entity_mentioned(text: str, ent: Dict[str, Any]) -> bool:
+    eid = str(ent.get("id") or "").strip()
+    name = str(ent.get("name") or "").strip()
+    if eid and re.search(r"(?<![A-Za-z0-9_])" + re.escape(eid) + r"(?![A-Za-z0-9_])", text):
+        return True
+    return bool(name and len(name) >= 2 and name in text)
+
+
+def check_business_closure(
+    spec: Dict[str, Any],
+    report: LintReport,
+    triggered_domains: Set[str] | None = None,
+) -> None:
     """
     上下游业务闭环校验（L1 入口承接 / L2 跨角色协同 / L3 逆向分支 / L4 主数据归档删除的下游承接）：
     1. FLOW-CLOSURE-01：若声明 business_flows，校验步骤连线目标存在、至少含条件分支或异常回退、引用的页面在 page_ledger 中存在；
@@ -1151,6 +1259,28 @@ def check_business_closure(spec: Dict[str, Any], report: LintReport) -> None:
                 page_entries[pid] = [str(x).strip() for x in (pg.get("entry_from") or []) if str(x).strip()]
 
     flows = [f for f in (spec.get("business_flows") or []) if isinstance(f, dict)]
+    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+    tier = str(meta.get("tier") or "standard").strip().lower()
+    waived_map = _closure_waiver_map(spec)
+    waived_used_here = report.stats.setdefault("waived_assertions", [])
+
+    def add_closure(code: str, severity: str, location: str, message: str, hint: str = "") -> None:
+        if code in waived_map:
+            entry = f"{code}({waived_map[code]})"
+            if entry not in waived_used_here:
+                waived_used_here.append(entry)
+            return
+        report.add(code, severity, location, message, hint)
+
+    if tier in ("standard", "deep") and not flows:
+        if "CLOSURE-05" not in waived_map:
+            report.add(
+                "FLOW-CLOSURE-01",
+                "P0" if tier == "deep" else "P1",
+                "business_flows",
+                f"{tier.capitalize()} 档 Spec 未声明 business_flows，核心业务上下游链路与异常回退无法被机检（不得省略）",
+                "补齐 business_flows（含起点、判断分支、异常回退与下游落点），或对 Quick 档裁剪核心流程。",
+            )
     for idx, fl in enumerate(flows):
         fid = str(fl.get("id") or f"FLOW-{idx + 1:03d}")
         steps = [s for s in (fl.get("steps") or []) if isinstance(s, dict)]
@@ -1221,27 +1351,39 @@ def check_business_closure(spec: Dict[str, Any], report: LintReport) -> None:
                         "核对 entry_from 中的上游页面 ID，确保上下游页面真实承接。",
                     )
 
-    # L4 主数据归档/删除对下游引用实体的承接检查
+    # L4 主数据归档/停用对下游引用的承接检查（覆盖 master_data 声明，不仅限于 is_archived 字段）
     entities = [e for e in (spec.get("entities") or []) if isinstance(e, dict)]
-    all_field_names = {
-        str(f.get("name") or "")
-        for e in entities
-        for f in (e.get("fields") or [])
-        if isinstance(f, dict)
-    }
-    rules_blob = "\n".join(
-        f"{r.get('title', '')} {r.get('rule', '')} {r.get('description', '')}"
-        for r in (spec.get("business_rules") or [])
-        if isinstance(r, dict)
-    )
-    archive_cascade_keywords = ("归档", "停用", "删除", "引用", "级联", "暂停", "历史快照", "在途")
+    rules_blob = json.dumps(spec.get("business_rules") or [], ensure_ascii=False)
+    master_items = [x for x in (spec.get("master_data") or []) if isinstance(x, dict)]
+    master_refs = {str(x.get("entity_ref") or "").strip() for x in master_items if x.get("entity_ref")}
+    master_blob = json.dumps(master_items, ensure_ascii=False)
+    archive_cascade_keywords = ("归档", "停用", "删除", "失效", "作废", "下线", "archive", "disable")
+    downstream_cascade_keywords = ("在途", "历史快照", "快照", "下游", "承接", "级联", "保留", "引用", "历史", "snapshot")
+
     for ent in entities:
+        eid = str(ent.get("id") or "")
         efields = [str(f.get("name") or "") for f in (ent.get("fields") or []) if isinstance(f, dict)]
         has_archive_flag = any(fn in ("is_archived", "is_deleted", "archived_at") for fn in efields)
-        if not has_archive_flag:
+        ent_type = str(ent.get("type") or ent.get("entity_type") or ent.get("kind") or "").strip().lower()
+        ent_marker = f"{eid} {ent.get('name', '')} {ent_type} {ent.get('description', '')}".lower()
+        master_name_terms = ("主数据", "master")
+        is_master = (
+            eid in master_refs
+            or has_archive_flag
+            or ent_type in ("master", "master_data", "reference", "reference_data")
+            or bool(ent.get("is_master_data"))
+            or any(term in ent_marker for term in master_name_terms)
+        )
+        if not is_master:
             continue
-        # 检查是否存在其他实体通过外键引用该实体主键
         pk_candidates = [fn for fn in efields if fn.endswith("_id") and fn not in ("tenant_id", "user_id", "parent_id")]
+        if not pk_candidates and "id" in efields:
+            pk_candidates = ["id"]
+        derived_key = eid.lower()
+        if derived_key.startswith("ent_"):
+            derived_key = derived_key[4:]
+        if derived_key and f"{derived_key}_id" not in pk_candidates:
+            pk_candidates.append(f"{derived_key}_id")
         referenced_elsewhere = False
         for other in entities:
             if other is ent:
@@ -1250,13 +1392,350 @@ def check_business_closure(spec: Dict[str, Any], report: LintReport) -> None:
             if any(pk in ofields for pk in pk_candidates):
                 referenced_elsewhere = True
                 break
-        if referenced_elsewhere and rules_blob and not any(k in rules_blob for k in archive_cascade_keywords):
+        if not referenced_elsewhere:
+            continue
+        remark = (rules_blob + "\n" + master_blob).lower()
+        has_archive_concept = any(k in remark for k in archive_cascade_keywords)
+        has_downstream_concept = any(k in remark for k in downstream_cascade_keywords)
+        if not (has_archive_concept and has_downstream_concept):
             report.add(
                 "FLOW-CLOSURE-02",
                 "P1",
-                f"entities/{ent.get('id', '?')}",
-                f"主数据实体 '{ent.get('name') or ent.get('id')}' 支持归档/删除且被下游实体引用，但 business_rules 未说明下游引用承接策略",
-                "在 business_rules 中明确归档/停用/删除后对下游在途单据、规则或历史展示的承接策略（禁止静默报错）。",
+                f"entities/{eid or '?'}",
+                f"主数据实体 '{ent.get('name') or eid}' 被下游实体外键引用，但未说明归档/停用对下游在途单据与历史快照的处理规则",
+                "在 business_rules 或 master_data.archive_policy 中明确归档/停用后对下游在途单据、规则与历史快照的承接策略（禁止静默报错）。",
+            )
+            if tier in ("standard", "deep"):
+                add_closure(
+                    "CLOSURE-03",
+                    "P1",
+                    f"entities/{eid or '?'}",
+                    f"主数据 '{ent.get('name') or eid}' 的归档/停用未闭环：缺少下游在途单据与历史快照兜底规则",
+                    "补齐归档/停用承接业务规则，或在 meta.waived_assertions 中说明人工兜底 SOP。",
+                )
+
+    # ---------------- CLOSURE-01 ~ CLOSURE-06：业务闭环硬门禁 ----------------
+    use_cases = [u for u in (spec.get("use_cases") or []) if isinstance(u, dict)]
+    roles = [r for r in (spec.get("roles") or []) if isinstance(r, dict)]
+    events = [e for e in (spec.get("events") or []) if isinstance(e, dict)]
+    sms = [s for s in (spec.get("state_machines") or []) if isinstance(s, dict)]
+    uc_texts = [(u, " ".join(v for _, v in walk_strings(u))) for u in use_cases]
+    ev_text = "\n".join(" ".join(v for _, v in walk_strings(e)) for e in events)
+    uc_blob = "\n".join(txt for _, txt in uc_texts)
+
+    # CLOSURE-01 角色-用例闭环（Standard/Deep P0）
+    if tier in ("standard", "deep"):
+        referenced_roles: Set[str] = set()
+        for u in use_cases:
+            if u.get("role"):
+                referenced_roles.add(str(u["role"]).strip())
+            for rr in u.get("role_refs") or []:
+                if str(rr).strip():
+                    referenced_roles.add(str(rr).strip())
+        for role in roles:
+            rid = str(role.get("id") or "").strip()
+            if not rid or _is_virtual_role(role):
+                continue
+            if rid not in referenced_roles:
+                add_closure(
+                    "CLOSURE-01",
+                    "P0",
+                    f"roles.{rid}",
+                    f"角色 '{role.get('name') or rid}' 在 roles 中定义但没有任何 use_case 的 role / role_refs 引用，存在无人承接的业务角色",
+                    "为该角色补一条端到端用例，或在角色上显式标注外部/只读监听虚拟角色；若确属人工兜底可填 meta.waived_assertions。",
+                )
+
+    # CLOSURE-02 状态机触发源与中间态多前驱出口对称（Deep P0 / Standard P1）
+    if tier in ("standard", "deep"):
+        sev02 = "P0" if tier == "deep" else "P1"
+        for sm in sms:
+            smid = str(sm.get("id") or "SM_UNKNOWN")
+            states = [st for st in (sm.get("states") or []) if isinstance(st, dict) and st.get("id")]
+            smap = {str(st["id"]): st for st in states}
+            transitions = [tr for tr in (sm.get("transitions") or []) if isinstance(tr, dict)]
+            terminals = {str(t) for t in (sm.get("terminals") or []) if t}
+            terminals |= {sid for sid, st in smap.items() if st.get("type") == "terminal"}
+            for idx, tr in enumerate(transitions):
+                trig = str(tr.get("trigger") or "").strip()
+                from_state = smap.get(str(tr.get("from") or ""), {})
+                timeout_text = str(from_state.get("timeout_rule") or "")
+                trigger_hay = uc_blob + "\n" + ev_text + "\n" + timeout_text
+                if not trig or not _closure_trigger_supported(trig, trigger_hay):
+                    add_closure(
+                        "CLOSURE-02",
+                        sev02,
+                        f"state_machines.{smid}.transitions[{idx}]",
+                        f"状态机 {smid} 转换 {tr.get('from')}→{tr.get('to')} 的触发「{trig or '空'}」未在 use_cases / events / timeout_rule 中找到对应触发说明",
+                        "在用例步骤/事件 trigger/中间态 timeout_rule 中说明该转换由谁、什么条件触发；无真实触发源的转换应删除。",
+                    )
+            preds: Dict[str, Set[str]] = {}
+            for tr in transitions:
+                fr, to = str(tr.get("from") or ""), str(tr.get("to") or "")
+                if fr and to and fr != to:
+                    preds.setdefault(to, set()).add(fr)
+            failure_words = ("失败", "取消", "驳回", "回退", "退回", "撤销", "撤回", "超时", "异常", "中止", "终止", "fail", "cancel", "reject", "timeout", "abort", "rollback")
+            manual_words = ("manual", "人工", "客服", "运维", "复核", "补偿", "调账", "异常处理", "intervention")
+            for sid, st in smap.items():
+                if st.get("type") != "intermediate":
+                    continue
+                ps = preds.get(sid, set())
+                if len(ps) < 2:
+                    continue
+                outs = [tr for tr in transitions if str(tr.get("from") or "") == sid]
+                exits = [
+                    tr for tr in outs
+                    if tr.get("is_reverse") is True
+                    or any(w in str(tr.get("trigger") or "").lower() for w in failure_words)
+                ]
+                if not exits:
+                    add_closure(
+                        "CLOSURE-02",
+                        sev02,
+                        f"state_machines.{smid}.states.{sid}",
+                        f"中间态 {sid} 存在多个前驱 {sorted(ps)}，但没有任何失败/取消/超时回退出口，部分前驱场景会永久卡死",
+                        "补全失败/取消/超时回退边，或统一收敛到显式人工介入/终态。",
+                    )
+                    continue
+                exit_dests = {str(tr.get("to") or "") for tr in exits}
+
+                def _is_manual_or_terminal(tid: str) -> bool:
+                    if tid in terminals:
+                        return True
+                    tstate = smap.get(tid, {})
+                    text = f"{tid} {tstate.get('label', '')} {tstate.get('name', '')} {tstate.get('timeout_rule', '')}".lower()
+                    return any(w in text for w in manual_words)
+
+                if any(_is_manual_or_terminal(t) for t in exit_dests):
+                    continue
+                missing_preds = sorted(ps - exit_dests)
+                if missing_preds:
+                    add_closure(
+                        "CLOSURE-02",
+                        sev02,
+                        f"state_machines.{smid}.states.{sid}",
+                        f"中间态 {sid} 有多个前驱 {sorted(ps)}，但失败/取消回退出口未覆盖前驱 {missing_preds}（可能造成状态死锁）",
+                        "为每个前驱补失败回退边（如 partial_refunded→refunding 后失败要回到 partial_refunded），或收敛到显式人工介入/终态。",
+                    )
+
+    # CLOSURE-03 实体生产-消费与冷启动闭环（Standard/Deep P1；核心实体缺产生方式 P0）
+    if tier in ("standard", "deep"):
+        sm_entity_map = {str(sm.get("id") or ""): str(sm.get("entity") or "") for sm in sms}
+        create_words = ("创建", "新建", "新增", "导入", "发起", "提交", "下单", "生成", "录入", "创建申请", "建单", "创建订单")
+        consume_words = ("查询", "查看", "列表", "详情", "检索", "筛选", "审批", "审核", "处理", "流转", "更新", "编辑", "导出", "对账", "核销", "跟踪", "确认", "读取", "展示")
+        excluded_terms = ("审计日志", "操作日志", "外部同步", "同步日志", "audit_log", "audit log", "error_log", "webhook_log", "notification_log", "事件日志", "历史快照表")
+        for ent in entities:
+            eid = str(ent.get("id") or "")
+            marker = f"{eid} {ent.get('name', '')} {ent.get('type', '')} {ent.get('kind', '')}".lower()
+            if ent.get("is_audit_log") is True or ent.get("is_external") is True or any(t in marker for t in excluded_terms):
+                continue
+            produced = False
+            consumed = False
+            for _u, txt in uc_texts:
+                if not _closure_entity_mentioned(txt, ent):
+                    continue
+                if any(k in txt for k in create_words):
+                    produced = True
+                if any(k in txt for k in consume_words):
+                    consumed = True
+            for ev in events:
+                if str(ev.get("direction") or "").lower() != "forward":
+                    continue
+                evtxt = " ".join(v for _, v in walk_strings(ev))
+                if _closure_entity_mentioned(evtxt, ent) or (sm_entity_map.get(str(ev.get("state_machine") or "")) == eid):
+                    produced = True
+            if not produced:
+                add_closure(
+                    "CLOSURE-03",
+                    "P0",
+                    f"entities/{eid or '?'}",
+                    f"核心实体 '{ent.get('name') or eid}' 未在任一创建/导入类用例或正向事件中出现，缺少合法产生方式（冷启动缺口）",
+                    "补一条创建/导入类用例或正向事件，或标注为外部同步/审计日志类非核心实体。",
+                )
+            if not consumed:
+                add_closure(
+                    "CLOSURE-03",
+                    "P1",
+                    f"entities/{eid or '?'}",
+                    f"核心实体 '{ent.get('name') or eid}' 未在任一查询/流转类用例中出现，缺少消费闭环",
+                    "补一条查询/详情/流转用例引用该实体，或显式说明人工兜底 SOP。",
+                )
+
+    # CLOSURE-04 后台配置与异常运维台闭环（Deep P0 / Standard P1）
+    if tier in ("standard", "deep"):
+        sev04 = "P0" if tier == "deep" else "P1"
+        async_ops: List[Dict[str, Any]] = []
+        for ev in events:
+            evtxt = json.dumps(ev, ensure_ascii=False)
+            if str(ev.get("delivery_mode") or "").lower() == "async_mq" or any(
+                w in evtxt for w in ("死信", "人工补偿", "人工干预", "调账", "补偿重试")
+            ):
+                async_ops.append(ev)
+        if async_ops:
+            has_ops_uc = False
+            for uc in use_cases:
+                utxt = json.dumps(uc, ensure_ascii=False)
+                role_ids = {str(uc.get("role") or "").strip()} | {str(x).strip() for x in (uc.get("role_refs") or [])}
+                role_ok = False
+                for role in roles:
+                    if str(role.get("id") or "").strip() in role_ids:
+                        rtxt = f"{role.get('id', '')} {role.get('name', '')} {' '.join(str(x) for x in (role.get('permissions') or []))}"
+                        if any(w in rtxt for w in ("运维", "财务", "客服", "运营", "复核", "对账")):
+                            role_ok = True
+                            break
+                if not role_ok:
+                    role_ok = any(w in utxt for w in ("运维", "财务", "客服"))
+                action_ok = any(w in utxt for w in ("异常", "补偿", "重试", "人工", "干预", "调账", "对账", "差错"))
+                if role_ok and action_ok:
+                    has_ops_uc = True
+                    break
+            if not has_ops_uc:
+                add_closure(
+                    "CLOSURE-04",
+                    sev04,
+                    "events",
+                    "存在异步 MQ/人工补偿/调账事件，但缺少面向运维/财务/客服的异常补偿/重试/人工干预用例",
+                    "补一条运维/财务/客服的异常补偿、重试或人工干预台账用例，覆盖死信、补偿失败与人工接管。",
+                )
+        if not (spec.get("configs") or []):
+            sm_rule_text = json.dumps(
+                {"business_rules": spec.get("business_rules") or [], "state_machines": spec.get("state_machines") or []},
+                ensure_ascii=False,
+            )
+            numeric_threshold_re = re.compile(
+                r"(?:\d+(?:\.\d+)?\s*(?:元|万元|万|分|分钟|小时|天|秒|毫秒|ms|次|条|笔|token|%))"
+                r"|(?:(?:>=|<=|>|<|≥|≤|超过|不低于|不超过|达到|上限|阈值|最多|至少)[^\n]{0,12}\d)"
+                r"|(?:\d[^\n]{0,12}(?:分钟|小时|天|秒|次))"
+            )
+            if numeric_threshold_re.search(sm_rule_text):
+                add_closure(
+                    "CLOSURE-04",
+                    "P1",
+                    "configs",
+                    "business_rules / state_machines 中存在硬编码金额阈值、审批金额或超时时间，但 configs 集中业务配置为空",
+                    "将阈值/审批门槛/超时时间抽入 configs（含 key、default_value、scope、effect），严禁研发硬编码。",
+                )
+
+    # CLOSURE-05 业务流/页面总账强制、P0 主键命中与资金/库存风险矩阵不降级
+    if tier in ("standard", "deep"):
+        if not flows:
+            add_closure(
+                "CLOSURE-05",
+                "P0",
+                "business_flows",
+                f"{tier.capitalize()} 档 Spec 必须声明 business_flows，禁止用极简空壳绕过业务闭环门禁",
+                "补齐 business_flows 或使用 Quick 档；人工兜底可在 meta.waived_assertions 写明 SOP 理由。",
+            )
+        if not ledger_ids:
+            add_closure(
+                "CLOSURE-05",
+                "P0",
+                "page_ledger",
+                f"{tier.capitalize()} 档 Spec 必须冻结 page_ledger 页面总账，当前为空",
+                "补齐 L1/L2/页面 ID 总账，确保 P0 用例 ui_target 的 page_id 可全部命中。",
+            )
+        for uc in use_cases:
+            if str(uc.get("priority") or "").upper() != "P0":
+                continue
+            ucid = str(uc.get("id") or "?")
+            pid = str(uc.get("page_id") or str(uc.get("ui_target") or "").split("#", 1)[0]).strip()
+            if not pid or pid not in ledger_ids:
+                add_closure(
+                    "CLOSURE-05",
+                    "P0",
+                    f"use_cases.{ucid}",
+                    f"P0 用例 {ucid} 的 ui_target/page_id（{pid or '空'}）未命中 page_ledger 已注册页面 ID",
+                    "将 ui_target 写成 <page_id>#<element_id>，并把 page_id 注册进 page_ledger；或显式 waiver 说明人工 SOP。",
+                )
+    if triggered_domains is None:
+        try:
+            _tmp_report = LintReport()
+            _detected, _, _ = check_domain_assertions(spec, _tmp_report)
+            triggered_domains = set(_detected)
+        except Exception:
+            triggered_domains = set()
+    risk_hit = any(
+        str(rid).startswith("DOM-PAY-") or str(rid) in ("DOM-OMS-01", "DOM-ERP-01")
+        for rid in triggered_domains
+    )
+    matrix_waiver = any(
+        str(k) == "CLOSURE-05" or str(k).startswith("DOM-PAY-") or str(k) in ("DOM-OMS-01", "DOM-ERP-01")
+        for k in waived_map
+    ) or any(
+        str(meta.get(k) or "").strip()
+        for k in ("decision_matrix_waiver", "matrix_waiver", "no_multi_state_matrix_reason")
+    )
+    if tier in ("standard", "deep") and risk_hit and not (spec.get("decision_matrices") or []) and not matrix_waiver:
+        add_closure(
+            "CLOSURE-05",
+            "P0",
+            "decision_matrices",
+            "命中资金/分账/库存高风险领域断言（DOM-PAY-* / DOM-OMS-01 / DOM-ERP-01），但未声明二维逆向决策矩阵，不得因 tier=standard 降级绕过",
+            "补齐 decision_matrices 覆盖多态叠加的逆向处置，或在 meta.waived_assertions 明确无多态叠加的人工兜底 SOP 原因。",
+        )
+
+    # CLOSURE-06 跨角色触达与指标埋点闭环（Standard/Deep P1）
+    if tier in ("standard", "deep"):
+        has_handoff = any(
+            str(st.get("kind") or "") == "handoff"
+            for fl in flows for st in (fl.get("steps") or []) if isinstance(st, dict)
+        )
+        async_events = [
+            ev for ev in events
+            if str(ev.get("delivery_mode") or "").lower() in ("async", "async_mq", "mq")
+            or ev.get("async_terminal") is True
+            or ev.get("is_async_terminal") is True
+        ]
+        if has_handoff or async_events:
+            raw_notif = spec.get("notifications")
+            notif_entries: List[Any] = []
+            if isinstance(raw_notif, list):
+                notif_entries = raw_notif
+            elif isinstance(raw_notif, dict):
+                notif_entries = list(raw_notif.values()) if any(isinstance(v, dict) for v in raw_notif.values()) else [raw_notif]
+            channel_words = ("站内信", "短信", "邮件", "企业微信", "企微", "钉钉", "飞书", "推送", "webhook", "Webhook", "消息", "电话", "app")
+            notif_ok = False
+            for n in notif_entries:
+                if not isinstance(n, dict):
+                    continue
+                channel = n.get("channel") or n.get("channels") or n.get("channel_type") or n.get("channel_name") or ""
+                if isinstance(channel, list):
+                    channel_text = " ".join(str(x) for x in channel)
+                else:
+                    channel_text = str(channel)
+                fallback = n.get("fallback") or n.get("failure_fallback") or n.get("failure_handling") or n.get("degradation") or n.get("failure_degradation") or n.get("fallback_strategy") or ""
+                if channel_text.strip() and str(fallback).strip():
+                    notif_ok = True
+                    break
+            if not notif_ok:
+                for ev in events:
+                    ntext = str(ev.get("notification") or "")
+                    fallback_text = " ".join(
+                        str(ev.get(k) or "")
+                        for k in ("compensation", "retry_policy", "failure_degradation", "fallback")
+                    )
+                    if any(w in ntext for w in channel_words) and fallback_text.strip():
+                        notif_ok = True
+                        break
+            if not notif_ok:
+                add_closure(
+                    "CLOSURE-06",
+                    "P1",
+                    "notifications",
+                    "存在跨角色 handoff 或异步状态终结事件，但未声明通知渠道与失败降级（notifications 区块或 events[].notification + 失败兜底）",
+                    "补全 notifications（状态/事件→目标角色→渠道→文案→跳转深链→频控→失败兜底），或事件 notification 含渠道且补偿/重试策略完备。",
+                )
+        metrics = list(meta.get("metrics") or []) + list(spec.get("metrics_catalog") or [])
+        behavior_re = re.compile(
+            r"转化率|留存率|点击率|转化|留存|点击|打开率|复购率|活跃率|唤醒率|conversion|retention|click.?through",
+            re.IGNORECASE,
+        )
+        if any(behavior_re.search(json.dumps(m, ensure_ascii=False)) for m in metrics) and not (spec.get("tracking_events") or []):
+            add_closure(
+                "CLOSURE-06",
+                "P1",
+                "tracking_events",
+                "存在转化率/留存率/点击类行为指标，但未声明 tracking_events 埋点事件字典",
+                "补齐 tracking_events（事件名、触发时机、属性、责任人），确保行为指标可被真实采集。",
             )
 
 
@@ -1280,8 +1759,9 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
     check_placeholders_and_ids(spec, report)
     check_state_machines(spec, report)
     check_referential_integrity(spec, report)
-    check_business_closure(spec, report)
     triggered, triggered_reasons, waived_used = check_domain_assertions(spec, report)
+    check_business_closure(spec, report, triggered_domains=set(triggered))
+    closure_waived_used = list(report.stats.get("waived_assertions") or [])
 
     # 校验集中配置表（configs）与全站统计指标口径表（metrics_catalog）
     for idx, cfg in enumerate(spec.get("configs") or []):
@@ -1309,13 +1789,18 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
     diag_dir = spec_path.parent / "diagrams"
     if diag_dir.is_dir():
         svg_files = sorted(diag_dir.glob("*.svg"))
-        if len(svg_files) < 5:
+        expected_diag_ids = [f"DIAG-{i:02d}" for i in range(7)]
+        missing_diag_ids = [
+            did for did in expected_diag_ids
+            if not any(did in p.name.upper() for p in svg_files)
+        ]
+        if len(svg_files) < 7 or missing_diag_ids:
             report.add(
                 "PROTO-DIAGRAM-01",
                 "P1",
                 str(diag_dir),
-                f"diagrams/ 目录下仅检测到 {len(svg_files)} 个独立 .svg 矢量图（需至少 5~6 类，含时序图），AI 工具中可能无法直接预览",
-                "重新运行 spec_to_prd.py 自动生成/抽取 6 类独立 .svg 矢量图并内嵌至 Markdown PRD。",
+                f"diagrams/ 目录下仅检测到 {len(svg_files)} 个独立 .svg 矢量图，需包含 DIAG-00 ~ DIAG-06 共七类（缺少：{', '.join(missing_diag_ids) or '数量不足'}），且 00-DIAG-00 为核心业务闭环流程图",
+                "重新运行 spec_to_prd.py 自动重生成 7 类独立 .svg 矢量图（DIAG-00 核心业务闭环流程图排第一）并内嵌至 Markdown PRD。",
             )
         for prd_md in sorted(spec_path.parent.glob("PRD*.md")):
             ptxt = prd_md.read_text(encoding="utf-8", errors="ignore")
@@ -1343,7 +1828,7 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
         "use_cases": len(spec.get("use_cases") or []) if isinstance(spec.get("use_cases"), list) else 0,
         "triggered_domain_assertions": triggered,
         "triggered_assertion_reasons": triggered_reasons,
-        "waived_assertions": waived_used,
+        "waived_assertions": waived_used + [x for x in closure_waived_used if x not in waived_used],
         "p0_errors": report.p0_count,
         "p1_warnings": report.p1_count,
     }

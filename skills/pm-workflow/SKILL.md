@@ -7,6 +7,11 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 
 > 核心原则：**在用户当前任意工作目录开箱即用。用确定性脚本（`domain_match` → `spec_lint` → `spec_to_prd` → `gen_attack_tests` → `render_prd`）替代靠人工和提示词祈祷的质量控制，仅在「Stage 0 访谈建档 + 3 个核心阶段拍板点」暂停请 PM 决策。**
 
+## 0. 启动检查与出口门禁（所有 Stage 强制挂载）
+
+- **启动检查**：每进入一个 Stage，先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage <当前阶段> --brief`，把项目级 `P0/P1` 避坑红线作为本轮前置约束；若读不到也不得静默跳过，需说明原因。
+- **出口门禁**：每个 Stage 通过后，除交付物门禁外还必须把本轮新增决策与关键变更增量同步到 `docs/99-memory/MEMORY.md`（≤200 行，新决策覆写旧决策）与 `docs/99-memory/daily/<YYYY-MM-DD>.md`，写清下一步动作后再进入下一 Stage。
+
 ## 1. Stage 0：个性化需求访谈门禁（选择题优先 + 「其他」自由输入）
 
 > 铁律：**知识库是防呆护栏和积木库，不是死模板！** 始终遵守 **`P0 用户个性化定制` > `P1 行业知识库防呆红线` > `P2 竞品菜单参考`**。
@@ -40,7 +45,7 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 
 ## 2. 六阶段流水线、硬过关门禁与「Stage 0 + 3 个拍板点」
 
-每进入一阶段先展示一行进度条（如 `[███░░░] Stage 3/6：独立红队并行评审`），前一阶段未满足过关门禁不得强行跳入下一阶段。**Stage 0 需求访谈建档后，工程边界与阶段裁决均汇总到以下 3 个拍板点，优先调用原生单选/多选题工具让 PM 一次拍板：**
+每进入一阶段先展示一行进度条（如 `[███░░░] Stage 3/6：Spec 与契约红队评审`），前一阶段未满足过关门禁不得强行跳入下一阶段。**Stage 0 需求访谈建档后，工程边界与阶段裁决均汇总到以下 3 个拍板点，优先调用原生单选/多选题工具让 PM 一次拍板：**
 
 1. **Stage 1：个性化探索、7 层常识盲区扫描与范围切片**（`pm-discover` + `pm-plan` → `docs/00-discover/`、`docs/01-plan/`）
    - *按定制模式对标*：
@@ -52,22 +57,30 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 2. **Stage 2：冻结业务基线（完整 Spec-IR + 五层闭环 + 七类纯中文 SVG 视图）**（`pm-prd` → `docs/02-prd/`）
    - *黄金第一步（冻结业务基线）*：先写紧凑完整的 `*.spec.yaml`（**必须补齐 `business_flows` 核心业务闭环流程[覆盖 L1 入口承接 / L2 跨角色待办回流 / L3 逆向与部分履约 / L4 主数据归档停用传播 / L5 外部回调补偿]、主数据、单据主子表、算法公式、财务三单/分录口径、量化 SLA 与真回滚**）→ 跑 `spec_lint.py` 清零 P0 错误（含 `FLOW-CLOSURE-01/02` 闭环门禁）→ 运行 `spec_to_prd.py` 编译含**全部 7 类纯中文 `.svg` 矢量图（核心业务闭环流程图 `DIAG-00` 排第一 + 功能树 / 泳道图 / 时序图 / 架构图 / ER 图 / 状态机图）**的完整 PRD。
    - *超大型复杂 B 端系统分治规则*：若目标系统超过 30 个页面或多个独立业务域（如全盘 ERP/HIS），**禁止一把梭塞进单份 Spec 与单文件原型**，须先在 Stage 1 冻结顶层系统边界与共享主数据基线，再按业务域切片独立跑通 Stage 2~6。
-   - *过关门禁*：`spec_lint.py` 退出码 `0`（0 个 P0 错误），七类图齐全并直接嵌入 Markdown，标题承诺与上下游承接无缺口。
-3. **Stage 3：独立只读评审团（4 常驻 + 2 按需）+ 攻击面收敛**（`pm-redteam` → `docs/03-redteam/`）
-   - *执行*：并行拉起 4 个常驻只读 Subagent（`redteam-breaker` / `redteam-bypasser` / `arch-reviewer` / `ux-reviewer`），AI 需求追加 `ai-eval-reviewer`、强监管 B 端追加 `compliance-reviewer`。
+   - *轻量 OpenAPI 契约草案先行*：Stage 2 编译 Markdown PRD 时同步运行 `spec_to_prd.py ... --openapi-out docs/06-handoff/openapi.yaml` 产出轻量 `openapi.yaml` 契约草案，供 Stage 3 的 `arch-reviewer` 与 `redteam-bypasser` 按真实字段、路径与错误码实审；Stage 6 验收定型后再全量重编 HTML/TS/测试集。
+   - *过关门禁*：`spec_lint.py` 退出码 `0`（0 个 P0 错误），七类图齐全并直接嵌入 Markdown，`docs/06-handoff/openapi.yaml` 轻量草案已生成，标题承诺与上下游承接无缺口。
+3. **Stage 3：Spec & 契约红队评审（Breaker / Bypasser / Arch + 按需 AI/Compliance）+ 攻击面收敛**（`pm-redteam` → `docs/03-redteam/`）
+   - *执行*：以 `docs/02-prd/*.spec.yaml`、`PRD*.md`、轻量 `docs/06-handoff/openapi.yaml` 为输入，并行拉起 `redteam-breaker` / `redteam-bypasser` / `arch-reviewer`；AI 需求追加 `ai-eval-reviewer`、强监管 B 端追加 `compliance-reviewer`。UX 体验评审不在 Stage 3 对未落地页面空评，移至 Stage 4.5 对真实 UX 与原型实审。
+   - *攻击测试*：`gen_attack_tests.py` 在 Stage 3 先生成 Pytest 攻击套件至 `docs/03-redteam/`；Playwright E2E 在 Stage 4 原型落地后生成，并在 Stage 5 统一实跑。
    - **★ 拍板点 ②**：请 PM 对 `P0` 漏洞逐条拍板 → 回写 `*.spec.yaml` 并重跑 `spec_lint.py` 冻结最终业务基线。
 4. **Stage 4：双端分流工程化原型施工（Pass 1 骨架与业务闭环 → Pass 2 独立视觉精修）**（`pm-ux` + `ui-ux-pro-max` + `pm-prototype` → `docs/04-ux/`、`prototype/`）
-   - **Step ② 强制激活 `ui-ux-pro-max` 并冻结页面总账**：实际读取/执行 `ui-ux-pro-max` 落盘结构化 Design Token 规范块（严禁口头跳过）；基于 `meta.systems[].terminal` 自动分流 B 端桌面工作台 vs C 端移动端/小程序，冻结《页面总账》与 5+1 产品人话版「需求注释」。
-   - **Step ③ 搭建壳内外隔离全局框架**：B 端复用 `prototype-shell.html`，C 端复用 `mobile-shell.html`（手机壳内 100% 纯净业务界面；壳外顶栏平铺「功能树 / 流程图 / 需求注释」+「更多」，壳外左侧提供可折叠「功能树 / 页面地图」，点「流程图」在壳外全宽画布展示 7 类 SVG）。
-   - **Step ④ Pass 1 按业务闭环分批出原型**：按业务域分批补齐基础资料、上下游承接与每页完整 CRUD，补齐 5+1 产品人话版「需求注释」（空项自动隐藏，零技术/过程黑话）。
-   - **Step ⑤ Pass 2 独立 `ui-ux-pro-max` 视觉精修**：专门一轮只聚焦 Design Token、线性 SVG 图标、卡片层级、触控热区、窄屏防挤压与微交互打磨，不与复杂业务逻辑混在同一轮糊完。
+   - **Step 1 强制激活 `ui-ux-pro-max` 并冻结页面总账**：实际读取/执行 `ui-ux-pro-max` 落盘结构化 Design Token 规范块（严禁口头跳过）；基于 `meta.systems[].terminal` 自动分流 B 端桌面工作台 vs C 端移动端/小程序，冻结《页面总账》与 5+1 产品人话版「需求注释」。
+   - **Step 2 搭建壳内外隔离全局框架**：B 端复用 `prototype-shell.html`，C 端复用 `mobile-shell.html`（手机壳内 100% 纯净业务界面；壳外顶栏平铺「功能树 / 流程图 / 需求注释」+「更多」，壳外左侧提供可折叠「功能树 / 页面地图」，点「流程图」在壳外全宽画布展示 7 类 SVG；C 端 `accepted_risks` 仅在壳外顶栏「更多 → 范围与边界」弹窗展示，绝不进入 392px 手机壳内）。
+   - **Step 3 Pass 1 按业务闭环分批出原型**：按业务域分批补齐基础资料、上下游承接与每页完整 CRUD，补齐 5+1 产品人话版「需求注释」（空项自动隐藏，零技术/过程黑话）。
+   - **Step 4 Pass 2 独立 `ui-ux-pro-max` 视觉精修**：专门一轮只聚焦 Design Token、线性 SVG 图标、卡片层级、触控热区、窄屏防挤压与微交互打磨，不与复杂业务逻辑混在同一轮糊完。
    - *过关门禁*：通过反假原型红线与 `spec_lint.py --prototype-dir prototype/`（含 `PROTO-TREE-01`、`PROTO-FLOW-01`、`PROTO-LANG-01`）`P0` 覆盖率 `100%`。
-5. **Stage 5：多角色真浏览器走查（Step ⑥）+ 高保真打磨（Step ⑦）**（`pm-demo-qa` → `docs/05-demo/`）
-   - **Step ⑥ 多角色场景走查**：打开 `prototype/index.html` 逐角色真点击验证所有 `P0` 用例，断言零控制台报错、零红字账实差异、零越权残留与 `F5` 刷新持久化（严禁填“已接入状态机”敷衍过关）。
-   - **Step ⑦ `ui-ux-pro-max` 高保真打磨**：核查窄屏防换行、图表整数刻度、对比度与截断对齐，截图留证无瑕后再进拍板点。
+4.5. **Stage 4.5：UX 与原型独立体验评审**（拉起 `ux-reviewer`，只读审查 `docs/04-ux/` 与 `prototype/index.html` 或 `prototype/src/`）
+   - 在 Stage 4 原型与 UX 蓝图真实落盘后，独立拉起 `ux-reviewer`，按状态映射、权限与高危防呆、四态兜底、壳内外隔离、需求注释纯净度与上下游承接逐条给 `RT-UX-*` 缺陷；未通过 `P0` 项回写 `pm-ux`/`pm-prototype` 后复评，再进入 Stage 5。
+5. **Stage 5：多角色真浏览器走查 + 高保真打磨**（`pm-demo-qa` → `docs/05-demo/`）
+   - **Step 5 多角色场景走查**：在原型落地后生成并运行 Playwright 攻击测试；打开 `prototype/index.html` 逐角色真点击验证所有 `P0` 用例，断言零控制台报错、零红字账实差异、零越权残留与 `F5` 刷新持久化（严禁填“已接入状态机”敷衍过关）。
+   - **Step 6 `ui-ux-pro-max` 高保真打磨**：核查窄屏防换行、图表整数刻度、对比度与截断对齐，截图留证无瑕后再进拍板点。
    - **★ 拍板点 ③**：按 `LIGHT / STANDARD / HEAVY` 批量收敛反馈（`STANDARD+` 走 `pm-change` 生成 Delta 三方同步）。
 6. **Stage 6：全量确定性编译 + HTML PRD 与洁净研发交接包**（`pm-handoff` → `docs/06-handoff/`）
    - *过关门禁*：运行 `spec_to_prd.py`（自动先校验 lint 并写入源规格 SHA256 指纹）与 `build_handoff.py --strict`（Quick 档使用 `--quick-prd`）编译完整 Markdown/HTML PRD、OpenAPI 3.0.3、TS 状态机 Guard、适配单文件/React 栈的《研发交接说明》及防复发规则；**交接前必须清理 `scripts/` 下的过程一次性修补脚本（如 `apply_*.py`）、`docs/` 下多余脚本与无真实后端代码时的空壳 `prototype/backend/`**，确保仓库交付目录洁净。
+
+### 上线后可延续：`pm-launch`（GTM 发布与 7/14/30 天复盘）
+
+研发交接完成不等于生命周期结束。进入发布阶段后，按需调用 `pm-launch` 读取交接说明与 Spec，在 `docs/07-launch/` 产出四类 Owner 的 GTM 签核清单、应用商店/小程序过审红线、灰度观察窗口与回滚判据、客服 SOP 与人工干预手册、7/14/30 天指标复盘及功能下线迁移方案；这是 Stage 6 之后的独立可选延展，不改变前述六级质量门禁。
 
 ## 3. 中途切入与跳步规则
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import re
 import shutil
 import sys
@@ -27,37 +28,129 @@ def _cell(val: Any) -> str:
 
 _SELF_DIR = Path(__file__).resolve().parent
 _PRD_SCRIPTS = _SELF_DIR.parent.parent / "pm-prd" / "scripts"
-if _PRD_SCRIPTS.exists() and str(_PRD_SCRIPTS) not in sys.path:
+if str(_SELF_DIR) not in sys.path:
+    sys.path.insert(0, str(_SELF_DIR))
+if not (_SELF_DIR / "yaml_lite.py").is_file() and _PRD_SCRIPTS.exists() and str(_PRD_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_PRD_SCRIPTS))
 from yaml_lite import loads_yaml
+
+
+def _spec_sha256(spec_path: Optional[Path]) -> str:
+    if spec_path is None or not spec_path.is_file():
+        return ""
+    return hashlib.sha256(spec_path.read_bytes()).hexdigest()[:12]
+
+
+def _compiled_artifacts_fingerprint_ok(project_root: Path, expected_sha: str) -> bool:
+    """校验已有编译产物（TS Guard / PRD / OpenAPI / JS 载荷）的源 Spec 指纹，拦截 starter-template 占位值。"""
+    if not expected_sha:
+        return True
+
+    def same_sha(found: str) -> bool:
+        f = str(found or "").strip().lower()
+        e = expected_sha.strip().lower()
+        n = min(len(f), len(e))
+        return n >= 6 and f[:n] == e[:n]
+
+    ok = True
+    proto_dir = project_root / "prototype"
+    ts_guard = proto_dir / "src" / "spec-generated.ts"
+    if ts_guard.is_file():
+        txt = ts_guard.read_text(encoding="utf-8", errors="ignore")
+        if "starter-template" in txt:
+            ok = False
+        m = re.search(r"SOURCE_SPEC_SHA256\s*=\s*['\"]([^'\"]*)['\"]", txt)
+        if not m or not same_sha(m.group(1)):
+            ok = False
+    docs_prd = project_root / "docs" / "02-prd"
+    if docs_prd.is_dir():
+        for md in sorted(docs_prd.glob("*.md")):
+            if "prd" not in md.name.lower():
+                continue
+            txt = md.read_text(encoding="utf-8", errors="ignore")
+            m = re.search(r"源规格指纹：`([^`]+)`", txt)
+            if not m or not same_sha(m.group(1)):
+                ok = False
+    handoff_dir = project_root / "docs" / "06-handoff"
+    openapi = handoff_dir / "openapi.yaml"
+    if openapi.is_file():
+        txt = openapi.read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r"x-source-spec-sha256\s*:\s*['\"]?([0-9a-fA-F]{6,})", txt)
+        if not m or not same_sha(m.group(1)):
+            ok = False
+    js_bundle = proto_dir / "spec-bundle.js"
+    if js_bundle.is_file():
+        txt = js_bundle.read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r'"sourceSha256"\s*:\s*"([^"]*)"', txt)
+        if not m or not same_sha(m.group(1)):
+            ok = False
+    index_html = proto_dir / "index.html"
+    if index_html.is_file():
+        txt = index_html.read_text(encoding="utf-8", errors="ignore")
+        if "__PM_OS_SPEC__" in txt:
+            m = re.search(r'"sourceSha256"\s*:\s*"([^"]*)"', txt)
+            if m and not same_sha(m.group(1)):
+                ok = False
+    return ok
+
+
+def sync_handoff_diagrams(project_root: Path, out_path: Optional[Path] = None) -> None:
+    """显式同步 diagrams 到交接目录；该写副作用已从只读扫描函数移出。"""
+    handoff_dir = project_root / "docs" / "06-handoff"
+    src_diag_dir = project_root / "docs" / "02-prd" / "diagrams"
+    out_in_handoff = bool(out_path and out_path.parent == handoff_dir)
+    has_prd = any(handoff_dir.glob("PRD*.md")) if handoff_dir.is_dir() else False
+    if handoff_dir.is_dir() and src_diag_dir.is_dir() and (has_prd or out_in_handoff):
+        dst_diag_dir = handoff_dir / "diagrams"
+        dst_diag_dir.mkdir(parents=True, exist_ok=True)
+        for sf in src_diag_dir.glob("*.svg"):
+            shutil.copy2(sf, dst_diag_dir / sf.name)
 
 
 def _scan_project_checks(
     project_root: Path,
     spec_path: Optional[Path] = None,
     quick_prd: Optional[Path] = None,
+    spec: Optional[Dict[str, Any]] = None,
 ) -> Tuple[List[Tuple[str, bool]], str]:
     proto_dir = project_root / "prototype"
     is_singlefile = (proto_dir / "index.html").exists() and not (proto_dir / "package.json").exists()
-    has_guard = (proto_dir / "src" / "spec-generated.ts").exists()
-    if is_singlefile and not has_guard:
+    if spec is None and spec_path is not None and spec_path.is_file():
         try:
-            has_guard = "STATE_MACHINES" in (proto_dir / "index.html").read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            has_guard = False
+            spec = loads_yaml(spec_path.read_text(encoding="utf-8"))
+        except Exception:
+            spec = None
+    spec_has_state_machines = bool(
+        spec and any(isinstance(sm, dict) and sm.get("id") for sm in (spec.get("state_machines") or []))
+    )
+    guard_file = proto_dir / "src" / "spec-generated.ts"
+    guard_file_txt = guard_file.read_text(encoding="utf-8", errors="ignore") if guard_file.is_file() else ""
+    guard_placeholder = "starter-template" in guard_file_txt
+    has_guard = guard_file.is_file() and not guard_placeholder
+    if is_singlefile:
+        html_txt = (proto_dir / "index.html").read_text(encoding="utf-8", errors="ignore")
+        single_guard_ok = ("STATE_MACHINES" in html_txt) or ("__PM_OS_SPEC__" in html_txt)
+        has_guard = single_guard_ok if spec_has_state_machines else True
+    elif spec_has_state_machines:
+        has_guard = has_guard and bool(spec_has_state_machines)
 
-    stray_scripts = list((project_root / "scripts").glob("apply_*.py")) if (project_root / "scripts").is_dir() else []
+    expected_sha = _spec_sha256(spec_path)
+    fingerprint_ok = _compiled_artifacts_fingerprint_ok(project_root, expected_sha)
+    if expected_sha:
+        # starter-template 占位指纹必须直接拦截，即使 Guard 文件存在。
+        fingerprint_ok = fingerprint_ok and not guard_placeholder
+
+    stray_scripts = []
+    if (project_root / "scripts").is_dir():
+        stray_scripts = [
+            p for p in (project_root / "scripts").glob("apply_*.py")
+            if not re.search(r"(migrat|seed|backfill|import_|export_|data[_-]?fix)", p.name, re.I)
+        ]
     stray_doc_scripts = list((project_root / "docs").rglob("*.py")) if (project_root / "docs").is_dir() else []
     stray_doc_scripts = [p for p in stray_doc_scripts if "03-redteam" not in p.parts]
     stray_backend = (proto_dir / "backend").is_dir() and not (proto_dir / "backend" / "main.py").exists()
 
     handoff_dir = project_root / "docs" / "06-handoff"
-    src_diag_dir = project_root / "docs" / "02-prd" / "diagrams"
-    if handoff_dir.is_dir() and src_diag_dir.is_dir() and any(handoff_dir.glob("PRD*.md")):
-        dst_diag_dir = handoff_dir / "diagrams"
-        dst_diag_dir.mkdir(parents=True, exist_ok=True)
-        for sf in src_diag_dir.glob("*.svg"):
-            shutil.copy2(sf, dst_diag_dir / sf.name)
 
     broken_handoff_links = False
     if handoff_dir.is_dir():
@@ -76,6 +169,7 @@ def _scan_project_checks(
             ("Quick 一页纸 PRD", quick_prd.exists()),
             ("HTML PRD", has_html_prd),
             ("目录洁净", workspace_clean),
+            ("同源指纹一致", fingerprint_ok),
         ]
     else:
         redteam_dir = project_root / "docs" / "03-redteam"
@@ -91,6 +185,7 @@ def _scan_project_checks(
             ("可运行原型", (proto_dir / "index.html").exists() if is_singlefile else proto_dir.is_dir()),
             ("Demo 验收报告", has_demo),
             ("目录洁净", workspace_clean),
+            ("同源指纹一致", fingerprint_ok),
         ]
 
     if is_singlefile:
@@ -137,7 +232,7 @@ def build_handoff_markdown_with_status(spec: Dict[str, Any], spec_path: Path, pr
     proto_dir = project_root / "prototype"
     is_singlefile = (proto_dir / "index.html").exists() and not (proto_dir / "package.json").exists()
 
-    checks, launch_cmd = _scan_project_checks(project_root, spec_path=spec_path)
+    checks, launch_cmd = _scan_project_checks(project_root, spec_path=spec_path, spec=spec)
     failed = [name for name, ok in checks if not ok]
     check_line = " ｜ ".join(f"{'✅' if ok else '⚠️ 需关注'} {name}" for name, ok in checks)
 
@@ -176,8 +271,6 @@ def build_handoff_markdown_with_status(spec: Dict[str, Any], spec_path: Path, pr
         rel_events = [
             e for e in events
             if sm_entity_map.get(str(e.get("state_machine") or "")) == eid
-            or eid.lower() in str(e.get("name", "")).lower()
-            or not e.get("state_machine")
         ]
         ev_summary = "；".join(
             f"`{_cell(e.get('id'))}`({_cell(e.get('delivery_mode', '-'))}/{_cell(e.get('idempotency_key', '-'))})"
@@ -187,6 +280,23 @@ def build_handoff_markdown_with_status(spec: Dict[str, Any], spec_path: Path, pr
             f"| `{_cell(eid)}` | 幂等键 `{idem}`；唯一 `{_cell(', '.join(uniques) or '-')}` | "
             f"`{_cell(', '.join(money_flds) or '-')}` | {ev_summary} |"
         )
+
+    unbound_events = [
+        e for e in events
+        if not sm_entity_map.get(str(e.get("state_machine") or ""))
+    ]
+    if unbound_events:
+        lines.extend([
+            "",
+            "### 通用/跨实体事件（未绑定状态机）",
+            "| 事件 ID | 名称 | 投递方式 | 幂等键 | 补偿 / 重试策略 |",
+            "| :--- | :--- | :--- | :--- | :--- |",
+        ])
+        for e in unbound_events:
+            lines.append(
+                f"| `{_cell(e.get('id'))}` | {_cell(e.get('name', '-'))} | {_cell(e.get('delivery_mode', '-'))} | "
+                f"`{_cell(e.get('idempotency_key', '-'))}` | {_cell(e.get('compensation') or e.get('retry_policy') or '-')} |"
+            )
 
     lines.extend(["", "### 越权校验与数据隔离表达式（RBAC）"])
     for r in spec.get("roles") or []:
@@ -272,6 +382,7 @@ def main() -> int:
         if not qpath.exists():
             print(f"❌ 找不到 Quick PRD 文件: {qpath}", file=sys.stderr)
             return 1
+        sync_handoff_diagrams(proj_root, out)
         md_text, failed = build_quick_handoff_markdown(qpath, proj_root)
     elif args.spec:
         spec_path = Path(args.spec).resolve()
@@ -282,6 +393,7 @@ def main() -> int:
         if not isinstance(spec, dict):
             print("❌ Spec 根节点必须为映射对象", file=sys.stderr)
             return 1
+        sync_handoff_diagrams(proj_root, out)
         md_text, failed = build_handoff_markdown_with_status(spec, spec_path, proj_root)
     else:
         print("❌ 请提供 <feature.spec.yaml> 或使用 --quick-prd <Quick-PRD.md>", file=sys.stderr)

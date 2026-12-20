@@ -18,12 +18,12 @@ export interface BlueprintGalleryPageProps {
 
 /**
  * 原型内置「全链路业务视图中心」：
- * 可视化展示六类核心矢量图（业务功能树、跨角色泳道流程图、核心交互时序图、
+ * 可视化展示七类核心矢量图（核心业务闭环、业务功能树、跨角色泳道流程图、核心交互时序图、
  * 系统边界与数据流架构图、核心实体 ER 图、状态机与正逆流转图），支持缩放与跳转业务页。
  */
 export const BlueprintGalleryPage: React.FC<BlueprintGalleryPageProps> = ({
   title = '全链路业务视图中心',
-  subtitle = '可视化浏览六类核心业务与架构图（功能树 / 泳道流程图 / 交互时序图 / 系统架构图 / 实体关系图 / 状态机图）',
+  subtitle = '可视化浏览七类核心业务与架构图（闭环流程 / 功能树 / 泳道流程图 / 交互时序图 / 系统架构图 / 实体关系图 / 状态机图）',
   diagrams,
   onNavigate,
 }) => {

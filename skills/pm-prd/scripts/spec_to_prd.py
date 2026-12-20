@@ -9,10 +9,11 @@ PM-OS Spec Engine — 确定性 Spec 编译器
   5. 可选红队/QA 可执行测试用例骨架 JSON（--tests-out，供 Playwright/pytest 直接消费）
 
 用法：
-  python3 scripts/spec_to_prd.py <feature.spec.yaml> -o docs/02-prd/PRD.md \
-      [--html docs/06-handoff/PRD.html] \
+  python3 scripts/spec_to_prd.py <feature.spec.yaml> -o docs/02-prd/PRD-<需求名>-v1.0.md \
+      [--html docs/06-handoff/PRD-<需求名>-v1.0.html] \
       [--openapi-out docs/06-handoff/openapi.yaml] \
       [--ts-out prototype/src/spec-generated.ts] \
+      [--js-out prototype/spec-bundle.js] [--inject-html prototype/index.html] \
       [--tests-out docs/03-redteam/test-cases.json]
 """
 from __future__ import annotations
@@ -83,7 +84,12 @@ def _short_lbl(raw: Any, limit: int = 52) -> str:
     return (s[: limit - 1] + "…") if len(s) > limit else s
 
 
-def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None, source_sha256: str = "") -> str:
+def compile_markdown(
+    spec: Dict[str, Any],
+    diagrams_dir: Path | None = None,
+    source_sha256: str = "",
+    preserve_custom_svg: bool = False,
+) -> str:
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     title = meta.get("title", "未命名需求")
     version = meta.get("version", "v1.0")
@@ -334,7 +340,9 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None, sou
             out.append(f"- **回归评测节奏**：{df.get('eval_regression_cadence', '-')}")
             out.append("")
 
-    svg_map: Dict[str, str] = ensure_svg_diagrams(spec, diagrams_dir) if diagrams_dir else {}
+    svg_map: Dict[str, str] = (
+        ensure_svg_diagrams(spec, diagrams_dir, preserve_custom_svg=preserve_custom_svg) if diagrams_dir else {}
+    )
 
     def _emit_diagram_block(diag_id: str, alt_title: str, mermaid_lines: List[str]) -> None:
         svg_name = svg_map.get(diag_id)
@@ -916,6 +924,57 @@ def compile_markdown(spec: Dict[str, Any], diagrams_dir: Path | None = None, sou
             out.append(f"- **{k}**：{v}")
         out.append("")
 
+    notifs = spec.get("notifications") or []
+    if notifs:
+        out.append(next_h2("跨角色触达与通知降级契约"))
+        out.append("| 通知编号 | 触发状态 / 事件 | 目标角色 | 通知渠道 | 文案要点 | 跳转深链 | 频控 | 失败降级 / 兜底 |")
+        out.append("| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
+        for idx, notif in enumerate(notifs):
+            if not isinstance(notif, dict):
+                continue
+            out.append(
+                f"| `{_md_cell(notif.get('id') or f'NOTIF-{idx + 1:03d}')}` | "
+                f"{_md_cell(notif.get('event_or_state') or notif.get('event') or notif.get('state') or '-')} | "
+                f"{_md_cell(notif.get('target_role') or notif.get('role') or '-')} | "
+                f"{_md_cell(notif.get('channel') or notif.get('channels') or '-')} | "
+                f"{_md_cell(notif.get('template') or notif.get('message') or '-')} | "
+                f"{_md_cell(notif.get('deep_link') or notif.get('link') or '-')} | "
+                f"{_md_cell(notif.get('throttle') or notif.get('frequency_control') or '-')} | "
+                f"{_md_cell(notif.get('fallback') or notif.get('failure_fallback') or notif.get('failure_handling') or '-')} |"
+            )
+        out.append("")
+
+    tracking_events = spec.get("tracking_events") or []
+    if tracking_events:
+        out.append(next_h2("行为指标埋点事件字典"))
+        out.append("| 事件名 | 触发时机 | 上报端 | 事件属性 | 关联指标 | 责任人 |")
+        out.append("| :--- | :--- | :--- | :--- | :--- | :--- |")
+        for ev in tracking_events:
+            if not isinstance(ev, dict):
+                continue
+            props = ev.get("properties") or ev.get("props") or []
+            if isinstance(props, list):
+                props_text = "、".join(str(x) for x in props)
+            else:
+                props_text = str(props)
+            refs = ev.get("metric_refs") or ev.get("metrics") or []
+            refs_text = "、".join(str(x) for x in refs) if isinstance(refs, list) else str(refs)
+            out.append(
+                f"| `{_md_cell(ev.get('name') or ev.get('event') or '-')}` | "
+                f"{_md_cell(ev.get('trigger') or ev.get('when') or '-')} | "
+                f"{_md_cell(ev.get('report_source') or ev.get('report_from') or ev.get('source') or '-')} | "
+                f"{_md_cell(props_text or '-')} | {_md_cell(refs_text or '-')} | {_md_cell(ev.get('owner') or '-')} |"
+            )
+        out.append("")
+
+    if notifs or tracking_events:
+        out.append("### 研发交接待办清单（跨角色通知与行为埋点）")
+        if notifs:
+            out.append("- [ ] 前端/服务端按 notifications 逐条接入渠道、目标角色、频控与失败降级；渠道失败必须进入人工兜底队列。")
+        if tracking_events:
+            out.append("- [ ] 数据端/客户端按 tracking_events 的事件名、触发时机与属性上报，并关联 metrics_catalog 指标口径。")
+        out.append("")
+
     if tech_error_rows or cfgs:
         out.append(next_h2("附录：研发技术映射与错误码对照表"))
         out.append("> 本附录仅供前后端研发与测试联调对照，前端界面提示与业务配置页严禁直接向终端用户暴露以下英文错误码或配置键。")
@@ -1086,59 +1145,18 @@ def compile_openapi(spec: Dict[str, Any], source_sha256: str = "") -> Dict[str, 
     }
 
 
-def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
+def _uc_page_id(uc: Dict[str, Any]) -> str:
+    """统一从 page_id 或 ui_target 的 <page_id>#<element_id> 约定中解析页面主键。"""
+    explicit = str(uc.get("page_id") or "").strip()
+    if explicit:
+        return explicit
+    return str(uc.get("ui_target") or "").strip().split("#", 1)[0].strip()
+
+
+def build_generated_spec_payload(spec: Dict[str, Any], source_sha256: str = "") -> Dict[str, Any]:
+    """构造 React TS 与单文件 HTML 共用的 Spec-IR 同源编译载荷。"""
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
-    lines: List[str] = [
-        f"// Auto-generated by PM-OS spec_to_prd.py from {meta.get('id', 'SPEC')} ({meta.get('version', 'v1.0')})",
-        f"// Source Spec SHA256: {source_sha256 or 'unknown'}",
-        "// Do not edit manually; update *.spec.yaml and re-compile.",
-        "",
-        f'export const SOURCE_SPEC_SHA256 = {json.dumps(source_sha256 or "")};',
-        "",
-    ]
-    for ent in spec.get("entities") or []:
-        if not isinstance(ent, dict):
-            continue
-        name = _pascal_ident(str(ent.get("id", "Entity")), "Entity")
-        lines.append(f"export interface {name} {{")
-        for f in ent.get("fields") or []:
-            if not isinstance(f, dict) or not f.get("name"):
-                continue
-            raw_fname = str(f.get("name"))
-            ts_fname = raw_fname if re.match(r"^[A-Za-z_$][A-Za-z0-9_$]*$", raw_fname) else json.dumps(raw_fname, ensure_ascii=False)
-            opt = "" if f.get("required") else "?"
-            lines.append(f"  {ts_fname}{opt}: {_ts_type(str(f.get('type', 'string')))};")
-        lines.append("}")
-        lines.append("")
-
-    for sm in spec.get("state_machines") or []:
-        if not isinstance(sm, dict):
-            continue
-        sm_name = _pascal_ident(str(sm.get("id", "Sm")), "Sm")
-        states = [str(st.get("id")) for st in (sm.get("states") or []) if isinstance(st, dict) and st.get("id")]
-        union = " | ".join(json.dumps(s, ensure_ascii=False) for s in states) if states else "never"
-        lines.append(f"export type {sm_name}State = {union};")
-        trans_map: Dict[str, List[str]] = {s: [] for s in states}
-        for tr in sm.get("transitions") or []:
-            if not isinstance(tr, dict):
-                continue
-            src, dst = str(tr.get("from", "")), str(tr.get("to", ""))
-            if src in trans_map and dst in trans_map and dst not in trans_map[src]:
-                trans_map[src].append(dst)
-        lines.append(f"export const {sm_name}Transitions: Record<{sm_name}State, {sm_name}State[]> = {{")
-        for s, dsts in trans_map.items():
-            arr = ", ".join(json.dumps(d, ensure_ascii=False) for d in dsts)
-            lines.append(f"  {json.dumps(s, ensure_ascii=False)}: [{arr}],")
-        lines.append("};")
-        lines.append(
-            f"export function canTransition{sm_name}(from: {sm_name}State, to: {sm_name}State): boolean {{"
-        )
-        lines.append(f"  return ({sm_name}Transitions[from] || []).includes(to);")
-        lines.append("}")
-        lines.append("")
-
-    # 同源编译：导出 ACCEPTED_RISKS 与 GENERATED_PAGE_SPECS，确保修改 Spec-IR 后 PRD 与原型抽屉 100% 同步
-    accepted_risks_ts = [
+    accepted_risks = [
         {
             "id": str(r.get("id") or f"RISK-{idx:03d}"),
             "scene": str(r.get("scene") or ""),
@@ -1150,13 +1168,22 @@ def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
         for idx, r in enumerate(meta.get("accepted_risks") or [], 1)
         if isinstance(r, dict)
     ]
-    lines.append("export interface SpecAcceptedRisk {")
-    lines.append("  id: string; scene: string; userDecision: string; risk: string; suggestion: string; uiTarget?: string;")
-    lines.append("}")
-    lines.append(f"export const ACCEPTED_RISKS: SpecAcceptedRisk[] = {json.dumps(accepted_risks_ts, ensure_ascii=False, indent=2)};")
-    lines.append("")
 
     page_specs_map: Dict[str, Dict[str, Any]] = {}
+    rule_text_by_id: Dict[str, str] = {}
+    for br in spec.get("business_rules") or []:
+        if not isinstance(br, dict) or not br.get("id"):
+            continue
+        text = str(
+            br.get("formula_or_constraint")
+            or br.get("rule")
+            or br.get("description")
+            or br.get("summary")
+            or br.get("title")
+            or ""
+        ).strip()
+        if text:
+            rule_text_by_id[str(br["id"])] = text
     for grp in spec.get("page_ledger") or []:
         if not isinstance(grp, dict):
             continue
@@ -1177,7 +1204,7 @@ def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
     for uc in spec.get("use_cases") or []:
         if not isinstance(uc, dict):
             continue
-        pid = str(uc.get("ui_target") or "").strip()
+        pid = _uc_page_id(uc)
         if not pid:
             continue
         bucket = page_specs_map.setdefault(
@@ -1188,6 +1215,7 @@ def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
         first_ex = ex_list[0] if ex_list else {}
         bucket["actions"].append(
             {
+                "ucId": str(uc.get("id") or ""),
                 "btn": str(uc.get("title") or uc.get("id")),
                 "trigger": f"在「{bucket['title']}」触发",
                 "precondition": "；".join(str(x) for x in (uc.get("preconditions") or [])) or "满足当前权限与业务前置条件",
@@ -1221,9 +1249,11 @@ def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
                 )
         for ac in uc.get("acceptance_criteria") or []:
             bucket["acList"].append(str(ac))
+        for rid in uc.get("rules") or []:
+            rule_text = rule_text_by_id.get(str(rid))
+            if rule_text and rule_text not in bucket["bizRules"]:
+                bucket["bizRules"].append(rule_text)
 
-    lines.append(f"export const GENERATED_PAGE_SPECS: Record<string, any> = {json.dumps(page_specs_map, ensure_ascii=False, indent=2)};")
-    lines.append("")
     fn_tree = [
         {
             "l1": str(grp.get("l1") or "核心模块"),
@@ -1244,8 +1274,118 @@ def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
         for grp in (spec.get("page_ledger") or [])
         if isinstance(grp, dict)
     ]
+    return {
+        "sourceSha256": source_sha256,
+        "stateMachines": spec.get("state_machines") or [],
+        "pageSpecs": page_specs_map,
+        "functionTree": fn_tree,
+        "businessFlows": spec.get("business_flows") or [],
+        "acceptedRisks": accepted_risks,
+    }
+
+
+def compile_js_bundle(spec: Dict[str, Any], source_sha256: str = "") -> str:
+    """编译单文件 HTML 可直接注入的 window.__PM_OS_SPEC__ 同源规格载荷。"""
+    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+    payload = build_generated_spec_payload(spec, source_sha256)
+    body = json.dumps(payload, ensure_ascii=False, indent=2).replace("</", "<\\/")
+    return (
+        f"// Auto-generated by PM-OS spec_to_prd.py from {meta.get('id', 'SPEC')} "
+        f"({meta.get('version', 'v1.0')}) — Source Spec SHA256: {source_sha256 or 'unknown'}\n"
+        f"// Do not edit manually; update *.spec.yaml and re-compile.\n"
+        f"window.__PM_OS_SPEC__ = {body};\n"
+    )
+
+
+def inject_spec_bundle_into_html(html_path: Path, spec: Dict[str, Any], source_sha256: str = "") -> None:
+    """将最新 Spec-IR 同源载荷替换进单文件原型的 PM_OS_SPEC_BUNDLE 标记块。"""
+    text = html_path.read_text(encoding="utf-8")
+    marker_re = re.compile(
+        r"(?P<start>^[ \t]*//\s*PM_OS_SPEC_BUNDLE_START[^\n]*\n)"
+        r"(?P<body>[\s\S]*?)"
+        r"(?P<end>^[ \t]*//\s*PM_OS_SPEC_BUNDLE_END[^\n]*$)",
+        re.MULTILINE,
+    )
+    if not marker_re.search(text):
+        raise RuntimeError(
+            f"目标 HTML 缺少 PM_OS_SPEC_BUNDLE_START / PM_OS_SPEC_BUNDLE_END 占位标记块：{html_path}"
+        )
+    bundle = compile_js_bundle(spec, source_sha256)
+    new_text = marker_re.sub(
+        lambda m: m.group("start") + bundle + m.group("end"),
+        text,
+        count=1,
+    )
+    html_path.write_text(new_text, encoding="utf-8")
+
+
+def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
+    meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+    lines: List[str] = [
+        f"// Auto-generated by PM-OS spec_to_prd.py from {meta.get('id', 'SPEC')} ({meta.get('version', 'v1.0')})",
+        f"// Source Spec SHA256: {source_sha256 or 'unknown'}",
+        "// Do not edit manually; update *.spec.yaml and re-compile.",
+        "",
+        f'export const SOURCE_SPEC_SHA256 = {json.dumps(source_sha256 or "")};',
+        "",
+    ]
+    for ent in spec.get("entities") or []:
+        if not isinstance(ent, dict):
+            continue
+        name = _pascal_ident(str(ent.get("id", "Entity")), "Entity")
+        lines.append(f"export interface {name} {{")
+        for f in ent.get("fields") or []:
+            if not isinstance(f, dict) or not f.get("name"):
+                continue
+            raw_fname = str(f.get("name"))
+            ts_fname = raw_fname if re.match(r"^[A-Za-z_$][A-Za-z0-9_$]*$", raw_fname) else json.dumps(raw_fname, ensure_ascii=False)
+            opt = "" if f.get("required") else "?"
+            lines.append(f"  {ts_fname}{opt}: {_ts_type(str(f.get('type', 'string')))};")
+        lines.append("}")
+        lines.append("")
+
+    for sm in spec.get("state_machines") or []:
+        if not isinstance(sm, dict):
+            continue
+        sm_name = _pascal_ident(str(sm.get("id", "Sm")), "Sm")
+        states = [str(st.get("id")) for st in (sm.get("states") or []) if isinstance(st, dict) and st.get("id")]
+        union = " | ".join(json.dumps(s, ensure_ascii=False) for s in states) if states else "never"
+        lines.append(f"// PM-OS state-machine id: {sm.get('id', 'Sm')}")
+        lines.append(f"export type {sm_name}State = {union};")
+        trans_map: Dict[str, List[str]] = {s: [] for s in states}
+        for tr in sm.get("transitions") or []:
+            if not isinstance(tr, dict):
+                continue
+            src, dst = str(tr.get("from", "")), str(tr.get("to", ""))
+            if src in trans_map and dst in trans_map and dst not in trans_map[src]:
+                trans_map[src].append(dst)
+        lines.append(f"export const {sm_name}Transitions: Record<{sm_name}State, {sm_name}State[]> = {{")
+        for s, dsts in trans_map.items():
+            arr = ", ".join(json.dumps(d, ensure_ascii=False) for d in dsts)
+            lines.append(f"  {json.dumps(s, ensure_ascii=False)}: [{arr}],")
+        lines.append("};")
+        lines.append(
+            f"export function canTransition{sm_name}(from: {sm_name}State, to: {sm_name}State): boolean {{"
+        )
+        lines.append(f"  return ({sm_name}Transitions[from] || []).includes(to);")
+        lines.append("}")
+        lines.append("")
+
+    # 同源编译：导出 ACCEPTED_RISKS 与 GENERATED_PAGE_SPECS，确保修改 Spec-IR 后 PRD 与原型抽屉 100% 同步
+    payload = build_generated_spec_payload(spec, source_sha256)
+    accepted_risks_ts = payload["acceptedRisks"]
+    lines.append("export interface SpecAcceptedRisk {")
+    lines.append("  id: string; scene: string; userDecision: string; risk: string; suggestion: string; uiTarget?: string;")
+    lines.append("}")
+    lines.append(f"export const ACCEPTED_RISKS: SpecAcceptedRisk[] = {json.dumps(accepted_risks_ts, ensure_ascii=False, indent=2)};")
+    lines.append("")
+
+    page_specs_map = payload["pageSpecs"]
+    lines.append(f"export const GENERATED_PAGE_SPECS: Record<string, any> = {json.dumps(page_specs_map, ensure_ascii=False, indent=2)};")
+    lines.append("")
+    fn_tree = payload["functionTree"]
     lines.append(f"export const GENERATED_FUNCTION_TREE = {json.dumps(fn_tree, ensure_ascii=False, indent=2)};")
-    lines.append(f"export const GENERATED_BUSINESS_FLOWS = {json.dumps(spec.get('business_flows') or [], ensure_ascii=False, indent=2)};")
+    lines.append(f"export const GENERATED_BUSINESS_FLOWS = {json.dumps(payload['businessFlows'], ensure_ascii=False, indent=2)};")
     lines.append("")
 
     return "\n".join(lines)
@@ -1306,8 +1446,11 @@ def main() -> int:
     ap.add_argument("--html", default="", help="可选：同步渲染交互式单文件 HTML PRD 路径")
     ap.add_argument("--openapi-out", default="", help="可选：同步编译 OpenAPI 3.0.3 契约 YAML 路径")
     ap.add_argument("--ts-out", default="", help="可选：同步生成 TypeScript 类型与状态机 Guard 文件路径")
+    ap.add_argument("--js-out", default="", help="可选：同步生成 window.__PM_OS_SPEC__ 单文件 HTML 同源规格 JS 路径")
+    ap.add_argument("--inject-html", default="", help="可选：将最新 Spec-IR 同源规格注入单文件原型的 PM_OS_SPEC_BUNDLE 标记块")
     ap.add_argument("--tests-out", default="", help="可选：同步生成可执行 QA/红队测试用例 JSON 路径")
     ap.add_argument("--diagrams-dir", default="", help="可选：diagram-design 生成的 SVG HTML 图表目录（默认自动探测同级 diagrams/）")
+    ap.add_argument("--preserve-custom-svg", action="store_true", help="仅保留手工 diagram-design 产出的无内置指纹 SVG，内置 7 图仍按最新 Spec 刷新")
     ap.add_argument("--skip-lint", action="store_true", help="跳过编译前 spec_lint P0 门禁校验（仅调试用）")
     args = ap.parse_args()
 
@@ -1335,7 +1478,15 @@ def main() -> int:
     md_out = Path(args.output).resolve()
     md_out.parent.mkdir(parents=True, exist_ok=True)
     diag_dir = Path(args.diagrams_dir).resolve() if args.diagrams_dir else (md_out.parent / "diagrams")
-    md_out.write_text(compile_markdown(spec, diagrams_dir=diag_dir, source_sha256=source_sha256), encoding="utf-8")
+    md_out.write_text(
+        compile_markdown(
+            spec,
+            diagrams_dir=diag_dir,
+            source_sha256=source_sha256,
+            preserve_custom_svg=args.preserve_custom_svg,
+        ),
+        encoding="utf-8",
+    )
     print(f"✅ 已编译 Markdown PRD: {md_out}（源指纹: {source_sha256}）")
 
     if args.html:
@@ -1360,6 +1511,24 @@ def main() -> int:
         ts_path.parent.mkdir(parents=True, exist_ok=True)
         ts_path.write_text(compile_typescript(spec, source_sha256=source_sha256), encoding="utf-8")
         print(f"✅ 已生成 TypeScript 类型与状态机 Guard: {ts_path}")
+
+    if args.js_out:
+        js_path = Path(args.js_out).resolve()
+        js_path.parent.mkdir(parents=True, exist_ok=True)
+        js_path.write_text(compile_js_bundle(spec, source_sha256=source_sha256), encoding="utf-8")
+        print(f"✅ 已生成单文件 HTML 同源 Spec JS 载荷: {js_path}")
+
+    if args.inject_html:
+        inject_path = Path(args.inject_html).resolve()
+        if not inject_path.is_file():
+            print(f"❌ --inject-html 目标不存在: {inject_path}", file=sys.stderr)
+            return 1
+        try:
+            inject_spec_bundle_into_html(inject_path, spec, source_sha256)
+        except Exception as exc:
+            print(f"❌ Spec 同源注入失败: {exc}", file=sys.stderr)
+            return 1
+        print(f"✅ 已将 Spec-IR 同源载荷注入单文件原型: {inject_path}")
 
     if args.tests_out:
         test_path = Path(args.tests_out).resolve()

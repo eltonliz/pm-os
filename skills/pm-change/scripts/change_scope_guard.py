@@ -28,7 +28,10 @@ from typing import Any, Dict, List, Set
 IGNORE_DIRS = {".git", "node_modules", "dist", "build", ".next", "__pycache__", ".pytest_cache", ".pm-os-snapshots"}
 ALWAYS_ALLOWED_PREFIXES = ("docs/99-memory/", "docs/99-changes/", ".pm-os-snapshots/")
 SENSITIVE_FILE_PATTERNS = (".env", ".env.*", "*.pem", "*.key", "id_rsa*", "*secret*", "*credential*")
-NAV_ANCHOR_RE = re.compile(r"""data-nav-id=\{?['"]([A-Za-z0-9_-]+)['"]|id:\s*['"]([A-Za-z0-9_-]+)['"]""")
+NAV_ANCHOR_RE = re.compile(
+    r"""data-nav-id=\{?['"]([A-Za-z0-9_-]+)['"]|pageId\s*:\s*['"]([A-Za-z0-9_-]+)['"]"""
+)
+NAV_BLOCK_ID_RE = re.compile(r"""(?<![A-Za-z0-9_])id\s*:\s*['"]([A-Za-z0-9_-]+)['"]""")
 UC_ANCHOR_RE = re.compile(r"""data-uc(?:-action)?=\{?['"]([A-Za-z0-9_-]+)['"]""")
 
 
@@ -37,8 +40,15 @@ def _snap_root(project_root: Path) -> Path:
 
 
 def _is_sensitive_file(name: str) -> bool:
-    low = name.lower()
-    return any(fnmatch.fnmatch(low, pat) for pat in SENSITIVE_FILE_PATTERNS)
+    low = str(name).replace("\\", "/").lower()
+    parts = [p for p in low.split("/") if p]
+    if not parts:
+        return False
+    dirnames = parts[:-1]
+    if any(d in {"secrets", "secret", ".ssh", ".aws", ".gnupg"} for d in dirnames):
+        return True
+    base = parts[-1]
+    return any(fnmatch.fnmatch(base, pat) for pat in SENSITIVE_FILE_PATTERNS)
 
 
 def _iter_project_files(project_root: Path) -> List[Path]:
@@ -49,7 +59,7 @@ def _iter_project_files(project_root: Path) -> List[Path]:
         rel = p.relative_to(project_root)
         if any(part in IGNORE_DIRS for part in rel.parts):
             continue
-        if p.name in (".DS_Store",) or _is_sensitive_file(p.name):
+        if p.name in (".DS_Store",) or _is_sensitive_file(rel.as_posix()):
             continue
         out.append(p)
     return out
@@ -66,6 +76,42 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _find_matching_bracket(text: str, start: int) -> str:
+    quote = ""
+    depth = 0
+    i = start
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+        else:
+            if ch in ("'", '"', "`"):
+                quote = ch
+            elif ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+                if depth == 0:
+                    return text[start:i + 1]
+        i += 1
+    return ""
+
+
+def _nav_block_texts(txt: str) -> List[str]:
+    """只读取 NAV_ITEMS / MENU_TREE 声明块内的 id，避免把测试数据 id 当导航锚点。"""
+    blocks: List[str] = []
+    for m in re.finditer(r"\b(?:NAV_ITEMS|MENU_TREE)\b[^=\n]*=\s*\[", txt):
+        start = txt.find("[", m.start())
+        block = _find_matching_bracket(txt, start) if start >= 0 else ""
+        if block:
+            blocks.append(block)
+    return blocks
+
+
 def _extract_anchors(project_root: Path, rel_paths: List[str]) -> Dict[str, List[str]]:
     navs: Set[str] = set()
     ucs: Set[str] = set()
@@ -80,6 +126,9 @@ def _extract_anchors(project_root: Path, rel_paths: List[str]) -> Dict[str, List
             val = m.group(1) or m.group(2)
             if val:
                 navs.add(val)
+        for block in _nav_block_texts(txt):
+            for bm in NAV_BLOCK_ID_RE.finditer(block):
+                navs.add(bm.group(1))
         for m in UC_ANCHOR_RE.finditer(txt):
             ucs.add(m.group(1))
     return {"nav_anchors": sorted(navs), "uc_anchors": sorted(ucs)}
@@ -191,22 +240,73 @@ def verify_scope(
             if dst.is_file():
                 dst.unlink()
                 restored.append(rel)
+        if restored:
+            # 恢复后必须重新采集当前文件集合，否则后面锚点比对仍使用已被恢复前的旧快照。
+            cur_files = {fp.relative_to(project_root).as_posix(): fp for fp in _iter_project_files(project_root)}
+            modified = []
+            added = []
+            deleted = []
+            for rel, old_h in old_hashes.items():
+                if rel not in cur_files:
+                    deleted.append(rel)
+                elif _sha256(cur_files[rel]) != old_h:
+                    modified.append(rel)
+            for rel in cur_files:
+                if rel not in old_hashes:
+                    added.append(rel)
 
-    # Check Spec -> PRD / spec-generated.ts three-way compile sync
+    # Check Spec -> PRD / TS / prototype HTML / OpenAPI / handoff HTML compile sync
     sync_warnings: List[str] = []
     changed_all = set(modified + added)
     spec_changed = [r for r in changed_all if r.endswith((".spec.yaml", ".spec.yml"))]
     if spec_changed:
-        max_spec_m = max((project_root / r).stat().st_mtime for r in spec_changed if (project_root / r).is_file())
-        for expected_rel in ("docs/02-prd", "prototype/src/spec-generated.ts"):
-            ep = project_root / expected_rel
-            if expected_rel == "docs/02-prd" and ep.is_dir():
-                prds = list(ep.glob("PRD*.md"))
-                if prds and all(p.stat().st_mtime + 0.01 < max_spec_m for p in prds):
-                    sync_warnings.append("Spec YAML 已修改，但 docs/02-prd/PRD*.md 尚未重新编译同步（SYNC-DRIFT）")
-            elif expected_rel.endswith(".ts") and ep.is_file():
-                if ep.stat().st_mtime + 0.01 < max_spec_m:
-                    sync_warnings.append("Spec YAML 已修改，但 prototype/src/spec-generated.ts 尚未重编（SYNC-DRIFT）")
+        spec_paths = [(project_root / r) for r in spec_changed if (project_root / r).is_file()]
+        if spec_paths:
+            max_spec_m = max(p.stat().st_mtime for p in spec_paths)
+            spec_shas = {_sha256(p)[:12] for p in spec_paths}
+            targets: List[tuple] = []
+            prd_dir = project_root / "docs" / "02-prd"
+            if prd_dir.is_dir():
+                targets.extend((p.relative_to(project_root).as_posix(), p) for p in sorted(prd_dir.glob("PRD*.md")))
+            for rel in ("prototype/src/spec-generated.ts", "prototype/index.html", "openapi.yaml"):
+                p = project_root / rel
+                if p.is_file():
+                    targets.append((rel, p))
+            handoff_dir = project_root / "docs" / "06-handoff"
+            if handoff_dir.is_dir():
+                targets.extend(
+                    (p.relative_to(project_root).as_posix(), p) for p in sorted(handoff_dir.glob("*.html"))
+                )
+            seen_paths: Set[Path] = set()
+            fp_patterns = (
+                r"SOURCE_SPEC_SHA256\s*=\s*['\"]([0-9a-fA-F]{6,})['\"]",
+                r"源规格指纹[：:]\s*`?([0-9a-fA-F]{6,})",
+                r"x-source-spec-sha256\s*[:=]\s*['\"]?([0-9a-fA-F]{6,})",
+                r"['\"]sourceSha256['\"]\s*:\s*['\"]([0-9a-fA-F]{6,})['\"]",
+                r"sourceSha256\s*[:=]\s*['\"]([0-9a-fA-F]{6,})['\"]",
+            )
+            for label, p in targets:
+                if p in seen_paths:
+                    continue
+                seen_paths.add(p)
+                if p.stat().st_mtime + 0.01 < max_spec_m:
+                    sync_warnings.append(
+                        f"Spec YAML 已修改，但 {label} 尚未重新编译同步（SYNC-DRIFT）"
+                    )
+                try:
+                    target_txt = p.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                fp = ""
+                for pat in fp_patterns:
+                    m = re.search(pat, target_txt)
+                    if m:
+                        fp = m.group(1)
+                        break
+                if fp and not any(fp.startswith(s) or s.startswith(fp) for s in spec_shas):
+                    sync_warnings.append(
+                        f"{label} 的源规格指纹 {fp} 与当前 Spec {sorted(spec_shas)} 不一致（SYNC-FINGERPRINT）"
+                    )
 
     # Check if nav anchors or UC anchors in untouched/allowed files disappeared unintentionally
     cur_anchors = _extract_anchors(project_root, list(cur_files.keys()))
@@ -259,6 +359,8 @@ def rollback_snapshot(
                 fp.unlink()
 
     for rel in old_hashes:
+        if not include_docs and rel.startswith("docs/99-memory/"):
+            continue
         src = snap_files_dir / rel
         dst = project_root / rel
         if src.is_file():

@@ -14,12 +14,14 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import html
+import hashlib
 import json
+import posixpath
 import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -65,6 +67,63 @@ def _col_letters_to_idx(ref: str) -> int:
     return max(0, idx - 1)
 
 
+def _xlsx_sheet_entries(zf: zipfile.ZipFile) -> List[Tuple[str, str]]:
+    """优先按 workbook.xml/relationship 解析真实表名；关系缺失时回退数字序 sheetN。"""
+    names = set(zf.namelist())
+    rels: Dict[str, str] = {}
+    try:
+        rel_root = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+        for rel in rel_root:
+            rid = rel.attrib.get("Id") or ""
+            target = rel.attrib.get("Target") or ""
+            if not rid or not target:
+                continue
+            if target.startswith("/"):
+                resolved = target.lstrip("/")
+            else:
+                resolved = posixpath.normpath(posixpath.join("xl", target))
+            if resolved in names:
+                rels[rid] = resolved
+    except Exception:
+        rels = {}
+
+    entries: List[Tuple[str, str]] = []
+    sheet_names: List[str] = []
+    try:
+        wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
+        for sheet in wb_root.iter():
+            if not (sheet.tag.endswith("}sheet") or sheet.tag == "sheet"):
+                continue
+            name = sheet.attrib.get("name") or ""
+            sheet_names.append(name)
+            rid = ""
+            for attr_k, attr_v in sheet.attrib.items():
+                if attr_k == "r:id" or attr_k.endswith("}id"):
+                    rid = attr_v
+                    break
+            target = rels.get(rid)
+            if target:
+                entries.append((target, name or Path(target).stem))
+    except Exception:
+        entries = []
+
+    if entries:
+        def _sheet_num(item: Tuple[str, str]) -> int:
+            m = re.search(r"sheet(\d+)\.xml$", item[0])
+            return int(m.group(1)) if m else 999999
+        entries.sort(key=_sheet_num)
+        return entries
+
+    fallback = [
+        n for n in zf.namelist()
+        if re.match(r"^xl/worksheets/sheet\d+\.xml$", n)
+    ]
+    fallback.sort(key=lambda n: int(re.search(r"sheet(\d+)\.xml$", n).group(1)))
+    if len(sheet_names) == len(fallback):
+        return [(n, sheet_names[i] or Path(n).stem) for i, n in enumerate(fallback)]
+    return [(n, Path(n).stem) for n in fallback]
+
+
 def _extract_docx(path: Path) -> str:
     lines: List[str] = []
     with zipfile.ZipFile(path, "r") as zf:
@@ -72,19 +131,22 @@ def _extract_docx(path: Path) -> str:
             return ""
         root = ET.fromstring(zf.read("word/document.xml"))
         ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-        for elem in root.iter():
-            if elem.tag == f"{ns}p":
-                texts = [t.text for t in elem.iter(f"{ns}t") if t.text]
+        body = root.find(f"{ns}body")
+        # 只遍历 w:body 顶层子节点：表格内 w:p 只通过 w:tr/w:tc 输出一次，避免段落与表格各遍历一次造成重复。
+        for block in (list(body) if body is not None else list(root)):
+            if block.tag == f"{ns}p":
+                texts = [t.text for t in block.iter(f"{ns}t") if t.text]
                 joined = "".join(texts).strip()
                 if joined:
                     lines.append(joined)
-            elif elem.tag == f"{ns}tr":
-                cells = []
-                for tc in elem.findall(f".//{ns}tc"):
-                    ctexts = [t.text for t in tc.iter(f"{ns}t") if t.text]
-                    cells.append("".join(ctexts).strip())
-                if any(cells):
-                    lines.append(" | ".join(cells))
+            elif block.tag == f"{ns}tbl":
+                for tr in block.findall(f"{ns}tr"):
+                    cells = []
+                    for tc in tr.findall(f"{ns}tc"):
+                        ctexts = [t.text for t in tc.iter(f"{ns}t") if t.text]
+                        cells.append("".join(ctexts).strip())
+                    if any(cells):
+                        lines.append(" | ".join(cells))
     return "\n".join(lines)
 
 
@@ -99,9 +161,9 @@ def _extract_xlsx(path: Path) -> str:
                     ts = [el.text for el in si.iter() if (el.tag.endswith("}t") or el.tag == "t") and el.text]
                     shared.append("".join(ts))
 
-        sheets = sorted(n for n in zf.namelist() if re.match(r"^xl/worksheets/sheet\d+\.xml$", n))
-        for sh in sheets[:20]:
-            lines.append(f"## 工作表: {Path(sh).stem}")
+        sheets = _xlsx_sheet_entries(zf)
+        for sh, sheet_name in sheets[:20]:
+            lines.append(f"## 工作表: {sheet_name}")
             wroot = ET.fromstring(zf.read(sh))
             for row in wroot.iter():
                 if not (row.tag.endswith("}row") or row.tag == "row"):
@@ -188,16 +250,32 @@ def _extract_xmind(path: Path) -> str:
 
 def _extract_pdf_fallback(path: Path) -> Tuple[str, str]:
     raw = path.read_bytes()
-    # Simple zero-dep check for literal uncompressed PDF text operators (...) Tj / TJ
-    chunks = re.findall(rb"\(([^()]{2,200})\)\s*T[jJ]", raw)
+    # Zero-dep text extraction: literal text operators plus FlateDecode stream inflation.
     decoded: List[str] = []
-    for c in chunks[:500]:
-        try:
-            s = c.decode("utf-8", errors="ignore").strip()
-            if s and any(ch.isalnum() or "\u4e00" <= ch <= "\u9fff" for ch in s):
-                decoded.append(s)
-        except Exception:
-            continue
+    seen: set = set()
+
+    def _collect_text(data: bytes) -> None:
+        for c in re.findall(rb"\(([^()]{2,200})\)\s*T[jJ]", data)[:500]:
+            try:
+                s = c.decode("utf-8", errors="ignore").strip()
+                if s and s not in seen and any(ch.isalnum() or "\u4e00" <= ch <= "\u9fff" for ch in s):
+                    seen.add(s)
+                    decoded.append(s)
+            except Exception:
+                continue
+
+    _collect_text(raw)
+    for sm in re.finditer(rb"stream\r?\n(.*?)\r?\n?endstream", raw, flags=re.S):
+        body = sm.group(1)
+        header_start = raw.rfind(b"<<", 0, sm.start())
+        header = raw[header_start:sm.start()] if header_start >= 0 else b""
+        data = body.strip(b"\r\n")
+        if b"FlateDecode" in header:
+            try:
+                data = zlib.decompress(data)
+            except Exception:
+                continue
+        _collect_text(data)
     if len("".join(decoded)) >= 60:
         return "\n".join(decoded), "partial"
     return "", "vision_required"
@@ -213,7 +291,7 @@ def extract_file(path: Path) -> Dict[str, Any]:
         if ext in HTML_EXTS:
             raw = path.read_text(encoding="utf-8", errors="ignore")
             parser = _HtmlTextExtractor()
-            parser.feed(html.unescape(raw))
+            parser.feed(raw)
             txt = "\n".join(parser.parts)
             return {"file": rel, "ext": ext, "status": "✅ 完整读取", "code": "ok", "text": txt, "reason": ""}
         if ext == ".docx":
@@ -254,16 +332,25 @@ def analyze_corpus(records: List[Dict[str, Any]]) -> Dict[str, Any]:
             if clean not in headings:
                 headings.append(clean)
 
-    entities = sorted(set(re.findall(r"(?:客户|会员|订单|商品|SKU|门店|导购|供应商|采购单|退货单|结算单|审批单|活码|群发|标签|任务|库存|优惠券|积分)", joined)))
-    roles = sorted(set(re.findall(r"(?:管理员|店长|导购|财务|运营|仓库|采购|审核人|客服|区域经理|普通用户|发起人)", joined)))
-    states = sorted(set(re.findall(r"(?:草稿|待审核|待审批|审核通过|已通过|已驳回|待支付|已支付|已发货|已完成|已取消|已作废|已归档|已流失|待认领|已关闭)", joined)))
+    entities = sorted(set(re.findall(
+        r"(?:客户|会员|订单|商品|SKU|门店|导购|供应商|采购单|采购申请|退货单|结算单|审批单|合同|项目|工单|流程|申请|预算|费用|发票|凭证|账簿|课程|学生|患者|处方|保单|理赔|资产|设备|车辆|任务|缺陷|测试|文档|知识库|指标|报表|员工|考勤|薪资|绩效|排班|线索|商机|回款|应收|应付|对账|流水|库存|批次|库位|运单|承运商|优惠券|积分|活码|群发|标签)",
+        joined,
+    )))
+    roles = sorted(set(re.findall(
+        r"(?:管理员|超级管理员|租户管理员|店长|导购|财务|运营|仓库|采购|审核人|审核员|客服|区域经理|普通用户|发起人|审批人|主管|经理|员工|专员|医生|药师|教师|学生|讲师|患者|供应商|销售|运维|法务|人事|出纳|会计|审计|租户|平台运营|产品经理|研发|测试|数据分析师|访客)",
+        joined,
+    )))
+    states = sorted(set(re.findall(
+        r"(?:草稿|待提交|待审核|待审批|待复核|待验收|待发货|待收货|待退款|待处理|待认领|待生效|审核通过|已通过|已审核|已批准|已拒绝|已驳回|已撤销|已撤回|已终止|已锁定|已解锁|待支付|已支付|已发货|已完成|已取消|已作废|已归档|已流失|已关闭|已关单|已冲正|已核销|已退回|已过期|已失效|已停用|已发布|已下架|已上架|处理中|执行中|进行中|生效中|退款中|退款成功|退款失败|暂停|已激活)",
+        joined,
+    )))
     rules = [ln.strip()[:90] for ln in joined.splitlines() if any(k in ln for k in ("必须", "禁止", "不得", "公式", "默认", "超过", "上限", "脱敏", "幂等"))][:18]
     apis = sorted(set(re.findall(r"/(?:api|v\d+)/[A-Za-z0-9_/{}-]+", joined)))
 
     # Health diagnostics: look for broken loops & gaps
     diagnostics: List[Dict[str, str]] = []
-    has_fwd = any(k in joined for k in ("提交", "发起", "申请", "新建", "导入", "认领", "创建", "发放", "发送"))
-    has_rev = any(k in joined for k in ("驳回", "撤回", "取消", "作废", "退款", "冲正", "回收", "退订", "禁用", "删除"))
+    has_fwd = any(k in joined for k in ("提交", "发起", "申请", "新建", "导入", "认领", "创建", "发放", "发送", "录入", "新增", "启动"))
+    has_rev = any(k in joined for k in ("驳回", "撤回", "取消", "作废", "退款", "冲正", "回收", "退订", "禁用", "删除", "撤销", "终止", "关闭", "回滚", "退回"))
     if has_fwd and not has_rev:
         diagnostics.append({
             "severity": "P0 流程不闭环",
@@ -288,7 +375,9 @@ def analyze_corpus(records: List[Dict[str, Any]]) -> Dict[str, Any]:
             "finding": "资料提及手机号/成本/导出等敏感信息，但未明确哪些岗位脱敏及导出审批/审计策略。",
             "suggestion": "补充四维权限矩阵（菜单可见 / 数据范围 / 敏感脱敏 / 制审分离）。",
         })
-    if any(k in joined for k in ("金额", "价格", "积分", "提成", "结算", "分摊")) and not any(k in joined for k in ("分", "元", "小数", "尾差", "四舍五入", "取整")):
+    if any(k in joined for k in ("金额", "价格", "积分", "提成", "结算", "分摊", "费用", "预算", "报销", "税额", "余额")) and not any(
+        k in joined for k in ("整数分", "单位：分", "单位:分", "单位: 分", "_fen", "bigint", "decimal", "最小货币单位", "元", "小数", "尾差", "四舍五入", "取整", "两位小数")
+    ):
         diagnostics.append({
             "severity": "P1 口径精度未明确",
             "finding": "涉及金额/提成/分摊计算，但未写明保留小数位数或除法除不尽时 0.01 元尾差归属规则。",
@@ -402,8 +491,11 @@ def render_report(source: Path, records: List[Dict[str, Any]], summary: Dict[str
 
 
 def build_knowledge_skeleton(source: Path, summary: Dict[str, Any]) -> Dict[str, Any]:
+    slug = re.sub(r"[^a-z0-9_]+", "_", source.stem.lower()).strip("_")
+    if not slug:
+        slug = "learned_domain_" + hashlib.sha1(source.stem.encode("utf-8")).hexdigest()[:8]
     return {
-        "domain_id": re.sub(r"[^a-z0-9_]+", "_", source.stem.lower()).strip("_") or "learned_domain",
+        "domain_id": slug,
         "domain_name": source.name,
         "learned_at": dt.date.today().isoformat(),
         "last_verified_at": dt.date.today().isoformat(),

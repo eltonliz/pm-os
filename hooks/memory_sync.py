@@ -18,13 +18,17 @@ import argparse
 import datetime
 import json
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_PATH = PLUGIN_ROOT / "skills" / "pm-workflow" / "assets" / "memory-template.md"
 
-TRACKED_EXTS = {".md", ".yaml", ".yml", ".json", ".ts", ".tsx", ".vue", ".py", ".html"}
+TRACKED_EXTS = {
+    ".md", ".yaml", ".yml", ".json", ".ts", ".tsx", ".jsx", ".mjs", ".vue", ".py", ".html",
+    ".svg", ".css", ".sql", ".prisma",
+}
 IGNORE_DIRS = {".git", "node_modules", "__pycache__", "dist", "build", ".next", ".venv", "venv", "99-memory"}
 
 
@@ -132,6 +136,40 @@ def _is_pm_artifact_path(rel_posix: str) -> bool:
     return lower.endswith((".spec.yaml", ".spec.yml")) or ("/" not in lower and "prd" in lower)
 
 
+@contextmanager
+def _sync_file_lock(state_file: Path):
+    """Stop/SessionEnd 并发时串行化 daily 追加与 sync_state 写入。"""
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    lock_file = state_file.with_suffix(".lock")
+    fh = lock_file.open("a+", encoding="utf-8")
+    locked = False
+    try:
+        try:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            locked = True
+        except Exception:
+            locked = False
+        yield
+    finally:
+        if locked:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except Exception:
+                pass
+        fh.close()
+
+
+def _write_sync_state(state_file: Path, current: Dict[str, int], now: datetime.datetime) -> None:
+    try:
+        state_file.write_text(
+            json.dumps({"updated_at": now.isoformat(timespec="seconds"), "files": current}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+
 def sync_memory(cwd: Path, trigger: str = "auto") -> Dict[str, Any]:
     if not cwd.exists() or not cwd.is_dir() or not is_pm_workspace(cwd):
         return {"changed": False, "reason": "not_pm_workspace"}
@@ -144,65 +182,66 @@ def sync_memory(cwd: Path, trigger: str = "auto") -> Dict[str, Any]:
 
     mem_dir = cwd / "docs" / "99-memory"
     state_file = mem_dir / ".sync_state.json"
-    prev: Dict[str, int] = {}
-    if state_file.exists():
-        try:
-            prev = json.loads(state_file.read_text(encoding="utf-8")).get("files", {})
-        except Exception:
-            prev = {}
-
-    if not current and not prev:
+    if not current and not state_file.exists():
         return {"changed": False, "reason": "no_tracked_files"}
+    with _sync_file_lock(state_file):
+        prev: Dict[str, int] = {}
+        if state_file.exists():
+            try:
+                prev = json.loads(state_file.read_text(encoding="utf-8")).get("files", {})
+            except Exception:
+                prev = {}
 
-    added = sorted(k for k in current if k not in prev)
-    modified = sorted(k for k in current if k in prev and current[k] != prev[k])
-    removed = sorted(k for k in prev if k not in current)
+        if not current and not prev:
+            return {"changed": False, "reason": "no_tracked_files"}
 
-    if not added and not modified and not removed:
-        return {"changed": False, "reason": "no_diff"}
+        added = sorted(k for k in current if k not in prev)
+        modified = sorted(k for k in current if k in prev and current[k] != prev[k])
+        removed = sorted(k for k in prev if k not in current)
 
-    if not any(_is_pm_artifact_path(p) for p in (*added, *modified, *removed)):
-        return {"changed": False, "reason": "no_pm_artifact_diff"}
+        if not added and not modified and not removed:
+            return {"changed": False, "reason": "no_diff"}
 
-    _, daily_file, state_file = ensure_memory_home(cwd, today)
+        if not any(_is_pm_artifact_path(p) for p in (*added, *modified, *removed)):
+            # 即使只含噪声改动也推进 state 指纹，避免旧指纹反复触发/冻结。
+            _write_sync_state(state_file, current, now)
+            return {"changed": False, "reason": "no_pm_artifact_diff"}
 
-    if daily_file.exists():
-        existing_txt = daily_file.read_text(encoding="utf-8", errors="ignore")
-        if existing_txt.count("\n## ") >= 30:
-            return {"changed": False, "reason": "daily_snapshot_cap_reached"}
+        _, daily_file, state_file = ensure_memory_home(cwd, today)
 
-    if not daily_file.exists():
-        header = (
-            f"# {today} 项目工作日志（PM-OS Daily Memory）\n\n"
-            f"> 本文件按日期自动追加记录当日关键决策与产物变更快照，不覆盖历史记录。\n\n"
-        )
-        daily_file.write_text(header, encoding="utf-8")
+        if daily_file.exists():
+            existing_txt = daily_file.read_text(encoding="utf-8", errors="ignore")
+            if existing_txt.count("\n## ") >= 30:
+                # 触达每日上限仍刷新指纹，防止后续每日都被同一批旧变动阻塞。
+                _write_sync_state(state_file, current, now)
+                return {"changed": False, "reason": "daily_snapshot_cap_reached"}
 
-    lines = [f"## {ts} 自动变更快照（触发源：`{trigger}`）\n"]
-    if added:
-        lines.append("- **新增产物**：" + "、".join(f"`{f}`" for f in added[:15]))
-        if len(added) > 15:
-            lines.append(f"  - *（其余 {len(added) - 15} 个新增文件已折叠）*")
-    if modified:
-        lines.append("- **更新产物**：" + "、".join(f"`{f}`" for f in modified[:15]))
-        if len(modified) > 15:
-            lines.append(f"  - *（其余 {len(modified) - 15} 个更新文件已折叠）*")
-    if removed:
-        lines.append("- **移除产物**：" + "、".join(f"`{f}`" for f in removed[:10]))
-        if len(removed) > 10:
-            lines.append(f"  - *（其余 {len(removed) - 10} 个移除文件已折叠）*")
-    lines.append("")
+        if not daily_file.exists():
+            header = (
+                f"# {today} 项目工作日志（PM-OS Daily Memory）\n\n"
+                f"> 本文件按日期自动追加记录当日关键决策与产物变更快照，不覆盖历史记录。\n\n"
+            )
+            daily_file.write_text(header, encoding="utf-8")
 
-    with daily_file.open("a", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
+        lines = [f"## {ts} 自动变更快照（触发源：`{trigger}`）\n"]
+        if added:
+            lines.append("- **新增产物**：" + "、".join(f"`{f}`" for f in added[:15]))
+            if len(added) > 15:
+                lines.append(f"  - *（其余 {len(added) - 15} 个新增文件已折叠）*")
+        if modified:
+            lines.append("- **更新产物**：" + "、".join(f"`{f}`" for f in modified[:15]))
+            if len(modified) > 15:
+                lines.append(f"  - *（其余 {len(modified) - 15} 个更新文件已折叠）*")
+        if removed:
+            lines.append("- **移除产物**：" + "、".join(f"`{f}`" for f in removed[:10]))
+            if len(removed) > 10:
+                lines.append(f"  - *（其余 {len(removed) - 10} 个移除文件已折叠）*")
+        lines.append("")
 
-    try:
-        state_file.write_text(
-            json.dumps({"updated_at": now.isoformat(timespec="seconds"), "files": current}, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-    except OSError:
-        pass
+        with daily_file.open("a", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+
+        _write_sync_state(state_file, current, now)
 
     return {
         "changed": True,
@@ -214,7 +253,7 @@ def sync_memory(cwd: Path, trigger: str = "auto") -> Dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="PM-OS 3.3 项目长久记忆自动快照同步器")
+    parser = argparse.ArgumentParser(description="PM-OS 3.4 项目长久记忆自动快照同步器")
     parser.add_argument("--cwd", help="手动指定待同步的项目目录（不传则从 Hook stdin JSON 读取）")
     parser.add_argument("--trigger", default="cli", help="触发源标识")
     args = parser.parse_args()

@@ -21,7 +21,7 @@
 - **Antigravity / Cursor / Codex / Trae 等全端用户**：
   - 安装时加 `--auto-update` 参数：`curl -fsSL https://raw.githubusercontent.com/eltonliz/pm-os/main/install.sh | bash -s -- --auto-update`（Windows 加 `-AutoUpdate`）。
   - 或在任意对话输入 **`/pm-upgrade --enable-auto`**（随用随升；不开启则仅在有新版时提醒一行，绝不擅自改写配置）。
-  - 想立刻手动升级时，直接输入 **`/pm-upgrade`** 即可一键更新本机全部插件与 15 个 Skills。
+  - 想立刻手动升级时，直接输入 **`/pm-upgrade`** 即可一键更新本机全部插件与 16 个 Skills。
 
 > **零依赖提示**：全仓 11 大核心 Python 引擎（领域检索、Spec 图论/五层闭环/红线/双端原型门禁、纯中文 PRD 与 7 类 `.svg` 含核心业务闭环流程图编译、Brownfield 基线与范围锁/快照回滚、多格式文档学习、自动避坑、攻击测试、离线 HTML PRD 渲染、研发交接编译、跨端自升级）均内置纯标准库 `yaml_lite.py`，仅需系统 Python 3；双端单文件原型（B 端 `prototype-shell.html` / C 端 `mobile-shell.html`）与 React 栈构建后均可双击 `file://` 直接打开。
 
@@ -29,12 +29,12 @@
 
 ## 二、30 秒选对工作流档位（不用杀鸡用牛刀）
 
-PM-OS 3.4 共提供 **12 个快捷指令** 与 **15 个工程级 Skills**，根据需求复杂度自动匹配三种深度，也可随时手动指定：
+PM-OS 3.4 共提供 **13 个快捷指令** 与 **16 个工程级 Skills**，根据需求复杂度自动匹配三种深度，也可随时手动指定：
 
 | 档位 | 什么时候用 | AI 会为你做什么 | 拍板次数 |
 | :--- | :--- | :--- | :---: |
 | **Quick（快闪档）** | ≤ 3 人日单点优化、小工具、急单方案 | 交互式访谈锁定核心诉求 → 输出工程级《一页纸需求卡》（含灰度/精度/异常四元组/AC）+ 可选快速原型 + HTML PRD | 1 次 |
-| **Standard（常规迭代，默认）** | 老产品新功能、页面改版、多角色常规迭代 | Stage 0 选择题定制访谈 → VCU 切片 → **Spec-IR (`*.spec.yaml`) + 五层闭环 `spec_lint` 0 P0 校验 + 7 类矢量图（含核心业务闭环流程图）+ 一键编译 PRD/OpenAPI/TS Guard** → 独立只读评审团（4 常驻 + 2 按需）+ 路由级攻击测试 → `ui-ux-pro-max` UX 规范 & 双端壳内外隔离原型（C 端自带壳外功能树、顶栏流程图大画布与产品人话版「需求注释」抽屉）→ 研发交接包 | 2~3 次 |
+| **Standard（常规迭代，默认）** | 老产品新功能、页面改版、多角色常规迭代 | Stage 0 选择题定制访谈 → VCU 切片 → **Spec-IR (`*.spec.yaml`) + 五层闭环 `spec_lint` 0 P0 校验 + 7 类矢量图（含核心业务闭环流程图）+ 一键编译 PRD 与轻量 OpenAPI 草案** → Stage 3 红队 + Pytest → `ui-ux-pro-max` UX 规范 & 双端壳内外隔离原型（C 端自带壳外功能树、顶栏流程图大画布与产品人话版「需求注释」抽屉）→ Stage 4.5 `ux-reviewer` 体验评审 → 研发交接包 | 2~3 次 |
 | **Deep（复杂系统 0-1）** | 电商交易、支付清结算、ERP/OMS、会员权益、多租户 SaaS | Standard 全链路 + **生命周期 7 环 / 二维逆向决策矩阵 / 三数一致日终对账 / 多业务系统顶栏切换 / 可选 FastAPI+SQLite 全栈仿真** | 3 次 |
 
 ---
@@ -45,41 +45,48 @@ PM-OS 3.4 共提供 **12 个快捷指令** 与 **15 个工程级 Skills**，根�
 > **你可以这样说：**  
 > “`/pm-run` 我想做一套电商会员等级与积分退款扣回体系（Deep 档）” 或直接输入模糊想法 “`/pm-run` 我想做一套企业级 SCRM”。
 
-AI 会按 **Stage 0 → Stage 1~6** 推进并实时展示进度：
-1. **Stage 0（先访谈 + 智能纠偏留痕）**：用 3~4 道单选/多选题（均自带「其他」自由输入）问清具体痛点与定制模式后，AI 主动体检逻辑矛盾、风控合规与正逆闭环漏洞并引导修正；若你拍板保留存在风险的口径，系统自动写入 `accepted_risks`，在主 PRD 与原型 `PrdDrawer` 双端挂出黄色风险提示与建议。
+AI 会按 **Stage 0 → Stage 1~6（含 Stage 4.5）** 推进并实时展示进度：
+1. **Stage 0（先访谈 + 智能纠偏留痕）**：用 3~4 道单选/多选题（均自带「其他」自由输入）问清具体痛点与定制模式后，AI 主动体检逻辑矛盾、风控合规与正逆闭环漏洞并引导修正；若你拍板保留存在风险的口径，系统自动写入 `accepted_risks`，主 PRD 与 B 端原型 `PrdDrawer` 展示提示，C 端只在壳外顶栏「更多 → 范围与边界」弹窗展示。
 2. **Stage 1（探索与切片）**：输出证据分级 OST 与含最小逆向兜底的 VCU 切片 → **拍板点 ①**。
-3. **Stage 2（Spec-IR 建模与纯中文 PRD + 6 类 SVG 矢量图编译）**：锁定 5 项工程边界 → 编写 `*.spec.yaml` 并自动生成 6 类纯中文 `.svg` 矢量图（功能树、跨角色泳道流程图、核心业务交互时序图、系统架构图、核心实体 ER 图、状态机图）直嵌 Markdown PRD → 跑通 `spec_lint.py` 0 P0 报错 → 一键编译纯中文业务 PRD（研发错误码与配置键沉底附录）、离线内联 HTML PRD、OpenAPI 3.0.3、TS 状态机 Guard 与测试集。
-4. **Stage 3（独立只读评审团 + 路由级攻击测试）**：并行拉起 4 个常驻专家（`redteam-breaker`、`redteam-bypasser`、`arch-reviewer`、`ux-reviewer`），按需追加 `ai-eval-reviewer` / `compliance-reviewer`，自动生成先跳转目标页面 `[data-nav-id]` 再连击的 Playwright/Pytest 攻击脚本（输出到 `docs/03-redteam/`）→ **拍板点 ②**，确认后回写 `*.spec.yaml` 重编。
-5. **Stage 4（花瓣/一线中后台级 UX + 离线单文件仿真原型）**：用 `ui-ux-pro-max` 冻结页面总账与多系统顶栏切换，按业务闭环搭建 React/Vue 或单文件 HTML 原型：内置 6 类图可视化切换的 `BlueprintGalleryPage`、标配「查询/重置/分页」的 `FilterBar` + `PaginationBar`、移动端 390px 真机壳 `MobilePhoneFrame` 以及包含「前置条件 / 后置结果 / 下一步去哪 / 异常与解决方案」的纯中文 4-Tab `PrdDrawer`，跑通 `PROTO-PRD-01` / `PROTO-FILE-01` / `PROTO-SYS-01` / `PROTO-LANG-01` / `PROTO-FILTER-01` / `PROTO-DIAGRAM-01` 全部门禁校验。
-6. **Stage 5（自动冒烟 + 逐 UC 验收）**：AI 先用真浏览器跑完 6 项冒烟与攻击测试（支持 URL 加 `?pm_qa=1` 激活验收角标），再逐条核对 `UC-xxx` → **拍板点 ③** 批量回流修复。
-7. **Stage 6（净空检核 + 研发开干交接包）**：自动拦截临时补丁脚本或空 `backend/` 占位目录，输出单文件交互式 HTML PRD、技术评审级《研发与测试交接说明》与防复发规则。
+3. **Stage 2（Spec-IR 建模与纯中文 PRD + 7 类 SVG 矢量图编译）**：锁定 5 项工程边界 → 编写含 `business_flows` / `page_ledger` / `configs` 的 `*.spec.yaml` 并自动生成 7 类纯中文 `.svg` 矢量图（核心业务闭环流程图 `DIAG-00` 排第一 + 功能树、跨角色泳道、核心业务交互时序、系统架构、核心实体 ER、状态机图）直嵌 Markdown PRD → 跑通 `spec_lint.py` 0 P0 报错 → 一键编译纯中文业务 PRD，并同步产出轻量 `openapi.yaml` 草案供 Stage 3 红队实审。
+4. **Stage 3（Spec & 契约红队 + 攻击面收敛）**：并行拉起 `redteam-breaker`、`redteam-bypasser`、`arch-reviewer`，按需追加 `ai-eval-reviewer` / `compliance-reviewer`，实审 `*.spec.yaml`、PRD 与轻量 `openapi.yaml` 草案；`gen_attack_tests.py` 在 Stage 3 先生成 Pytest 至 `docs/03-redteam/` → **拍板点 ②**，确认后回写 `*.spec.yaml` 重编。
+5. **Stage 4（双端 UX + Pass 1→Pass 2 离线单文件仿真原型）**：用 `ui-ux-pro-max` 冻结页面总账与多系统顶栏切换，按业务闭环搭建 React/Vue 或单文件 HTML 原型（B 端 `prototype-shell.html` / C 端 `mobile-shell.html`）：内置 7 类图可视化切换的 `BlueprintGalleryPage`、标配「查询/重置/分页」的 `FilterBar` + `PaginationBar`、392px 手机真机壳 `MobilePhoneFrame` 以及纯中文 5+1「需求注释」`PrdDrawer`，跑通全量 `PROTO-*` 门禁校验。
+6. **Stage 4.5（UX 与原型独立体验评审）**：`docs/04-ux/` 与 `prototype/index.html` 或 `prototype/src/` 落盘后，独立拉起 `ux-reviewer` 按状态机映射、四态、权限防呆、壳内外隔离、需求注释纯净度逐条评审并修复 P0。
+7. **Stage 5（自动冒烟 + 逐 UC 验收）**：原型落地后生成 Playwright 攻击测试；AI 用真浏览器跑完 6 项冒烟与攻击测试（支持 URL 加 `?pm_qa=1`），再逐条核对 `UC-xxx` → **拍板点 ③** 批量回流修复。
+8. **Stage 6（净空检核 + 研发开干交接包）**：自动拦截临时补丁脚本或空 `backend/` 占位目录，输出单文件交互式 HTML PRD、技术评审级《研发与测试交接说明》与防复发规则。
+
+上线后如需 GTM 发布协同、应用商店/小程序过审、灰度观察窗口、客服 SOP、7/14/30 天复盘或功能下线迁移，继续执行 `/pm-launch`（详见 `docs/07-launch/`）；它与研发交接衔接，不重新做需求设计。
 
 ### 场景 2：原型微调 / 存量改需求（变更裁判 + 范围锁不误伤 + 快照后悔药）
 > **你可以这样说：**  
 > “用 `/pm-change` 在客户档案增加微信号字段并同步 PRD 与原型抽屉。改前先打快照，限制只改客户档案相关文件，不要动订单和结算页。”
 
-### 场景 4：上传旧文档让 AI 学习、诊断不闭环再改版（推荐 `/pm-learn`）
+### 场景 3：上传旧文档让 AI 学习、诊断不闭环再改版（推荐 `/pm-learn`）
 > **你可以这样说：**  
 > “用 `/pm-learn` 学习这个文件夹里的 Word/Excel/PPT/XMind/截图，给我一份详细学习报告，说明哪些读完了、哪些没读全、原流程有什么不闭环的地方，还差什么资料。”
 
-### 场景 5：查看 / 沉淀自动避坑指南（`/pm-pitfalls`）
+### 场景 4：查看 / 沉淀自动避坑指南（`/pm-pitfalls`）
 > **你可以这样说：**  
 > “`/pm-pitfalls` 查看当前生效的全部避坑规则” 或 “记住这个坑：以后导出按钮必须写明脱敏范围（先记入本项目；如需跨项目推广请先问我确认）”。
 
-### 场景 3：已有 PRD，只想让独立只读评审团找漏洞并生成测试
+### 场景 5：已有 PRD，只想让独立只读评审团找漏洞并生成测试
 > **你可以这样说：**  
 > “用 `/pm-redteam` 审查当前目录里的 `*.spec.yaml` 和 PRD，重点查并发超退、IDOR 越权、0.01 尾差套利和长事务风险，并生成 Playwright/Pytest 攻击测试。”
 
-### 场景 4：一键把 Markdown PRD 转成可分享网页 / 升级插件
+### 场景 6：一键把 Markdown PRD 转成可分享网页 / 升级插件
 > **你可以这样说：**  
 > “用 `/pm-handoff` 把这份 `PRD.md` 渲染成单文件交互式 HTML PRD，并整理研发交接说明。”  
 > “用 `/pm-upgrade` 检查并升级本机 PM-OS 到最新版本。”
+
+### 场景 7：准备上线、灰度观察与 7/14/30 天复盘（`/pm-launch`）
+> **你可以这样说：**
+> “用 `/pm-launch` 为这版会员积分功能做上线前 GTM 检查、应用商店过审清单和灰度观察窗口，并生成客服 SOP、7/14/30 天复盘表与下线迁移方案。”
 
 ---
 
 ## 四、内置 28 份实战行业领域知识库（24 类活跃领域）速查
 
-触发 `pm-prd` 或 `/pm-run` 时，AI 会在完成 Stage 0 个性化访谈后，通过 `domain_match.py` 命中对应行业护栏，并用 `domain-assertions.yml` 中的 19 条可执行红线（含 `DOM-AI-01~05` 及金融/财税/医疗/政务/教培合规断言）做自动防呆校验：
+触发 `pm-prd` 或 `/pm-run` 时，AI 会在完成 Stage 0 个性化访谈后，通过 `domain_match.py` 命中对应行业护栏，并用 `domain-assertions.yml` 中的 45 条可执行红线（覆盖全部 24 类活跃领域，含 `DOM-AI-01~05` 及金融/财税/医疗/政务/教培/C端隐私合规断言）做自动防呆校验：
 
 | 行业领域 | 内置核心能力与典型红线 |
 | :--- | :--- |
@@ -98,7 +105,7 @@ AI 会按 **Stage 0 → Stage 1~6** 推进并实时展示进度：
 | **电商零售 / 会员 / 营销** | SKU/订单状态机、会员生命周期六环、降级预警挽留、退款积分负分兜底、优惠券与秒杀限购 |
 | **支付与清结算** | 资金分精度（禁浮点）、幂等键、资金三权分离、对账三数一致、9 象限逆分账决策 |
 | **ERP 进销存 / OMS** | 以销定采/智能采购建议、可用库存公式、跨仓调拨与红冲、拆单合单路由、超时释放库存 |
-| **直播电商 / 泛娱乐 / SCRM / SaaS / 物流** | 直播推流与极速秒杀、企微私域触达、多租户 `tenant_id` 隔离、订阅升降级与快递 100 轨迹回调 |
+| **直播电商 / 泛娱乐 / SCRM / SaaS / C端通用合规（consumer）** | 直播推流与极速秒杀、企微私域触达、多租户 `tenant_id` 隔离、订阅升降级与 C 端隐私/注销/UGC/提审合规护栏 |
 
 ---
 
@@ -108,10 +115,10 @@ AI 会按 **Stage 0 → Stage 1~6** 推进并实时展示进度：
 完全可以。直接走 `pm-discover → pm-prd → pm-redteam → pm-handoff`，同样享受 Spec-IR 校验、OpenAPI 契约、独立只读评审团（4 常驻 + 2 按需）和单文件 HTML PRD。
 
 **Q2：生成的 React 原型直接双击 `prototype/dist/index.html` 能打开吗？会不会报 CORS？**  
-可以离线双击打开。`PM-OS 3.1` 在 `npm run build` 最后自动执行 `inline-dist.mjs` 将全部 JS/CSS 内联为单文件，且 `spec_lint.py` 的 `PROTO-FILE-01` 会强校验禁止残留外链 `./assets/`。
+可以离线双击打开。`PM-OS 3.4` 在 `npm run build` 最后自动执行 `inline-dist.mjs` 将全部 JS/CSS 内联为单文件，且 `spec_lint.py` 的 `PROTO-FILE-01` 会强校验禁止残留外链 `./assets/`。
 
 **Q3：前端团队用 Vue 3 怎么办？或者只做 Quick 档一页纸 PRD 怎么导出交接说明？**  
-- **Vue 3**：已有 Vue 3 工程可复用 `skills/pm-prototype/assets/vue-resilience/` 异常兜底与用例锚点基础组件（`ErrorBoundary.vue`、`UseCaseBadge.vue` 等）；若需开箱即用带完整 4-Tab `PrdDrawer` 与筛选分页套件的原型，请选用默认单文件 HTML 或 React 栈。  
+- **Vue 3**：已有 Vue 3 工程可复用 `skills/pm-prototype/assets/vue-resilience/` 异常兜底与用例锚点基础组件（`ErrorBoundary.vue`、`UseCaseBadge.vue` 等）；若需开箱即用带完整 5+1「需求注释」`PrdDrawer` 与筛选分页套件的原型，请选用默认单文件 HTML 或 React 栈。
 - **Quick 档交接**：直接使用 `build_handoff.py --quick-prd <一页纸PRD.md> -o docs/06-handoff/研发交接说明.md`，无需 `*.spec.yaml` 即可输出交接包。
 
 **Q4：写完 `*.spec.yaml` 或 PRD 后出现 `[PM-OS 质量护栏]` 提醒是怎么回事？**  

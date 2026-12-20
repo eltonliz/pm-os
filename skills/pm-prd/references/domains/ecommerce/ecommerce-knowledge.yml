@@ -282,7 +282,7 @@ state_machines:
       - name: "已完成"
         description: "用户已签收，订单完成"
         is_initial: false
-        is_final: true
+        is_final: false
       - name: "已取消"
         description: "订单已取消"
         is_initial: false
@@ -291,6 +291,10 @@ state_machines:
         description: "订单处于售后流程"
         is_initial: false
         is_final: false
+      - name: "已关闭"
+        description: "订单售后关闭并归档"
+        is_initial: false
+        is_final: true
     transitions:
       - from: "待支付"
         to: "已支付"
@@ -340,6 +344,12 @@ state_machines:
         actor: "系统"
         pre_condition: "售后单关闭"
         post_action: "恢复订单状态"
+      - from: "售后中"
+        to: "已关闭"
+        trigger: "售后退款完成或长期闭档归档"
+        actor: "系统"
+        pre_condition: "售后单已完成或确认无法恢复"
+        post_action: "归档订单并保留历史快照"
     diagram: |
       ```mermaid
       stateDiagram-v2
@@ -391,7 +401,7 @@ state_machines:
       - name: "已拒绝"
         description: "商家拒绝售后"
         is_initial: false
-        is_final: false
+        is_final: true
     transitions:
       - from: "待审核"
         to: "审核通过"
@@ -399,6 +409,18 @@ state_machines:
         actor: "商家"
         pre_condition: "售后时效内"
         post_action: "仅退款→退款中/退货退款→待退货"
+      - from: "审核通过"
+        to: "待退货"
+        trigger: "商家同意退货退款并要求用户寄回商品"
+        actor: "商家"
+        pre_condition: "退货退款类型"
+        post_action: "通知用户填写退货物流单号"
+      - from: "审核通过"
+        to: "退款中"
+        trigger: "商家同意仅退款"
+        actor: "商家"
+        pre_condition: "仅退款类型"
+        post_action: "执行退款"
       - from: "待审核"
         to: "已拒绝"
         trigger: "商家拒绝"
@@ -451,6 +473,10 @@ state_machines:
         description: "预售状态"
         is_initial: false
         is_final: false
+      - name: "已删除"
+        description: "商品SKU已删除归档"
+        is_initial: false
+        is_final: true
     transitions:
       - from: "在售"
         to: "售罄"
@@ -482,6 +508,18 @@ state_machines:
         actor: "商家"
         pre_condition: "无"
         post_action: "更新商品状态"
+      - from: "预售"
+        to: "在售"
+        trigger: "预售结束转为现货在售"
+        actor: "系统"
+        pre_condition: "预售期结束且可售库存大于0"
+        post_action: "更新商品状态"
+      - from: "下架"
+        to: "已删除"
+        trigger: "商家删除已下架SKU"
+        actor: "商家"
+        pre_condition: "SKU已下架且无未完成订单"
+        post_action: "归档SKU并保留历史快照"
 
   # 购物车状态机
   cart:

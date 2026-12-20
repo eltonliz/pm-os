@@ -1,11 +1,16 @@
 ---
 name: pm-prd
-description: 专业 PRD 撰写与 Spec-IR 确定性业务建模引擎，自带 28 份实战行业知识库（覆盖 24 类活跃领域：B端金融信贷/跨境电商/供应链/B2B分销/业财税票/OA人事/数据BI/医疗/工业MES/教育/政务/AI大模型应用，以及电商/支付清结算/ERP/OMS/会员/直播/SCRM/SaaS/营销/第三方集成）与可执行行业红线断言库，支持区分普通软件 PRD 与 AI 产品 PRD（prd-ai-template.md / ai_spec），通过 spec_lint.py 与 spec_to_prd.py 确定性编译为 PRD、HTML、OpenAPI、TypeScript 状态机 Guard 与测试用例。当用户说“写 PRD”“需求文档”“做业务建模”“写 AI 产品 PRD”“画状态机和流程图”“梳理用例和规则”时使用。
+description: 专业 PRD 撰写与 Spec-IR 确定性业务建模引擎，自带 28 份实战行业知识库（覆盖 24 类活跃领域：B端金融信贷/跨境电商/供应链/B2B分销/业财税票/OA人事/数据BI/医疗/工业MES/教育/政务/AI大模型应用，以及电商/支付清结算/ERP/OMS/会员/直播/SCRM/SaaS/营销/第三方集成/C端通用合规）与可执行行业红线断言库，支持区分普通软件 PRD 与 AI 产品 PRD（prd-ai-template.md / ai_spec），通过 spec_lint.py 与 spec_to_prd.py 确定性编译为 PRD、HTML、OpenAPI、TypeScript 状态机 Guard 与测试用例。当用户说“写 PRD”“需求文档”“做业务建模”“写 AI 产品 PRD”“画状态机和流程图”“梳理用例和规则”时使用。
 ---
 
 # PM PRD — Spec-IR 确定性建模与可编码级 PRD 引擎
 
-> 铁律：**PRD 的读者不是写作文的评委，而是要直接建表、写状态机、写接口、写单测的研发与测试。必须覆盖业务闭环、主数据、主子表模型、算法公式、财务分录、NFR 与完整 5 类视图——禁止产出“只写了技术锁和状态机、业务缺东少西”的技术草案！**
+> 铁律：**PRD 的读者不是写作文的评委，而是要直接建表、写状态机、写接口、写单测的研发与测试。必须覆盖业务闭环、主数据、主子表模型、算法公式、财务分录、NFR 与完整 7 类视图——禁止产出“只写了技术锁和状态机、业务缺东少西”的技术草案！**
+
+## 0. 启动检查与出口门禁
+
+- **启动检查**：动笔前运行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage prd --brief`，把全局与项目级避坑红线作为 Spec/PRD 的前置约束（不得静默跳过）。
+- **出口门禁**：`spec_lint.py` 0 P0 且编译完成后，增量更新 `docs/99-memory/MEMORY.md`（≤200 行，新决策覆写旧决策）并把本轮关键决策追加到 `docs/99-memory/daily/<YYYY-MM-DD>.md`，写清下一步动作。
 
 ## 1. 动笔前双门禁（先查行业底座，再锁工程边界）
 
@@ -46,7 +51,7 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
    ```bash
    python3 <本Skill目录>/scripts/spec_lint.py docs/02-prd/<需求名>.spec.yaml
    ```
-   自动校验状态机孤岛/死锁/中间态超时兜底、`FLOW-CLOSURE-01/02` 上下游流程闭环与主数据归档承接、正逆事件配对、二维决策矩阵完整性、实体主键/幂等键字段真实存在性，以及 `references/domain-assertions.yml` 19 条行业红线，直至 **0 P0 阻断错误**。
+   自动校验状态机孤岛/死锁/中间态超时兜底、`FLOW-CLOSURE-01/02` 上下游流程闭环与主数据归档承接、正逆事件配对、二维决策矩阵完整性、实体主键/幂等键字段真实存在性，以及 `references/domain-assertions.yml` 45 条行业红线（覆盖 24 类活跃领域），直至 **0 P0 阻断错误**。
 4. **一键确定性编译（Markdown PRD + HTML + OpenAPI + TS Guard + 测试集）**：
    ```bash
    python3 <本Skill目录>/scripts/spec_to_prd.py docs/02-prd/<需求名>.spec.yaml \
@@ -56,7 +61,7 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
      --ts-out prototype/src/spec-generated.ts \
      --tests-out docs/03-redteam/test-cases.json
    ```
-   > 算力保护原则：在 `pm-workflow` 流水线中，Stage 2 可先执行 `-o docs/02-prd/PRD-<需求名>-v1.0.md` 供红队评审；重型 OpenAPI 与 HTML 交付包在原型验收通过后的 Stage 6 一次性编全，避免过早耗尽上下文。
+   > 算力保护原则：在 `pm-workflow` 流水线中，Stage 2 先执行 `-o docs/02-prd/PRD-<需求名>-v1.0.md --openapi-out docs/06-handoff/openapi.yaml`，**同步产出轻量 OpenAPI 3.0.3 契约草案供 Stage 3 的 `arch-reviewer` / `redteam-bypasser` 实审**；离线 HTML、TS Guard、测试集与最终交接包在原型验收通过后的 Stage 6 一次性编全，避免过早耗尽上下文。
 
 ## 3. 反水词黑名单（严禁以下写法进入 Spec 或 PRD）
 

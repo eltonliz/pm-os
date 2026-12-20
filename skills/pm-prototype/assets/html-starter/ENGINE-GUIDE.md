@@ -16,8 +16,8 @@
    - 每次 `render()` 自动写入 `localStorage`（`STORAGE_KEY`）；内置状态机守卫 `canTransition(smId, from, to)` 与操作审计日志 `addAudit()`。
 5. **单据双向溯源引擎（`openDocTrace`）**：
    - 全站点击任意单据号弹窗展示明细及上下游单据跳转，消除信息孤岛。
-6. **右侧停靠式 4-Tab 完整内嵌 PRD 抽屉（原型即文档）**：
-   - 切页自动同步定位 `PRD_PAGE_SPECS[pageId]`，分 4 个 Tab 完整展示：**1. 页面规则、2. 字段数据字典、3. 业务规则与状态机、4. 权限矩阵与验收 AC**；点击主区 `[data-uc]` 按钮高亮对应规则，并支持一键导出完整多页 Markdown PRD。
+6. **右侧停靠式 5+1「需求注释」完整内嵌抽屉（原型即文档）**：
+   - 切页自动同步定位 `PRD_PAGE_SPECS[pageId]`，按 **5 通用 + 1 按需**展示：**页面定位与默认态、字段与数据来源、操作与交互规范、业务规则与状态流转、异常场景与兜底、可见范围与权限（仅多角色）**；点击主区 `[data-uc]` 按钮高亮对应规则，并支持一键导出完整多页 Markdown PRD。
 7. **底座内置 RBAC 隔离与排版守卫**：
    - `render()` 自动踢出切角色后无权的 `openTabs`，若 `role.scopeAccess !== 'ALL'` 则强制锁定顶部 Scope 下拉框，`navigateTo()` 禁止跨权穿透；
    - `.erp-tbl` 内置 `white-space: nowrap` 防窄屏挤压变形，柱状图强制 `stepSize: 1` 整数刻度。

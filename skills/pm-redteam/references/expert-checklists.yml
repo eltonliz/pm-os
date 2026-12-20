@@ -1,9 +1,9 @@
 # ============================================
-# PM-OS 3.0 专家盲区检查清单库
+# PM-OS 3.4 专家盲区检查清单库
 # 由 pm-redteam 与 6 个只读审查 Subagent 按需查阅，补充垂直行业攻击面
 # ============================================
 
-version: "3.0.0"
+version: "3.4.0"
 description: "垂直行业与工程专项盲区检查清单（涵盖交易/支付/库存/营销/权限/AI/强监管B端）"
 
 # ============================================
@@ -47,6 +47,26 @@ expert_matching:
       experts: ["compliance_b2b", "security", "legal"]
     - keywords: ["迭代", "变更", "升级", "迁移"]
       experts: ["ALL"]
+    - keywords: ["C端", "小程序", "App", "隐私", "账号注销", "UGC", "内购", "IAP", "订阅消息"]
+      experts: ["consumer", "security", "legal"]
+    - keywords: ["SCRM", "企业微信", "企微", "私域", "客户群", "群发", "自动回复"]
+      experts: ["scrm", "marketing", "legal"]
+    - keywords: ["跨境", "锁汇", "多币种", "汇率", "清关", "报关", "海关", "海外仓"]
+      experts: ["cross_border", "compliance_b2b", "finance"]
+    - keywords: ["OA", "HRM", "审批流", "离职", "考勤", "薪酬", "空审批人"]
+      experts: ["oa_hrm", "security", "legal"]
+    - keywords: ["数据中台", "数据权限", "行级权限", "列级权限", "数据导出", "指标血缘"]
+      experts: ["data_bi", "data", "security"]
+    - keywords: ["供应链", "FEFO", "批次", "效期", "三单匹配", "WMS", "TMS", "SRM"]
+      experts: ["supply_chain", "inventory", "procurement", "finance"]
+    - keywords: ["B2B", "经销商", "分销", "订货", "信用额度", "账期", "返利", "阶梯价"]
+      experts: ["b2b_distribution", "finance", "security"]
+    - keywords: ["工业", "MES", "生产工单", "工序报工", "批次追溯", "质检"]
+      experts: ["industrial", "qa", "security"]
+    - keywords: ["第三方", "开放平台", "Webhook", "回调地址", "API对接"]
+      experts: ["thirdparty", "architecture", "security"]
+    - keywords: ["直播电商", "直播间", "带货", "直播下单"]
+      experts: ["live_ecommerce", "ecommerce", "live", "inventory"]
   default_experts: ["architecture", "security", "qa"]
 
 # ============================================
@@ -76,7 +96,7 @@ blindspot_categories:
   data_lifecycle: { id: "U", name: "数据生命周期盲区", examples: "产生/使用/变更/归档/删除" }
 
 # ============================================
-# 20个专家盲区检查清单
+# 30个专家盲区检查清单（含 10 个 B5 新增领域专家）
 # ============================================
 experts:
 
@@ -436,3 +456,159 @@ experts:
           - { id: "CP-01", check: "资金/信贷/政务/财税关键操作是否强制操作/审核/对账分离，且账本凭证 Append-Only 红冲", severity: "P0" }
           - { id: "CP-02", check: "医疗电子处方是否强制医生+药师双 CA 签章；医保退费是否先撤销医保结算", severity: "P0" }
           - { id: "CP-03", check: "政务计时是否在补正/特别程序期间暂停；跨境退款是否按原币种原汇率锁汇退回", severity: "P0" }
+
+  consumer:
+    name: "C 端平台合规与体验专家"
+    domains: ["C端", "小程序", "App", "隐私", "注销", "UGC", "内购"]
+    check_dimensions:
+      - dimension: "隐私与账号注销"
+        category: "Q"
+        items:
+          - { id: "CONS-01", check: "隐私指引是否在采集手机号/定位/通讯录前由用户主动同意，并可撤回？", severity: "P0" }
+          - { id: "CONS-02", check: "条款/隐私是否写明账号注销入口、冷静期与云端个人数据删除闭环？", severity: "P0" }
+          - { id: "CONS-03", check: "权限被拒、未登录浏览、弱网与切后台是否有降级路径而非死循环弹窗？", severity: "P1" }
+      - dimension: "UGC 与虚拟支付"
+        category: "B"
+        items:
+          - { id: "CONS-04", check: "UGC 评论/头像/昵称是否接入内容安全机审、举报、拉黑与下架申诉？", severity: "P0" }
+          - { id: "CONS-05", check: "iOS 内购/自动续费是否遵循 IAP 规则，展示续费金额周期与退订入口？", severity: "P0" }
+          - { id: "CONS-06", check: "一次性订阅消息/推送是否有频控、退订与免打扰，拒绝授权后不反复骚扰？", severity: "P1" }
+
+  scrm:
+    name: "企微 SCRM 私域运营专家"
+    domains: ["SCRM", "企业微信", "企微", "私域", "客户群"]
+    check_dimensions:
+      - dimension: "反骚扰与频控"
+        category: "B"
+        items:
+          - { id: "SCRM-01", check: "群发/自动回复是否有每日与单客户频控、冷却期、退订/免打扰名单？", severity: "P0" }
+          - { id: "SCRM-02", check: "员工或客户触发关键词后的自动回复是否经过内容安全拦截与人工接管兜底？", severity: "P0" }
+      - dimension: "客户资产与合规"
+        category: "Q"
+        items:
+          - { id: "SCRM-03", check: "员工离职后外部联系人继承、会话存档授权与客户数据访问是否留审计？", severity: "P0" }
+          - { id: "SCRM-04", check: "使用企微客户联系 API 时是否区分外部联系人 ID 与手机号，不越权导出敏感字段？", severity: "P1" }
+
+  cross_border:
+    name: "跨境电商与关务专家"
+    domains: ["跨境", "锁汇", "多币种", "清关", "报关", "海关", "海外仓"]
+    check_dimensions:
+      - dimension: "汇率与税费"
+        category: "H"
+        items:
+          - { id: "CB-01", check: "下单是否锁定汇率快照并明确汇兑损益/0.01 元尾差归属？", severity: "P0" }
+          - { id: "CB-02", check: "多币种金额是否保留原币与折算人民币双口径，退款是否原路原汇率退回？", severity: "P0" }
+          - { id: "CB-03", check: "综合税/行邮税/运费/优惠的计算精度与舍入口径是否写清？", severity: "P1" }
+      - dimension: "清关与海外仓"
+        category: "M"
+        items:
+          - { id: "CB-04", check: "进口清关是否执行订单-支付单-运单三单对碰失败回退与年度个人额度核验？", severity: "P0" }
+          - { id: "CB-05", check: "海关注销、退单、查验或海外仓拒收后库存/退款/税费如何逆向补偿？", severity: "P1" }
+
+  oa_hrm:
+    name: "OA 与 HRM 人事审批专家"
+    domains: ["OA", "HRM", "审批流", "离职", "考勤", "薪酬", "空审批人"]
+    check_dimensions:
+      - dimension: "审批实例与兜底"
+        category: "A"
+        items:
+          - { id: "HRM-01", check: "审批人离职、停用、请假或组织调整时是否自动转交 backup_approver 并告警，禁止永久卡住？", severity: "P0" }
+          - { id: "HRM-02", check: "流程发起是否冻结 process_version 版本快照，定义变更仅对新实例生效？", severity: "P1" }
+          - { id: "HRM-03", check: "会签/或签/加签/撤回是否有明确状态机、超时自动升级与代理审批审计？", severity: "P1" }
+      - dimension: "考勤薪酬与数据"
+        category: "Q"
+        items:
+          - { id: "HRM-04", check: "考勤补卡、加班、请假、调休与薪资结算是否同源、幂等且跨月可追溯？", severity: "P1" }
+          - { id: "HRM-05", check: "薪酬、身份证、银行卡等敏感字段是否按角色脱敏、导审计？", severity: "P0" }
+
+  data_bi:
+    name: "数据中台与 BI 治理专家"
+    domains: ["BI", "数据权限", "行级", "列级", "数据导出", "指标血缘"]
+    check_dimensions:
+      - dimension: "行列级权限与导出"
+        category: "K"
+        items:
+          - { id: "BI-C01", check: "数据表与查询是否强制注入 tenant_id/行级 ACL，列级敏感字段是否脱敏？", severity: "P0" }
+          - { id: "BI-C02", check: "数据导出/下载审批、动态水印、审计日志与权限回收是否闭环？", severity: "P0" }
+          - { id: "BI-C03", check: "看板/API 是否越权透出明细、绕过行列权限或聚合反推个人数据？", severity: "P0" }
+      - dimension: "指标口径与回刷"
+        category: "H"
+        items:
+          - { id: "BI-C04", check: "指标口径变更是否沿血缘告知下游看板/API，明确历史分区回刷与新旧版本并存？", severity: "P1" }
+          - { id: "BI-C05", check: "实时与离线、同一指标多个看板的口径是否一致，差异有对账与告警？", severity: "P1" }
+
+  supply_chain:
+    name: "供应链 SRM/WMS/TMS 专家"
+    domains: ["供应链", "FEFO", "批次", "效期", "三单匹配", "WMS", "TMS"]
+    check_dimensions:
+      - dimension: "批次效期与库存"
+        category: "A"
+        items:
+          - { id: "SCM-01", check: "批次库存是否 FEFO 先到期先出，临期预警与过期冻结如何处置？", severity: "P0" }
+          - { id: "SCM-02", check: "在途、预占、可用、冻结、过期库存是否分离，调拨/退货/盘亏如何回补？", severity: "P1" }
+      - dimension: "三单匹配与结算"
+        category: "H"
+        items:
+          - { id: "SCM-03", check: "采购订单-入库单-发票三单数量金额匹配容差与差额红冲口径是否写清？", severity: "P0" }
+          - { id: "SCM-04", check: "供应商资质过期、部分到货、质量问题退货是否阻断付款并触发补偿？", severity: "P1" }
+
+  b2b_distribution:
+    name: "B2B 分销与经销商信用专家"
+    domains: ["B2B", "经销商", "分销", "订货", "信用额度", "账期", "返利", "阶梯价"]
+    check_dimensions:
+      - dimension: "信用额度与逾期"
+        category: "B"
+        items:
+          - { id: "B2B-01", check: "信用下单是否前置校验可用额度并冻结预占，逾期是否自动锁单？", severity: "P0" }
+          - { id: "B2B-02", check: "信用额度调整、超额特批、核销与解冻是否有双人审批和完整审计？", severity: "P1" }
+      - dimension: "价格返利与渠道"
+        category: "J"
+        items:
+          - { id: "B2B-03", check: "一客一价/阶梯价/特批价优先级与 MOQ、装箱倍数校验是否清晰无冲突？", severity: "P0" }
+          - { id: "B2B-04", check: "退货后达成额与阶梯返利如何冲回，季度返利核对公式能否自洽？", severity: "P1" }
+          - { id: "B2B-05", check: "业务员代客下单是否限定名下/区域客户，是否防跨区越权和价格泄露？", severity: "P1" }
+
+  industrial:
+    name: "工业制造 MES 专家"
+    domains: ["工业", "MES", "生产工单", "工序报工", "批次追溯", "质检"]
+    check_dimensions:
+      - dimension: "工单与物料平衡"
+        category: "H"
+        items:
+          - { id: "IND-01", check: "工单报工数是否不超过上工序合格转出数，领料=成品+报废+退料+WIP 平衡？", severity: "P0" }
+          - { id: "IND-02", check: "BOM 版本是否锁定，工程变更/替代料是否可追溯且防误用？", severity: "P1" }
+      - dimension: "质检与批次追溯"
+        category: "B"
+        items:
+          - { id: "IND-03", check: "来料 IQC、首件检验、巡检与 MRB 不合格品隔离/返工/报废流程是否存在？", severity: "P0" }
+          - { id: "IND-04", check: "能否从成品 SN 反查原料批次、机台、操作员、工艺参数，并处理跳站/代报工？", severity: "P0" }
+
+  thirdparty:
+    name: "第三方开放平台集成专家"
+    domains: ["第三方", "开放平台", "Webhook", "回调地址", "API对接"]
+    check_dimensions:
+      - dimension: "回调安全与一致性"
+        category: "B"
+        items:
+          - { id: "TP-01", check: "第三方回调是否验签、防重放、幂等并允许乱序，验签失败是否拒绝落库？", severity: "P0" }
+          - { id: "TP-02", check: "外部 API 是否移出本地事务，超时/限流/重试/死信重放与人工补偿是否定义？", severity: "P0" }
+      - dimension: "凭证与多租户"
+        category: "K"
+        items:
+          - { id: "TP-03", check: "第三方 AppKey/Token 是否按租户隔离、加密存储、最小权限且可轮换审计？", severity: "P0" }
+          - { id: "TP-04", check: "第三方 API 变更/下线/限流是否有监控告警与降级兜底？", severity: "P1" }
+
+  live_ecommerce:
+    name: "直播电商高并发电商专家"
+    domains: ["直播电商", "直播间", "带货", "直播下单"]
+    check_dimensions:
+      - dimension: "直播高并发"
+        category: "L"
+        items:
+          - { id: "LEC-01", check: "直播秒杀/讲解商品的库存预占与防超卖是否原子化，限购是否按人/设备/地址生效？", severity: "P0" }
+          - { id: "LEC-02", check: "价格/库存/优惠展示与下单一瞬间是否一致性校验，下播后订单支付超时如何释放？", severity: "P0" }
+      - dimension: "直播履约与售后"
+        category: "D"
+        items:
+          - { id: "LEC-03", check: "直播专享价/赠品/返现的退款扣回、未支付取消与直播场次归属是否可追溯？", severity: "P1" }
+          - { id: "LEC-04", check: "主播口播价与系统价不一致/超卖时是否有熔断、公告与自动补发优惠补偿？", severity: "P1" }

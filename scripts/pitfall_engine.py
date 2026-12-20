@@ -18,9 +18,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
-_YAML_DIR = PLUGIN_ROOT / "skills" / "pm-prd" / "scripts"
-if str(_YAML_DIR) not in sys.path:
-    sys.path.insert(0, str(_YAML_DIR))
+_YAML_DIRS = [
+    Path(__file__).resolve().parent,
+    PLUGIN_ROOT / "skills" / "pm-prd" / "scripts",
+    PLUGIN_ROOT.parent / "pm-prd" / "scripts",
+]
+for _yd in _YAML_DIRS:
+    if (_yd / "yaml_lite.py").is_file() and str(_yd) not in sys.path:
+        sys.path.insert(0, str(_yd))
+        break
 from yaml_lite import dumps_yaml, loads_yaml
 
 VALID_STAGES = ("all", "discover", "prd", "ux", "prototype", "change", "handoff", "qa")
@@ -49,7 +55,7 @@ DEFAULT_BASELINE_PITFALLS: List[Dict[str, Any]] = [
         "scope": "builtin",
         "mistake": "数据表格列表页缺少查询按钮、重置按钮或底部分页栏，移动端端视图拉成桌面宽屏",
         "root_cause": "未复用标准组件套件且缺少列表控件硬门禁",
-        "rule": "所有带表格的列表页必须复用 FilterBar（关键词+多维筛选+显式「查询」和「重置」按钮）与 PaginationBar（总条数/每页条数/上下页）；H5/小程序端必须使用 MobilePhoneFrame 390px 真机壳。",
+        "rule": "所有带表格的列表页必须复用 FilterBar（关键词+多维筛选+显式「查询」和「重置」按钮）与 PaginationBar（总条数/每页条数/上下页）；H5/小程序端必须使用 MobilePhoneFrame 392px 真机壳。",
         "auto_check": {
             "type": "none",
             "pattern": "",
@@ -79,7 +85,7 @@ DEFAULT_BASELINE_PITFALLS: List[Dict[str, Any]] = [
         "scope": "builtin",
         "mistake": "PRD 中放置指向 diagrams/*.html 的超链接且缺少核心时序图，在 AI 工具内点击打不开或显示乱码/源码",
         "root_cause": "AI 工具 Markdown 预览不支持跳转本地 HTML 图表及全屏原始 Mermaid",
-        "rule": "必须生成 6 类纯中文独立 .svg（含核心交互时序图）并用 ![图名](./diagrams/xxx.svg) 直接内嵌进 PRD，严禁在 PRD Markdown 中使用 diagrams/*.html 链接。",
+        "rule": "必须生成 7 类纯中文独立 .svg（DIAG-00 ~ DIAG-06，含核心业务闭环流程图与核心交互时序图）并用 ![图名](./diagrams/xxx.svg) 直接内嵌进 PRD，严禁在 PRD Markdown 中使用 diagrams/*.html 链接。",
         "auto_check": {
             "type": "forbidden_regex",
             "pattern": r"\]\((?:\./)?diagrams/[^)]+\.html\)",
@@ -108,9 +114,9 @@ def _read_yaml_pitfalls(path: Path) -> List[Dict[str, Any]]:
     if not path.is_file():
         return []
     try:
-        data = loads_yaml(path.read_text(encoding="utf-8"))
-    except Exception:
-        return []
+        data = loads_yaml(path.read_text(encoding="utf-8"), strict=True)
+    except Exception as exc:
+        raise ValueError(f"避坑库 YAML 解析失败，拒绝用空列表覆盖原文件：{path}：{exc}") from exc
     if isinstance(data, dict):
         items = data.get("pitfalls")
         return [x for x in items if isinstance(x, dict)] if isinstance(items, list) else []
@@ -119,14 +125,37 @@ def _read_yaml_pitfalls(path: Path) -> List[Dict[str, Any]]:
     return []
 
 
-def _write_yaml_pitfalls(path: Path, items: List[Dict[str, Any]], doc_title: str) -> None:
+def _read_disabled_builtins(path: Path) -> List[str]:
+    if not path.is_file():
+        return []
+    try:
+        data = loads_yaml(path.read_text(encoding="utf-8"), strict=True)
+    except Exception as exc:
+        raise ValueError(f"避坑库 YAML 解析失败：{path}：{exc}") from exc
+    if isinstance(data, dict):
+        vals = data.get("disabled_builtins")
+        if isinstance(vals, list):
+            return [str(x) for x in vals if str(x).strip()]
+    return []
+
+
+def _write_yaml_pitfalls(
+    path: Path,
+    items: List[Dict[str, Any]],
+    doc_title: str,
+    disabled_builtins: Optional[List[str]] = None,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    if disabled_builtins is None:
+        disabled_builtins = _read_disabled_builtins(path)
     payload = {
         "schema_version": 1,
         "title": doc_title,
         "updated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "pitfalls": items,
     }
+    if disabled_builtins:
+        payload["disabled_builtins"] = sorted({str(x) for x in disabled_builtins if str(x).strip()})
     path.write_text(dumps_yaml(payload), encoding="utf-8")
 
 
@@ -152,6 +181,14 @@ def load_pitfalls(
             if pid:
                 by_id[pid] = item
 
+    # 项目级 disabled_builtins 只影响当前项目，不污染全局内置规则。
+    disabled_builtins = set(_read_disabled_builtins(global_pitfalls_path()))
+    if project_root:
+        disabled_builtins |= set(_read_disabled_builtins(project_pitfalls_path(project_root)))
+    for pid in disabled_builtins:
+        if pid in by_id:
+            by_id[pid] = dict(by_id[pid], status="disabled")
+
     out: List[Dict[str, Any]] = []
     for item in by_id.values():
         if not include_disabled and str(item.get("status", "active")).lower() != "active":
@@ -163,13 +200,14 @@ def load_pitfalls(
     return out
 
 
-def _next_id(existing: List[Dict[str, Any]]) -> str:
+def _next_id(existing: List[Dict[str, Any]], scope: str = "project") -> str:
+    prefix = "GPIT" if str(scope).lower() == "global" else "PPIT"
     max_num = 0
     for it in existing:
-        m = re.match(r"^PIT-(\d+)$", str(it.get("id") or ""))
+        m = re.match(rf"^{prefix}-(\d+)$", str(it.get("id") or ""))
         if m:
             max_num = max(max_num, int(m.group(1)))
-    return f"PIT-{max_num + 1:03d}"
+    return f"{prefix}-{max_num + 1:03d}"
 
 
 def _norm_key(text: str) -> str:
@@ -203,7 +241,9 @@ def add_pitfall(
     if sev == "P0" and not confirm_p0:
         raise PermissionError("将避坑规则设为 P0 会直接阻断下游校验与编译，必须先经用户明确确认并传入 confirm_p0=True / --confirm-p0。")
 
-    if pattern and pattern_type == "forbidden_regex":
+    if pattern and pattern_type in ("", "none"):
+        pattern_type = "forbidden_regex"
+    if pattern and pattern_type in ("forbidden_regex", "required_regex"):
         try:
             re.compile(pattern)
         except re.error as exc:
@@ -242,7 +282,7 @@ def add_pitfall(
             _write_yaml_pitfalls(store_path, existing, doc_title)
             return {"action": "updated", "item": it, "path": str(store_path)}
 
-    new_id = pid.strip() or _next_id(existing)
+    new_id = pid.strip() or _next_id(existing, scope=scope)
     entry: Dict[str, Any] = {
         "id": new_id,
         "stage": st,
@@ -265,7 +305,48 @@ def add_pitfall(
     return {"action": "created", "item": entry, "path": str(store_path)}
 
 
-def set_pitfall_status(pid: str, status: str, project_root: Optional[Path] = None) -> bool:
+def set_pitfall_status(
+    pid: str,
+    status: str,
+    project_root: Optional[Path] = None,
+    confirm_global: bool = False,
+) -> bool:
+    pid = str(pid).strip()
+    is_builtin = any(str(bi.get("id")) == pid for bi in DEFAULT_BASELINE_PITFALLS)
+    if is_builtin and status == "disabled":
+        if confirm_global:
+            gpath = global_pitfalls_path()
+            dis = _read_disabled_builtins(gpath)
+            if pid not in dis:
+                dis.append(pid)
+            _write_yaml_pitfalls(gpath, _read_yaml_pitfalls(gpath), "PM-OS 全局自动避坑指南（跨项目持久生效）", dis)
+            return True
+        if project_root is not None:
+            ppath = project_pitfalls_path(project_root)
+            dis = _read_disabled_builtins(ppath)
+            if pid not in dis:
+                dis.append(pid)
+            _write_yaml_pitfalls(ppath, _read_yaml_pitfalls(ppath), f"{project_root.name} 项目专属避坑指南", dis)
+            return True
+        raise PermissionError(
+            "禁用内置避坑规则默认不能写入全局库：请传入 --confirm-global 显式确认全局禁用，"
+            "或使用 --project-root / 当前项目仅写入项目级 disabled_builtins。"
+        )
+    if is_builtin and status == "active":
+        changed = False
+        candidates = []
+        if project_root is not None:
+            candidates.append(project_pitfalls_path(project_root))
+        candidates.append(global_pitfalls_path())
+        for p in candidates:
+            dis = _read_disabled_builtins(p)
+            if pid in dis:
+                new_dis = [x for x in dis if x != pid]
+                _write_yaml_pitfalls(p, _read_yaml_pitfalls(p), "PM-OS 避坑指南", new_dis)
+                changed = True
+        if changed:
+            return True
+
     changed = False
     paths = [global_pitfalls_path()]
     if project_root:
@@ -282,17 +363,6 @@ def set_pitfall_status(pid: str, status: str, project_root: Optional[Path] = Non
         if updated_here:
             _write_yaml_pitfalls(p, items, "PM-OS 避坑指南")
 
-    # Allow overriding builtin pitfalls inside global store
-    if not changed and status == "disabled":
-        for bi in DEFAULT_BASELINE_PITFALLS:
-            if bi["id"] == pid:
-                cp = dict(bi)
-                cp["status"] = "disabled"
-                gpath = global_pitfalls_path()
-                items = _read_yaml_pitfalls(gpath)
-                items.append(cp)
-                _write_yaml_pitfalls(gpath, items, "PM-OS 全局自动避坑指南（跨项目持久生效）")
-                return True
     return changed
 
 
@@ -385,7 +455,7 @@ def main() -> int:
     ap.add_argument("--scope", default="project", choices=["project", "global"], help="生效范围（默认 project；写 global 须配合 --confirm-global）")
     ap.add_argument("--confirm-global", action="store_true", help="显式确认写入全局跨项目避坑库")
     ap.add_argument("--confirm-p0", action="store_true", help="显式确认将该避坑规则设为 P0 阻断级别")
-    ap.add_argument("--pattern", default="", help="可选：自动校验正则或必含文本")
+    ap.add_argument("--pattern", default="", help="可选：自动校验正则或必含文本（未指定类型时默认 forbidden_regex）")
     ap.add_argument("--pattern-type", default="none", choices=["none", "forbidden_regex", "required_regex", "required_text"])
     ap.add_argument("--target", default="all", choices=["all", "prd_md", "spec_yaml", "prototype_jsx", "change"])
     args = ap.parse_args()
@@ -420,12 +490,23 @@ def main() -> int:
         return 0
 
     if args.disable:
-        ok = set_pitfall_status(args.disable.strip(), "disabled", project_root=proj)
+        disable_proj = proj
+        if args.disable.strip().startswith("PIT-BASE-") and not args.confirm_global and disable_proj is None:
+            disable_proj = Path.cwd()
+        try:
+            ok = set_pitfall_status(
+                args.disable.strip(), "disabled", project_root=disable_proj, confirm_global=args.confirm_global
+            )
+        except PermissionError as exc:
+            print(f"🛑 已拦截禁用：{exc}", file=sys.stderr)
+            return 1
         print(f"{'✅ 已停用' if ok else '⚠️ 未找到'} {args.disable}")
         return 0 if ok else 1
 
     if args.enable:
-        ok = set_pitfall_status(args.enable.strip(), "active", project_root=proj)
+        ok = set_pitfall_status(
+            args.enable.strip(), "active", project_root=proj, confirm_global=args.confirm_global
+        )
         print(f"{'✅ 已启用' if ok else '⚠️ 未找到'} {args.enable}")
         return 0 if ok else 1
 

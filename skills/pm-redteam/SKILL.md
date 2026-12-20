@@ -1,17 +1,17 @@
 ---
 name: pm-redteam
-description: 独立视角红队对抗审查、跨角色联合评审（架构/UX/QA/风控）与可执行对抗测试生成（Playwright E2E + Pytest 状态机非法跳转/幂等/越权攻击套件）。当用户说“帮我挑刺”“红队评审”“审一下这份 PRD”“研发和设计会怎么挑战”“找漏洞”时使用。
+description: 独立视角红队对抗审查（Stage 3 做 Spec 与契约红队，UX 于 Stage 4.5 对真实 UX 与原型实审）与可执行对抗测试生成（Playwright E2E + Pytest 状态机非法跳转/幂等/越权攻击套件）。当用户说“帮我挑刺”“红队评审”“审一下这份 PRD”“研发和设计会怎么挑战”“找漏洞”时使用。
 ---
 
 # PM Redteam — 独立对抗审查与可执行攻击测试引擎
 
-> 核心纪律：**拒绝“自己写自己夸”，更拒绝“只写嘴炮建议”。先跑确定性图论/红线校验 → 并行拉起只读隔离评审团（4 常驻 + 2 按需）按攻防剧本找漏洞 → 直接编译可执行的 Playwright 与 Pytest 攻击套件去真打原型。**
+> 核心纪律：**拒绝“自己写自己夸”，更拒绝“只写嘴炮建议”。Stage 3 先跑确定性图论/红线校验 → 并行拉起只读隔离 Spec & 契约红队（Breaker / Bypasser / Arch + 按需 AI/合规）实审 `*.spec.yaml`、PRD 与轻量 `openapi.yaml` 草案，生成 Pytest；Stage 4.5 再由 `ux-reviewer` 对 `docs/04-ux/` 与真实原型做体验实审，Playwright 在原型落地后生成并在 Stage 5 实跑。**
 
 ## 1. 确定性预检 + 4 视角攻防剧本
 
-1. **确定性静态扫描**：若存在 `*.spec.yaml`，先运行 `../pm-prd/scripts/spec_lint.py` 暴露状态机死锁/孤岛、中间态无超时、行业红线违例。
+1. **确定性静态扫描与契约取证**：若存在 `*.spec.yaml`，先运行 `../pm-prd/scripts/spec_lint.py` 暴露状态机死锁/孤岛、中间态无超时、行业红线违例；Stage 3 必须同时读取 Stage 2 已产出的轻量 `docs/06-handoff/openapi.yaml` 草案核对路径/请求字段/响应码（不再等到原型完成后才第一次看到契约）。
 2. **行业盲区核对**：按需查阅 `references/expert-checklists.yml`（20 专家 × 21 常见盲区）补充垂直行业攻击面。
-3. **4 常驻 + 2 按需只读隔离审查**（多代理环境并行调用 `redteam-breaker` / `redteam-bypasser` / `arch-reviewer` / `ux-reviewer` 四个常驻只读 Subagent；若为 AI 需求再按需拉起 `ai-eval-reviewer`，若命中金融/医疗/政务/跨境/业财税票/教培预收款/隐私数据等强监管领域再按需拉起 `compliance-reviewer`；单会话环境分节严格隔离角色输出）：
+3. **Stage 3 · Spec & 契约红队**（只读隔离：并行调用 `redteam-breaker` / `redteam-bypasser` / `arch-reviewer`，若为 AI 需求再按需拉起 `ai-eval-reviewer`，若命中金融/医疗/政务/跨境/业财税票/教培预收款/隐私数据等强监管领域再按需拉起 `compliance-reviewer`；单会话环境分节严格隔离角色输出）：
    - **`Red-Breaker`（破坏者剧本）**：
      - 并发双点/双端同时提交（同单重复退款、同时扣减同一库存/优惠券）。
      - 异步回调乱序或重复到达（如“取消订单”与“支付成功回调”同时到达）。
@@ -24,11 +24,10 @@ description: 独立视角红队对抗审查、跨角色联合评审（架构/UX/
      - 金额字段是否误用浮点、写操作是否缺失幂等键与唯一索引。
      - 外部 HTTP 调用是否误包在本地 DB 长事务里（拖垮连接池）。
      - 对账三数一致（业务单据 = 资金流水 = 汇总账簿）与存量历史数据迁移/回滚是否可行。
-   - **`UX-Reviewer`（体验总监剧本）**：
-     - 状态机与界面按钮是否脱节、是否存在静默状态变更（无预警直接降级/回收）。
-     - 异常错误是否只会弹“系统繁忙”、高危操作是否缺二次确认、四态是否缺漏。
    - **`AI-Eval-Reviewer`（按需：AI 需求必拉）**：深审 AI 必要性与确定性边界、RAG Pre-filtering ACL 与低分拒答、Agent Human-in-the-loop 与间接注入、黄金评测集门禁与 Token 成本熔断。
    - **`Compliance-Reviewer`（按需：强监管 B 端必拉）**：深审三权/三员分离、Append-Only 不可篡改账本、金融/医疗/政务/跨境/财税法规红线与 PII/PHI 脱敏及水印导出审计。
+
+> **Stage 4.5 · UX 与原型独立体验评审**：Stage 4 完成 `docs/04-ux/` 与 `prototype/index.html` 或 `prototype/src/` 后，再独立拉起 `ux-reviewer` 按状态机→界面映射、权限与高危防呆、四态兜底、壳内外隔离、需求注释纯净度逐条出 `RT-UX-*` 缺陷；不得在 Stage 3 对尚未落地页面空评，也不得用 UX 意见替代 Stage 3 的 Spec/契约红队。
 
 ## 2. 强制缺陷报告格式（禁止空洞点评）
 
@@ -47,11 +46,14 @@ description: 独立视角红队对抗审查、跨角色联合评审（架构/UX/
 
 基于 `*.spec.yaml` 自动生成非法状态跳转、幂等键契约与 `P0` UI 验收测试代码：
 ```bash
+# Stage 3：生成 Pytest 状态机/幂等/越权契约攻击套件（docs/03-redteam/）
 python3 <本Skill目录>/scripts/gen_attack_tests.py docs/02-prd/<需求名>.spec.yaml \
-  --playwright-out prototype/tests/redteam.spec.ts \
   --pytest-out docs/03-redteam/test_spec_attacks.py
+# Stage 4 原型落地后：再生成 Playwright E2E，并在 Stage 5 统一实跑
+python3 <本Skill目录>/scripts/gen_attack_tests.py docs/02-prd/<需求名>.spec.yaml \
+  --playwright-out prototype/tests/redteam.spec.ts
 ```
-> 注：默认将 Pytest 攻击套件生成到 `docs/03-redteam/test_spec_attacks.py`；仅当显式启用 `--with-backend` 真实全栈联调时才输出至 `prototype/backend/test_spec_attacks.py`。
+> 注：`gen_attack_tests.py` 在 Stage 3 必须先生成 Pytest 至 `docs/03-redteam/`；Playwright E2E 在 Stage 4 原型落地后生成并可在 Stage 5 统一实跑。仅当显式启用 `--with-backend` 真实全栈联调时才把 Pytest 输出至 `prototype/backend/test_spec_attacks.py`。
 
 ## 4. 分级输出与闭环回写
 

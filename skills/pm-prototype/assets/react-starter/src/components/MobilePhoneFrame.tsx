@@ -16,7 +16,7 @@ export interface MobilePhoneFrameProps {
 }
 
 /**
- * 移动端 H5 / 小程序真机仿真壳（居中 390px 手机画布 + 顶部栏 + 底部 Tab 导航）。
+ * 移动端 H5 / 小程序真机仿真壳（居中 392px 手机画布 + 顶部栏 + 底部 Tab 导航）。
  */
 export const MobilePhoneFrame: React.FC<MobilePhoneFrameProps> = ({
   appTitle,
@@ -28,7 +28,7 @@ export const MobilePhoneFrame: React.FC<MobilePhoneFrameProps> = ({
 }) => {
   return (
     <div className="w-full py-4 flex justify-center">
-      <div className="w-[390px] max-w-full h-[760px] rounded-[34px] border-[8px] border-slate-900 bg-slate-50 shadow-xl flex flex-col overflow-hidden">
+      <div className="w-[392px] max-w-full h-[760px] rounded-[34px] border-[8px] border-slate-900 bg-slate-50 shadow-xl flex flex-col overflow-hidden">
         <div className="h-12 px-4 bg-white border-b border-slate-200 flex items-center justify-between shrink-0">
           <span className="font-semibold text-sm text-slate-900 truncate">{appTitle}</span>
           {userLabel && <span className="text-[11px] text-slate-500 truncate">{userLabel}</span>}

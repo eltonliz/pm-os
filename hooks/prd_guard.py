@@ -24,10 +24,10 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-EN_PLACEHOLDER_RE = re.compile(r"\b(TODO|TBD|FIXME)\b")
-ZH_PLACEHOLDERS = ("待补充", "待完善", "详见独立产物", "详见单独文件")
+EN_PLACEHOLDER_RE = re.compile(r"\b(TODO|TBD|FIXME)\b", re.IGNORECASE)
+ZH_PLACEHOLDERS = ("待补充", "待完善", "详见独立产物", "详见单独文件", "待定", "待确认", "暂定")
 META_NEGATION_RE = re.compile(
-    r"(?:严禁|禁止|不得|避免|不允许|零|清理|移除|不含|剔除|不要保留|请勿保留)[^。\n]{0,30}(?:TODO|TBD|FIXME|待补充|待完善|占位符)"
+    r"(?:严禁|禁止|不得|避免|不允许|清理|移除|不含|剔除|不要保留|请勿保留)[^。\n]{0,30}(?:TODO|TBD|FIXME|待补充|待完善|占位符)"
 )
 IGNORE_DIRS = {".git", "node_modules", "__pycache__", "dist", "build", ".next", ".venv", "venv"}
 
@@ -69,23 +69,37 @@ def is_spec_file(path: Path) -> bool:
 def is_prd_file(path: Path) -> bool:
     if path.suffix.lower() != ".md":
         return False
-    low = str(path).lower()
-    return ("prd" in path.name.lower()) or ("docs/02-prd/" in low) or ("docs\\02-prd\\" in low)
+    low = "/" + str(path).replace("\\", "/").lower().lstrip("/")
+    return (
+        ("prd" in path.name.lower())
+        or ("/docs/02-prd/" in low)
+        or ("/docs/00-discover/" in low)
+        or ("/docs/99-changes/" in low)
+    )
+
+
+def _fence_marker(line: str) -> Optional[tuple]:
+    m = re.match(r"^\s*(`{3,}|~{3,})", line)
+    if not m:
+        return None
+    marker = m.group(1)
+    return marker[0], len(marker)
 
 
 def strip_code_for_placeholder_scan(text: str) -> str:
-    """移除围栏代码块与行内代码，避免示例代码注释触发占位符误报。"""
+    """移除围栏代码块（``` 与 ~~~）与行内代码，避免示例代码注释触发占位符误报。"""
     lines = text.splitlines()
     out_lines: List[str] = []
+    fence_char = ""
     fence_len = 0
     for line in lines:
-        m = re.match(r"^\s*(`{3,})", line)
-        if m:
-            ticks = len(m.group(1))
+        fm = _fence_marker(line)
+        if fm:
+            ch, ticks = fm
             if fence_len == 0:
-                fence_len = ticks
+                fence_char, fence_len = ch, ticks
                 continue
-            elif ticks >= fence_len and not line.strip()[ticks:].strip():
+            elif ch == fence_char and ticks >= fence_len and not line.strip()[ticks:].strip():
                 fence_len = 0
                 continue
         if fence_len > 0:
@@ -114,14 +128,15 @@ def inspect_prd(path: Path) -> List[str]:
     if found_ph:
         warnings.append(f"发现未清理占位符：{', '.join(found_ph)}")
 
+    fence_char = ""
     open_fence = 0
     for line in text.splitlines():
-        m = re.match(r"^\s*(`{3,})", line)
-        if m:
-            ticks = len(m.group(1))
+        fm = _fence_marker(line)
+        if fm:
+            ch, ticks = fm
             if open_fence == 0:
-                open_fence = ticks
-            elif ticks >= open_fence and not line.strip()[ticks:].strip():
+                fence_char, open_fence = ch, ticks
+            elif ch == fence_char and ticks >= open_fence and not line.strip()[ticks:].strip():
                 open_fence = 0
     if open_fence != 0:
         warnings.append("检测到未闭合的 Markdown/Mermaid 代码块围栏")
@@ -157,12 +172,6 @@ def inspect_spec(path: Path) -> List[str]:
     except Exception as exc:
         warnings.append(f"Spec YAML 解析或校验异常：{exc}")
 
-    pm = _load_pitfall_mod()
-    if pm is not None:
-        raw_txt = path.read_text(encoding="utf-8", errors="ignore")
-        proj = _guess_project_root(path)
-        for pf in pm.scan_text_against_pitfalls(raw_txt, stage="prd", target_kind="spec_yaml", project_root=proj):
-            warnings.append(pf["message"])
     return warnings
 
 
@@ -231,6 +240,23 @@ def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
                     continue
                 if is_prd_file(f) or is_spec_file(f):
                     candidates.append(f)
+    for extra_dir in (
+        cwd_path / "docs" / "00-discover",
+        cwd_path / "docs" / "99-changes",
+    ):
+        if not extra_dir.is_dir():
+            continue
+        for f in extra_dir.rglob("*"):
+            if not f.is_file():
+                continue
+            try:
+                rel_parts = f.relative_to(extra_dir).parts
+            except ValueError:
+                continue
+            if any(part in IGNORE_DIRS for part in rel_parts):
+                continue
+            if f.suffix.lower() == ".md" or is_spec_file(f):
+                candidates.append(f)
     docs_dir = cwd_path / "docs"
     if docs_dir.is_dir():
         for df in docs_dir.iterdir():
@@ -258,13 +284,15 @@ def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
     sig = "|".join(f"{f}:{mtime}" for mtime, f in targets)
 
     state_file = _get_state_file(payload, cwd_path)
+    prev: Dict[str, Any] = {}
     if state_file.exists():
         try:
             prev = json.loads(state_file.read_text(encoding="utf-8"))
-            if prev.get("last_sig") == sig:
-                return {}
         except Exception:
-            pass
+            prev = {}
+    # 只有上一轮没有 P0 时才允许按签名防抖；未修复的 P0 必须每轮持续提醒。
+    if prev.get("last_sig") == sig and not prev.get("had_p0"):
+        return {}
 
     all_warns: List[str] = []
     for _, target in targets:
@@ -272,9 +300,12 @@ def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
         if warns:
             all_warns.append(f"{target.name}: " + "；".join(warns))
 
+    had_p0 = any(
+        "[P0]" in w or re.search(r"(?<![A-Za-z0-9])P0(?![A-Za-z0-9])", w) for w in all_warns
+    )
     try:
         state_file.parent.mkdir(parents=True, exist_ok=True)
-        state_file.write_text(json.dumps({"last_sig": sig}), encoding="utf-8")
+        state_file.write_text(json.dumps({"last_sig": sig, "had_p0": had_p0}), encoding="utf-8")
     except Exception:
         pass
 

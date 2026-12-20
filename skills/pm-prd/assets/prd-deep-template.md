@@ -59,6 +59,12 @@ flowchart TD
 | 正向落单/支付回调 | `sync_tx`（本地 DB 事务 + 乐观锁） | `out_trade_no` | 外部渠道调用移出本地事务；回调验签+幂等重入安全 |
 | 积分/权益/分账联动 | `async_mq`（本地消息表 + 事务消息） | `order_id + event_id` | 指数退避 `1m/5m/15m/1h` 重试 4 次；进死信表发 P0/P1 告警并支持运营台单笔重放 |
 
+### 4.1 `business_flows` / `page_ledger` / `configs` 与 7 类图同源台账
+- **`business_flows` 五层闭环**：L1 入口与页面承接 → L2 跨角色待办与驳回回流 → L3 逆向与部分履约 → L4 主数据归档停用传播 → L5 外部回调补偿；每节点含 start / action / decision / handoff / exception / end 与 `downstream_closure`。
+- **`page_ledger` 页面总账**：列出页面 id、名称、页面类型、`priority`、`entry_from` 上游入口与 `default_state`；页面不得孤岛。
+- **`configs` 集中配置**：列出配置键、业务中文名、默认值、作用域、审批与热更新/回滚策略；配置键仅在研发附录出现，业务正文用中文人话。
+- **7 类必交图（`DIAG-00 ~ DIAG-06`，纯中文独立 `.svg` 直嵌）**：`DIAG-00` 核心业务闭环流程图（头号主图）→ `DIAG-01` 业务功能树与页面总账 → `DIAG-02` 跨角色职责与业务泳道图 → `DIAG-03` 核心业务交互时序图 → `DIAG-04` 系统边界与数据流架构图 → `DIAG-05` 核心实体 ER 与主子表关系图 → `DIAG-06` 核心实体状态机与正逆流转图。
+
 ## 5. 状态机与时间驱动规则（严禁死锁/孤岛/静默降级）
 ```mermaid
 stateDiagram-v2

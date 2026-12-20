@@ -20,7 +20,7 @@ function detectInitialInspectionState(defaultEnabled: boolean): boolean {
 }
 
 /**
- * 顶部演示工具栏包裹组件：一键开启/关闭 PRD 用例验收模式（[?] 徽章）
+ * 顶部演示工具栏包裹组件：一键开启/关闭 PRD 用例验收模式（问号验收浮标）
  * 支持通过 URL 参数 ?pm_qa=1 自动开启，同时在关闭状态下保留轻量的 data-uc 隐藏锚点供 E2E 定位。
  */
 export const UseCaseInspectionProvider: React.FC<{
@@ -43,10 +43,11 @@ export interface UseCaseBadgeProps {
   summary: string;
   rules?: string[];
   preconditions?: string[];
+  onInspect?: (ucId: string) => void;
 }
 
 /**
- * 页面元素旁的 [?] 用例验收卡（带 data-uc 属性，供 PM 与研发 1:1 对照 PRD）
+ * 页面元素旁的问号验收浮标（带 data-uc 属性，供 PM 与研发 1:1 对照 PRD）
  */
 export const UseCaseBadge: React.FC<UseCaseBadgeProps> = ({
   ucId,
@@ -54,6 +55,7 @@ export const UseCaseBadge: React.FC<UseCaseBadgeProps> = ({
   summary,
   rules = [],
   preconditions = [],
+  onInspect,
 }) => {
   const { enabled } = useCaseInspection();
   const [open, setOpen] = useState(false);
@@ -69,6 +71,7 @@ export const UseCaseBadge: React.FC<UseCaseBadgeProps> = ({
         onClick={(e) => {
           e.stopPropagation();
           setOpen((v) => !v);
+          onInspect?.(ucId);
         }}
         title={`${ucId}: ${title}`}
         className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold text-white shadow hover:bg-blue-700 focus:outline-none"

@@ -4,8 +4,9 @@ argument-hint: <需求名称与核心描述> [--tier quick|standard|deep]
 ---
 
 请激活并遵循 `pm-prd` 技能：
-1. 先运行 `pm-prd` 技能下的 `scripts/domain_match.py` 检索内置 28 份实战行业知识库（覆盖 24 类活跃领域）；
-2. 若为 `Standard` 或 `Deep` 档，先按 `pm-prd` 的 `assets/spec-schema.yaml` 生成结构化 `docs/02-prd/<需求名>.spec.yaml`（若是 AI/大模型/RAG/Agent 产品，必须设置 `meta.product_type: "ai"` 并补全 `ai_spec` 或套用 `assets/prd-ai-template.md`），运行 `scripts/spec_lint.py` 清零所有 `P0` 阻断错误（状态机死锁/孤岛、正逆缺配对、行业/AI 红线断言），再用 `scripts/spec_to_prd.py` 确定性编译输出 Markdown PRD、HTML PRD（`--html`）、OpenAPI 3.0.3 契约（`--openapi-out docs/06-handoff/openapi.yaml`）、TS 类型 Guard（`--ts-out`）与测试用例骨架（`--tests-out`）；
-3. 若为 `Quick` 档，直接使用 `pm-prd` 的 `assets/prd-quick-template.md` 输出一页纸需求卡至 `docs/02-prd/`。
+0. **Stage 0 定制优先铁律**：严格执行 `P0 用户个性化定制 > P1 行业知识库防呆护栏 > P2 竞品参考`；读取 Stage 0/1 已确认的 `custom_mode`、`user_custom_features` 与 `excluded_standard_modules`，**被用户明确裁掉的标准模块不得擅自加回**；开工先运行 `<PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage prd --brief`；
+1. 先运行 `<PM-OS插件根目录>/skills/pm-prd/scripts/domain_match.py` 检索内置 28 份实战行业知识库（覆盖 24 类活跃领域），只作为个性定制之外的防呆红线与可选积木；
+2. 若为 `Standard` 或 `Deep` 档，先按 `<PM-OS插件根目录>/skills/pm-prd/assets/spec-schema.yaml` 生成结构化 `docs/02-prd/<需求名>.spec.yaml`（必须补齐 `business_flows` 五层业务闭环、`page_ledger`、`configs`、主子表实体、算法与财务口径；若是 AI/大模型/RAG/Agent 产品，必须设置 `meta.product_type: "ai"` 并补全 `ai_spec` 或套用 `<PM-OS插件根目录>/skills/pm-prd/assets/prd-ai-template.md`），运行 `<PM-OS插件根目录>/skills/pm-prd/scripts/spec_lint.py` 清零所有 `P0` 阻断错误（状态机死锁/孤岛、正逆缺配对、行业/AI 红线、闭环门禁），再用 `<PM-OS插件根目录>/skills/pm-prd/scripts/spec_to_prd.py` 确定性编译 Markdown PRD、**7 类纯中文 SVG 图（`DIAG-00` 核心业务闭环流程图排第一 + `DIAG-01`~`DIAG-06`）**；Stage 2 必须同步生成轻量 `--openapi-out docs/06-handoff/openapi.yaml` 草案供 Stage 3 `arch-reviewer` / `redteam-bypasser` 实审，HTML PRD（`--html`）、TS 类型 Guard（`--ts-out`）与测试用例骨架（`--tests-out`）可在 Stage 6 全量重编；
+3. 若为 `Quick` 档，直接使用 `<PM-OS插件根目录>/skills/pm-prd/assets/prd-quick-template.md` 输出一页纸需求卡至 `docs/02-prd/`；出口门禁须增量同步 `docs/99-memory/MEMORY.md`。
 
 需求输入：$ARGUMENTS

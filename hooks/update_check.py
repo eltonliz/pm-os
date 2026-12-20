@@ -7,6 +7,7 @@ PM-OS 非阻塞版本更新检测 Hook（24h 冷却 + 2s 超时 + 零报错退�
 """
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import time
@@ -22,7 +23,13 @@ except Exception:
 
 
 def main() -> int:
+    payload = {}
+    msg = ""
     try:
+        raw = sys.stdin.read().strip()
+        payload = json.loads(raw) if raw else {}
+        if not isinstance(payload, dict):
+            payload = {}
         st = upd.load_state()
         now = int(time.time())
         last_ts = int(st.get("last_check_ts") or 0)
@@ -52,11 +59,27 @@ def main() -> int:
                     stderr=subprocess.DEVNULL,
                     start_new_session=True,
                 )
-                print(f"✨ [PM-OS] 检测到新版 v{remote_ver}（当前 v{local_ver}），已在后台自动更新，新会话自动生效。")
+                msg = f"✨ [PM-OS] 检测到新版 v{remote_ver}（当前 v{local_ver}），已在后台自动更新，新会话自动生效。"
         else:
-            print(f"🆕 [PM-OS] 发现新版本 v{remote_ver}（当前 v{local_ver}），输入 /pm-upgrade 可一键升级并可开启自动更新。")
+            msg = f"🆕 [PM-OS] 发现新版本 v{remote_ver}（当前 v{local_ver}），输入 /pm-upgrade 可一键升级并可开启自动更新。"
     except Exception:
         pass
+    out: dict = {}
+    if msg:
+        if "hookEventName" in payload or "artifactDirectoryPath" in payload:
+            out = {
+                "injectSteps": [{"systemMessage": {"systemMessage": msg}}],
+                "terminationBehavior": "",
+            }
+        elif "hook_event_name" in payload or "session_id" in payload or "tool_input" in payload:
+            event_name = str(payload.get("hook_event_name") or "SessionEnd")
+            out = {
+                "hookSpecificOutput": {
+                    "hookEventName": event_name,
+                    "additionalContext": msg,
+                }
+            }
+    print(json.dumps(out, ensure_ascii=False))
     return 0
 
 

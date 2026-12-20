@@ -23,12 +23,33 @@ SKILL_DIR = Path(__file__).resolve().parent.parent
 DOMAINS_DIR = SKILL_DIR / "references" / "domains"
 
 
+def _stem_en(w: str) -> str:
+    w = w.lower()
+    if len(w) > 4 and w.endswith("ies"):
+        return w[:-3] + "y"
+    if len(w) > 4 and re.search(r"(?:s|x|z|ch|sh)es$", w):
+        return w[:-2]
+    if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+        return w[:-1]
+    if len(w) > 5 and w.endswith("ing"):
+        return w[:-3]
+    if len(w) > 4 and w.endswith("ed"):
+        return w[:-2]
+    return w
+
+
 def _match_kw(kw: str, ql: str) -> bool:
     kl = kw.lower().strip()
     if not kl:
         return False
     if all(ord(ch) < 128 for ch in kl):
-        return bool(re.search(r"(?<![a-z0-9_])" + re.escape(kl) + r"(?![a-z0-9_])", ql))
+        if re.search(r"(?<![a-z0-9_])" + re.escape(kl) + r"(?![a-z0-9_])", ql):
+            return True
+        target_stem = _stem_en(kl)
+        for word in re.findall(r"[a-z0-9_]+", ql):
+            if _stem_en(word) == target_stem:
+                return True
+        return False
     return kl in ql
 
 
@@ -150,9 +171,8 @@ def main() -> int:
         if _match_kw(cat["category_name"], ql) or _match_kw(cat["category_id"], ql):
             score += 3
         if score > 0:
-            # 仅当类目直接命中关键词（且非仅命中了 planned 子域）时才回退类目级 knowledge_file
-            has_only_planned_subs = bool(sub_matches) and all(s["status"] == "planned" for s in sub_matches)
-            if not matched_files and cat_status != "planned" and cat_file and (cat_direct_hit and not has_only_planned_subs):
+            # planned 子域命中时仍保留回退活跃父域 knowledge_file 的能力，不能因待建子域而丢失已有知识。
+            if not matched_files and cat_status != "planned" and cat_file and (cat_direct_hit or bool(sub_matches)):
                 matched_files = resolve_files(cat["sub_dir"], "", cat_file, cat_status)
             scored.append(
                 {
@@ -167,7 +187,7 @@ def main() -> int:
                 }
             )
 
-    scored.sort(key=lambda x: (len(x["recommended_files"]) > 0, x["score"]), reverse=True)
+    scored.sort(key=lambda x: (x["score"], len(x["recommended_files"]) > 0), reverse=True)
     top = scored[:top_n]
 
     if args.json:

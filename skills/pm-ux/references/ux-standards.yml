@@ -1,8 +1,8 @@
 # ============================================
-# PM-OS 3.0 UX 交互与视觉统一规范（单一事实源）
+# PM-OS 3.4 UX 交互与视觉统一规范（单一事实源）
 # 替代原 V10~V12 时期 7 份冗余/冲突参考文件
 # ============================================
-version: "4.0.0"
+version: "3.4.0"
 
 visual_design_engine:
   primary_skill: "ui-ux-pro-max"
@@ -12,7 +12,7 @@ enterprise_workspace_shell:
   topbar: "64px 固定白底顶栏：品牌徽标 + 万能 Omnibox 搜索（菜单与单号直达） + 组织/Scope 切换 + 待办角标 + 右侧联动 PRD 抽屉开关 + RBAC 角色切换 + 重置数据"
   sidebar: "248px 左侧 3 级可折叠菜单树（L1 -> L2 -> L3）+ 角色可见页数徽章；<1024px 自动切换抽屉"
   workspace: "多页签 Tab Bar + L1 > L2 > L3 面包屑 + 全宽工作区（禁止用居中窄容器挤压桌面表格）"
-  prd_integration: "采用右侧停靠式实时联动 PRD 抽屉替代页面内显眼 [?] 测试浮标与左栏 UC 题单；业务文案严禁出现测试/研发术语"
+  prd_integration: "采用右侧停靠式实时联动「需求注释」抽屉替代页面内显眼的问号验收浮标与左栏 UC 题单；业务文案严禁出现测试/研发术语"
 
 design_language_decision:
   c_end:
@@ -42,7 +42,7 @@ four_states_contract:
   normal: "数据完整展示，主次操作层级清晰；置灰受限按钮附带悬停 Tooltip 原因说明"
   loading: "首屏骨架屏；提交按钮必须 Loading 锁定并防双击"
   empty: "区分『系统暂无数据（引导创建）』与『筛选无结果（提供一键重置筛选按钮）』"
-  error: "严禁直接展示技术堆栈/HTTP 500；统一翻译为：业务人话 + 错误码 + 明确恢复按钮（重试/联系支持）"
+  error: "严禁直接展示技术堆栈/HTTP 500；统一翻译为：纯中文业务人话 + 明确恢复按钮（重试/联系支持）；错误码仅留 PRD 附录与 OpenAPI，不向业务用户展示"
 
 ai_interaction_patterns:
   streaming: "展示阶段性思考状态（检索中→核对中→生成中），支持随时点击停止；断网保留已生成片段并允许重试"
@@ -53,3 +53,14 @@ ai_interaction_patterns:
 mobile_adaptation:
   navigation: "移动端（≤ 768px）主导航 ≤ 5 个，底部固定 Tab Bar；列表自动切换卡片流"
   touch_target: "所有可点击按钮/链接热区 ≥ 44×44px"
+
+mobile_shell_isolation:
+  shell_width: "392px"
+  inner: "手机真机壳内部 100% 只渲染终端用户真实界面；严禁塞入业务蓝图、流程图、重置演示数据、accepted_risks/拍板风险提示或研发测试控件"
+  outer: "壳外左侧提供可折叠「功能树 / 页面地图」；壳外顶栏平铺「功能树 / 流程图 / 需求注释」+「更多」；流程图在壳外全宽可缩放画布展示 7 类 SVG"
+  accepted_risks: "C 端 accepted_risks 仅在壳外顶栏「更多 → 范围与边界」弹窗展示，绝不进入 392px 手机壳业务界面"
+
+prd_annotation_standard:
+  name: "5+1「需求注释」"
+  tabs: ["页面定位与默认态", "字段与数据来源", "操作与交互规范（含跨模块联动）", "业务规则与状态流转", "异常场景与兜底", "可见范围与权限（仅多角色项目展示）"]
+  rules: "空项自动隐藏，绝不写“—”；100% 使用产品人话，严禁出现 onclick、UC-xxx、openid、ERR_*、deleted_undo、拍板点、盲区扫描等技术或过程黑话"

@@ -7,7 +7,9 @@ PM-OS 零依赖确定性矢量图（SVG）生成器与抽取器
 """
 from __future__ import annotations
 
+import hashlib
 import html
+import json
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -765,15 +767,26 @@ DIAGRAM_SPECS = [
 ]
 
 
-def ensure_svg_diagrams(spec: Dict[str, Any], diagrams_dir: Path) -> Dict[str, str]:
+def _spec_fingerprint(spec: Dict[str, Any]) -> str:
+    raw = json.dumps(spec, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def ensure_svg_diagrams(
+    spec: Dict[str, Any],
+    diagrams_dir: Path,
+    preserve_custom_svg: bool = False,
+) -> Dict[str, str]:
     """
     确保 diagrams_dir 中存在 7 类纯 .svg 矢量图：
-    1. 若已有 diagram-design 生成的 *.html，自动提取内联 <svg> 另存为同名 .svg；
-    2. 对缺失的视图，使用内置零依赖矢量引擎确定性生成中文 .svg 保底。
+    1. 默认按最新 spec 覆盖重生成内置 DIAG-00 ~ DIAG-06（写 pm-os-spec-sha 指纹注释）；
+    2. preserve_custom_svg=True 时仅保留无内置指纹的手工 diagram-design 产物；
+    3. 若已有 diagram-design 生成的 *.html，可在保留模式下提取内联 <svg> 另存为同名 .svg。
     返回 { "DIAG-00": "filename.svg", ... }。
     """
     diagrams_dir.mkdir(parents=True, exist_ok=True)
     result: Dict[str, str] = {}
+    spec_sha = _spec_fingerprint(spec)
 
     for hf in sorted(diagrams_dir.glob("*.html")):
         raw = hf.read_text(encoding="utf-8", errors="ignore")
@@ -784,17 +797,34 @@ def ensure_svg_diagrams(spec: Dict[str, Any], diagrams_dir: Path) -> Dict[str, s
         if "xmlns=" not in svg_txt[:160]:
             svg_txt = re.sub(r"<svg\b", f"<svg {SVG_NS}", svg_txt, count=1, flags=re.IGNORECASE)
         svg_file = hf.with_suffix(".svg")
-        if not svg_file.exists():
+        if preserve_custom_svg and not svg_file.exists():
             svg_file.write_text(svg_txt, encoding="utf-8")
 
     existing_svgs = sorted(diagrams_dir.glob("*.svg"))
     for diag_id, default_name, _title, renderer in DIAGRAM_SPECS:
         matched = next((p for p in existing_svgs if diag_id in p.name.upper()), None)
+        if preserve_custom_svg and matched:
+            current = matched.read_text(encoding="utf-8", errors="ignore")
+            # 只有无内置指纹的图才视作手工 diagram-design 产物；内置旧图仍刷新。
+            if "pm-os-spec-sha:" not in current[:4096]:
+                result[diag_id] = matched.name
+                continue
         if matched:
-            result[diag_id] = matched.name
+            out_file = matched
         else:
             out_file = diagrams_dir / default_name
-            out_file.write_text(renderer(spec), encoding="utf-8")
-            result[diag_id] = out_file.name
+        svg_body = renderer(spec)
+        out_file.write_text(f"<!-- pm-os-spec-sha: {spec_sha} -->\n{svg_body}", encoding="utf-8")
+        result[diag_id] = out_file.name
+        # 若同名 DIAG 存在重复的旧内置产物，清理多余副本，避免画廊重复。
+        for dup in existing_svgs:
+            if dup == matched or diag_id not in dup.name.upper():
+                continue
+            try:
+                old = dup.read_text(encoding="utf-8", errors="ignore")
+            except Exception:
+                continue
+            if "pm-os-spec-sha:" in old[:4096]:
+                dup.unlink()
 
     return result

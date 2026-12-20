@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import tarfile
 import tempfile
 import time
@@ -28,6 +29,14 @@ DEFAULT_BRANCH = os.environ.get("PM_OS_BRANCH", "main")
 VERSION_URL = os.environ.get("PM_OS_VERSION_URL") or f"https://raw.githubusercontent.com/{DEFAULT_REPO}/{DEFAULT_BRANCH}/VERSION"
 TARBALL_URL = os.environ.get("PM_OS_TARBALL_URL") or f"https://github.com/{DEFAULT_REPO}/archive/refs/heads/{DEFAULT_BRANCH}.tar.gz"
 CHECK_TTL_SEC = 86400  # 24h
+PM_OS_AGENT_FILES = {
+    "ai-eval-reviewer.md",
+    "arch-reviewer.md",
+    "compliance-reviewer.md",
+    "redteam-breaker.md",
+    "redteam-bypasser.md",
+    "ux-reviewer.md",
+}
 
 
 def _ide_skill_dirs() -> List[Path]:
@@ -51,16 +60,28 @@ def _backup_root() -> Path:
     return base / "backups"
 
 
-def read_local_version(root: Path = PLUGIN_ROOT) -> str:
+def _read_version_from(root: Path) -> str:
     vf = root / "VERSION"
-    if vf.exists():
+    if vf.is_file():
         return vf.read_text(encoding="utf-8").strip()
     pj = root / "plugin.json"
-    if pj.exists():
+    if pj.is_file():
         try:
             return str(json.loads(pj.read_text(encoding="utf-8")).get("version") or "3.0.0").strip()
         except Exception:
             pass
+    return ""
+
+
+def read_local_version(root: Optional[Path] = None) -> str:
+    """读取本地版本；脚本被单独装进 ~/.pm-os-updater 时优先读同目录 VERSION。"""
+    if root is not None:
+        return _read_version_from(root) or "3.0.0"
+    script_dir = Path(__file__).resolve().parent
+    for candidate in (script_dir, PLUGIN_ROOT):
+        ver = _read_version_from(candidate)
+        if ver:
+            return ver
     return "3.0.0"
 
 
@@ -158,8 +179,160 @@ def _validate_source_tree(src_root: Path) -> None:
         raise RuntimeError(f"无效的 PM-OS 源码包，缺少必要文件：{', '.join(missing)}")
 
 
+def _safe_install_path(raw_ip: Any) -> Optional[Path]:
+    """校验已安装插件目录：非空、绝对路径、含 pm-os 且不是系统/用户根目录。"""
+    raw = str(raw_ip or "").strip()
+    if not raw:
+        return None
+    try:
+        candidate = Path(raw).expanduser()
+        if not candidate.is_absolute():
+            return None
+        resolved = candidate.resolve(strict=False)
+    except Exception:
+        return None
+    forbidden = {Path("/").resolve(), Path.home().resolve(), Path.cwd().resolve()}
+    if resolved in forbidden:
+        return None
+    if resolved in Path.cwd().resolve().parents or resolved in Path.home().resolve().parents:
+        return None
+    if "pm-os" not in resolved.name.lower() and "pm-os" not in str(resolved).lower():
+        return None
+    return resolved
+
+
+def _backup_managed_candidates(src_root: Path) -> List[Path]:
+    """仅收集 PM-OS 自有目录及其在公共 IDE 目录中管理的子项。"""
+    home = Path.home()
+    agy_plugin = home / ".gemini" / "config" / "plugins" / "pm-os"
+    claude_mkt = home / ".claude" / "plugins" / "marketplaces" / "pm-os-marketplace"
+    inst_file = home / ".claude" / "plugins" / "installed_plugins.json"
+    rules_dst = home / ".agents" / "pm-os-rules.md"
+    updater_dir = home / ".pm-os-updater"
+
+    targets: List[Path] = []
+    seen = set()
+
+    def add(p: Path) -> None:
+        try:
+            key = str(p.resolve(strict=False))
+        except Exception:
+            key = str(p)
+        if key not in seen and p.exists():
+            seen.add(key)
+            targets.append(p)
+
+    for p in (agy_plugin, claude_mkt, inst_file, rules_dst):
+        add(p)
+    for p in (updater_dir / "pm_os_update.py", updater_dir / "VERSION"):
+        add(p)
+
+    if inst_file.exists():
+        try:
+            inst_data = json.loads(inst_file.read_text(encoding="utf-8"))
+            for k, entries in (inst_data.get("plugins") or {}).items():
+                if "pm-os" in k and isinstance(entries, list):
+                    for ent in entries:
+                        if not isinstance(ent, dict):
+                            continue
+                        ip = _safe_install_path(ent.get("installPath"))
+                        if ip is not None and ip.exists():
+                            add(ip)
+        except Exception:
+            pass
+
+    for ide_dir in _ide_skill_dirs():
+        if ide_dir.is_dir():
+            for child in sorted(ide_dir.iterdir()):
+                if child.name.startswith("pm-"):
+                    add(child)
+
+    claude_cmds = home / ".claude" / "commands"
+    if claude_cmds.is_dir():
+        for child in sorted(claude_cmds.glob("pm-*.md")):
+            add(child)
+
+    agent_names = set(PM_OS_AGENT_FILES)
+    agents_src = src_root / "agents"
+    if agents_src.is_dir():
+        agent_names.update(p.name for p in agents_src.glob("*.md"))
+    claude_agents = home / ".claude" / "agents"
+    if claude_agents.is_dir():
+        for child in sorted(claude_agents.iterdir()):
+            if child.name in agent_names:
+                add(child)
+    return targets
+
+
+def _shared_container_kind(path: Path) -> str:
+    """共享 IDE 容器目录的受管子项类型；空串表示不是共享容器。"""
+    home = Path.home()
+    try:
+        resolved = path.resolve(strict=False)
+    except Exception:
+        return ""
+    for ide_dir in _ide_skill_dirs():
+        if resolved == ide_dir.resolve(strict=False):
+            return "skills"
+    if resolved == (home / ".claude" / "commands").resolve(strict=False):
+        return "commands"
+    if resolved == (home / ".claude" / "agents").resolve(strict=False):
+        return "agents"
+    return ""
+
+
+def _is_managed_child(kind: str, name: str) -> bool:
+    if kind == "skills":
+        return name.startswith("pm-")
+    if kind == "commands":
+        return name.startswith("pm-") and name.endswith(".md")
+    if kind == "agents":
+        return name in PM_OS_AGENT_FILES
+    return False
+
+
+def _restore_shared_container(orig: Path, bak: Path, kind: str) -> List[str]:
+    """恢复共享目录时只替换 PM-OS 受管子项，绝不 rmtree 整个用户目录。"""
+    restored: List[str] = []
+    orig.mkdir(parents=True, exist_ok=True)
+    for child in sorted(bak.iterdir()):
+        if not _is_managed_child(kind, child.name):
+            continue
+        dst = orig / child.name
+        if dst.is_dir():
+            shutil.rmtree(dst)
+        elif dst.exists() or dst.is_symlink():
+            dst.unlink()
+        if child.is_dir():
+            shutil.copytree(child, dst)
+        else:
+            shutil.copy2(child, dst)
+        restored.append(str(dst))
+    return restored
+
+
 def _create_backup(targets: List[Path], old_ver: str) -> Optional[Path]:
-    existing = [p for p in targets if p.exists()]
+    # 即便调用方传入公共 IDE 容器目录，也只展开并备份 PM-OS 管理的子项。
+    expanded: List[Path] = []
+    for p in targets:
+        shared_kind = _shared_container_kind(p)
+        if p.is_dir() and shared_kind:
+            for child in sorted(p.iterdir()):
+                if _is_managed_child(shared_kind, child.name):
+                    expanded.append(child)
+        else:
+            expanded.append(p)
+    targets = expanded
+    existing: List[Path] = []
+    seen = set()
+    for p in targets:
+        try:
+            key = str(p.resolve(strict=False))
+        except Exception:
+            key = str(p)
+        if p.exists() and key not in seen:
+            seen.add(key)
+            existing.append(p)
     if not existing:
         return None
     broot = _backup_root()
@@ -198,6 +371,11 @@ def _restore_backup_dir(bdir: Path) -> List[str]:
         bak = bdir / ent["backup"]
         if not bak.exists():
             continue
+        shared_kind = _shared_container_kind(orig)
+        if ent.get("kind") == "dir" and shared_kind:
+            # 兼容旧版清单：旧版备份了整个公共目录，恢复时也只触碰 PM-OS 子项。
+            restored.extend(_restore_shared_container(orig, bak, shared_kind))
+            continue
         if ent.get("kind") == "file":
             orig.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(bak, orig)
@@ -233,30 +411,22 @@ def apply_update_from_source(src_root: Path) -> List[str]:
     inst_file = home / ".claude" / "plugins" / "installed_plugins.json"
     claude_dir = home / ".claude"
     rules_dst = home / ".agents" / "pm-os-rules.md"
+    updater_dir = home / ".pm-os-updater"
 
-    backup_candidates: List[Path] = []
-    for p in (agy_plugin, claude_mkt, inst_file, rules_dst):
-        if p.exists():
-            backup_candidates.append(p)
+    installed_paths: List[Path] = []
     if inst_file.exists():
         try:
             inst_data = json.loads(inst_file.read_text(encoding="utf-8"))
             for k, entries in (inst_data.get("plugins") or {}).items():
                 if "pm-os" in k and isinstance(entries, list):
                     for ent in entries:
-                        ip = Path(str(ent.get("installPath") or ""))
-                        if ip.exists():
-                            backup_candidates.append(ip)
+                        ip = _safe_install_path(ent.get("installPath"))
+                        if ip is not None and ip.exists() and ip not in installed_paths:
+                            installed_paths.append(ip)
         except Exception:
             pass
-    for ide_dir in _ide_skill_dirs():
-        if ide_dir.exists():
-            backup_candidates.append(ide_dir)
-    if claude_dir.exists():
-        for sub in (claude_dir / "commands", claude_dir / "agents"):
-            if sub.exists():
-                backup_candidates.append(sub)
 
+    backup_candidates = _backup_managed_candidates(src_root)
     old_ver = read_local_version()
     backup_dir = _create_backup(backup_candidates, old_ver)
     updated: List[str] = []
@@ -281,8 +451,10 @@ def apply_update_from_source(src_root: Path) -> List[str]:
                 for k, entries in plugins_map.items():
                     if "pm-os" in k and isinstance(entries, list):
                         for ent in entries:
-                            ip = Path(str(ent.get("installPath") or ""))
-                            if ip.exists():
+                            if not isinstance(ent, dict):
+                                continue
+                            ip = _safe_install_path(ent.get("installPath"))
+                            if ip is not None and ip.exists():
                                 _copy_tree_contents(src_root, ip)
                                 ent["version"] = new_ver
                                 changed_inst = True
@@ -322,6 +494,18 @@ def apply_update_from_source(src_root: Path) -> List[str]:
                 ags_dst.mkdir(parents=True, exist_ok=True)
                 for af in ags_src.glob("*.md"):
                     shutil.copy2(af, ags_dst / af.name)
+
+        # 4. 同步 ~/.pm-os-updater（否则跨端安装的更新器会永远读到错误版本号）
+        updater_dir.mkdir(parents=True, exist_ok=True)
+        updater_src = src_root / "scripts" / "pm_os_update.py"
+        if updater_src.is_file():
+            updater_dst = updater_dir / "pm_os_update.py"
+            if not updater_dst.exists() or updater_dst.resolve() != updater_src.resolve():
+                shutil.copy2(updater_src, updater_dst)
+        version_src = src_root / "VERSION"
+        if version_src.is_file():
+            shutil.copy2(version_src, updater_dir / "VERSION")
+        updated.append(f"Updater ({updater_dir})")
     except Exception:
         if backup_dir is not None:
             _restore_backup_dir(backup_dir)
@@ -427,7 +611,7 @@ def main() -> int:
                     print(f"   ✅ {t}")
                 print("💡 请新开一个对话会话以加载最新版技能与规则。")
         except Exception as exc:
-            print(f"❌ 自动升级失败：{exc}")
+            print(f"❌ 自动升级失败：{exc}", file=sys.stderr)
             return 1
     elif args.check or not args.apply:
         if not args.quiet:

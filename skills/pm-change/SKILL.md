@@ -7,6 +7,11 @@ description: 存量需求变更管理（Brownfield 基线提取 + 结构化 Spec
 
 > 核心铁律：**拒绝“用户说什么就盲目改什么，更严禁改 A 时误删改 B/C”。任何修改必须先经过意图与闭环裁决，改前锁定快照与白名单，改后 Spec → PRD → 原型 `PrdDrawer` 三端同源同步并通过 `change_scope_guard.py` 范围锁。**
 
+## 启动检查与出口门禁
+
+- **启动检查**：进入 Step 0 前先运行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage change --brief`，并读取 `docs/99-memory/MEMORY.md` 恢复既有决策。
+- **出口门禁**：范围锁验证通过后，增量同步 `docs/99-memory/MEMORY.md`（≤200 行，新决策覆写旧决策）与 `docs/99-memory/daily/<YYYY-MM-DD>.md`，并在下一步总控中说明受影响文件。
+
 ## 0. Step 0：修改意图表决裁判官（防越改越乱、先纠偏再动手）
 
 收到原型或文档修改意见时，**严禁直接动手改代码**，先做深度理解与三级裁决：
@@ -64,4 +69,4 @@ python3 <本Skill目录>/scripts/change_scope_guard.py verify \
   --allow "docs/02-prd/*,docs/06-handoff/*,prototype/src/spec-generated.ts,<本次目标页面文件>" \
   --auto-restore-stray
 ```
-如遇修改方向不如上一版，可执行 `change_scope_guard.py rollback --snapshot <id>` 一键恢复；通用型返工同步调用 `pitfall_engine.py --add` 沉淀进全局避坑指南。
+如遇修改方向不如上一版，可执行 `change_scope_guard.py rollback --snapshot <id>` 一键恢复；通用型返工默认以 **项目级 `--scope project --severity P1`** 调用 `pitfall_engine.py --add` 写入本项目 `docs/99-memory/PITFALLS.yml`；**只有经用户明确确认后**才可加 `--scope global --confirm-global` 写入全局避坑库，严禁擅自写入全局。

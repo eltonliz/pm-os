@@ -1,13 +1,13 @@
 # ============================================
-# 文档标准规范 — PM-OS 3.0
+# 文档标准规范 — PM-OS 3.4
 # ============================================
-# 定位：PM-OS 3.0 文档生命周期、版本管理、命名规范与冻结规则
+# 定位：PM-OS 3.4 文档生命周期、版本管理、命名规范与冻结规则
 # 配套模板：assets/prd-quick-template.md / prd-standard-template.md / prd-deep-template.md / prd-ai-template.md
 # ============================================
 
-version: "3.0.0"
+version: "3.4.0"
 description: |
-  PM-OS 3.0 文档生命周期、版本管理、命名规范与冻结规则的单一事实源。
+  PM-OS 3.4 文档生命周期、版本管理、命名规范与冻结规则的单一事实源。
   用于约束 PRD、探索稿、版本规划、红队报告、UX 规范与交付归档文档的演化与一致性。
 
 document_lifecycle:
@@ -22,7 +22,7 @@ document_lifecycle:
     in_review:
       name: "评审中"
       spec_status: "评审中"
-      description: "已完成自检（零占位符、Mermaid 闭合），进入独立只读评审团（4 常驻 + 2 按需）评审"
+      description: "已完成自检（零占位符、Mermaid 闭合），进入 Stage 3 Spec & 契约红队（Breaker / Bypasser / Arch + 按需 AI/合规）评审；真实 UX 与原型在 Stage 4.5 再交 ux-reviewer 体验评审"
       can_be_referenced_by_downstream: false
       mark: "[IN_REVIEW]"
 

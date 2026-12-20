@@ -240,6 +240,12 @@ state_machines:
         actor: "财务"
         pre_condition: "收到发票"
         post_action: "付款"
+      - from: "草稿"
+        to: "已取消"
+        trigger: "申请人撤销未提交的采购申请"
+        actor: "申请部门"
+        pre_condition: "尚未进入审批"
+        post_action: "关闭采购申请并记录取消原因"
 
   production_order:
     description: "生产工单状态机"
@@ -294,6 +300,12 @@ state_machines:
         actor: "仓库"
         pre_condition: "质检通过"
         post_action: "库存增加"
+      - from: "已创建"
+        to: "已关闭"
+        trigger: "未下达前取消工单"
+        actor: "生产计划"
+        pre_condition: "工单尚未下达车间"
+        post_action: "关闭工单并释放预留物料"
 
   material:
     description: "物料状态机"

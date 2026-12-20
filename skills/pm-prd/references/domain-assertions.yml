@@ -3,7 +3,7 @@
 # 将 28 份静态行业知识库中的高危防线规则抽离为可机检断言，由 spec_lint.py 自动执行。
 # ============================================
 
-version: "1.1.0"
+version: "1.2.0"
 
 assertions:
   - id: "DOM-PAY-01"
@@ -161,3 +161,239 @@ assertions:
     check_type: "require_reverse_event_for_erp"
     description: "教培预收款与课消场景必须定义退费逆向冻结/扣减事件，防止退费期间继续消课造成资损。"
     fix_hint: "在 events 中定义退费逆向冻结/扣减事件。"
+
+  # ===== 其余 12 个活跃领域的高危可执行红线（B5-02） =====
+  - id: "DOM-ECOM-01"
+    domain: "ecommerce"
+    severity: "P0"
+    trigger_keywords: ["电商", "购物车", "商品库存", "商城", "秒杀"]
+    check_type: "require_guardrail_terms"
+    required_any: ["幂等", "并发", "防超卖", "库存锁定", "乐观锁"]
+    description: "电商下单/库存场景必须明确并发防超卖、幂等重入或库存锁定机制。"
+    fix_hint: "在 state_machines/business_rules 中补充库存锁定、防超卖与幂等键；P0 用例补 concurrency 异常分支。"
+
+  - id: "DOM-ECOM-02"
+    domain: "ecommerce"
+    severity: "P1"
+    trigger_keywords: ["优惠券", "满减", "促销", "分摊"]
+    check_type: "require_guardrail_terms"
+    required_any: ["分摊", "尾差", "核销", "限购", "精度"]
+    description: "电商优惠分摊与促销场景必须明确优惠分摊、尾差归属与核销/限购口径。"
+    fix_hint: "在 business_rules 写明按实付占比分摊、0.01 元尾差归属以及优惠券核销并发限制。"
+
+  - id: "DOM-LIVECOM-01"
+    domain: "live_ecommerce"
+    severity: "P0"
+    trigger_keywords: ["直播电商", "直播间", "带货", "直播下单"]
+    check_type: "require_guardrail_terms"
+    required_any: ["库存", "限购", "防超卖", "幂等", "并发"]
+    description: "直播电商高并发下单场景必须明确库存预占、限购、防超卖与幂等重入约束。"
+    fix_hint: "在 business_rules 与 P0 用例中补充库存原子扣减、每人限购、并发异常与幂等重试规则。"
+
+  - id: "DOM-LIVECOM-02"
+    domain: "live_ecommerce"
+    severity: "P1"
+    trigger_keywords: ["秒杀", "抢购", "限时折扣"]
+    check_type: "require_concurrency_exception"
+    description: "直播电商秒杀/抢购的 P0 用例必须显式覆盖并发异常分支与超卖兜底。"
+    fix_hint: "为每个 P0 用例补 category: concurrency 的异常提示与恢复动作。"
+
+  - id: "DOM-LIVE-01"
+    domain: "live"
+    severity: "P0"
+    trigger_keywords: ["直播打赏", "虚拟礼物", "打赏收入"]
+    check_type: "require_guardrail_terms"
+    required_any: ["账本", "幂等", "审计", "结算", "流水"]
+    description: "直播打赏与虚拟礼物必须明确不可变流水账本、幂等入账与可审计结算口径。"
+    fix_hint: "为打赏/礼物增加唯一请求号、Append-Only 账本与主播/平台分成结算流水。"
+
+  - id: "DOM-LIVE-02"
+    domain: "live"
+    severity: "P1"
+    trigger_keywords: ["主播分成", "公会结算", "直播公会"]
+    check_type: "require_guardrail_terms"
+    required_any: ["对账", "分成比例", "结算单", "税务", "尾差"]
+    description: "主播与公会分成结算必须明确分成比例、对账公式、个税口径与尾差归属。"
+    fix_hint: "补充分成结算单与对账公式，明确平台/公会/主播三方金额守恒及 0.01 元尾差归属。"
+
+  - id: "DOM-SCRM-01"
+    domain: "scrm"
+    severity: "P0"
+    trigger_keywords: ["企微", "企业微信", "SCRM", "私域", "客户群"]
+    check_type: "require_guardrail_terms"
+    required_any: ["频控", "退订", "免打扰", "频率上限", "每日上限"]
+    description: "企微/SCRM 私域触达必须设置频率上限、退订/免打扰与防骚扰回执，禁止无限群发。"
+    fix_hint: "在 business_rules 中规定每日触达上限、拒收/退订名单同步及触达冷却期。"
+
+  - id: "DOM-SCRM-02"
+    domain: "scrm"
+    severity: "P0"
+    trigger_keywords: ["群发", "自动回复", "群聊"]
+    check_type: "require_guardrail_terms"
+    required_any: ["频控", "内容审核", "举报", "退订", "人工接管"]
+    description: "群发与自动回复场景必须有反骚扰频控、内容安全拦截与人工接管兜底。"
+    fix_hint: "补充群发频控/冷却期、敏感词与内容审核，并提供退订与人工接管升级路径。"
+
+  - id: "DOM-3P-01"
+    domain: "thirdparty"
+    severity: "P0"
+    trigger_keywords: ["第三方", "开放平台", "Webhook", "回调地址"]
+    check_type: "require_guardrail_terms"
+    required_any: ["验签", "签名", "幂等", "重试"]
+    description: "第三方开放平台/API 对接必须明确回调验签、幂等重入与失败重试机制。"
+    fix_hint: "在接口契约中补充回调签名校验、幂等键、指数退避重试与死信重放。"
+
+  - id: "DOM-3P-02"
+    domain: "thirdparty"
+    severity: "P1"
+    trigger_keywords: ["第三方API", "开放接口", "接口对接"]
+    check_type: "require_guardrail_terms"
+    required_any: ["限流", "超时", "重试", "熔断", "降级"]
+    description: "第三方接口对接必须明确限流、超时、重试、熔断降级与外部调用不进本地事务。"
+    fix_hint: "把外部 HTTP 调用移出本地事务，补充超时/重试上限、熔断降级与本地消息表补偿。"
+
+  - id: "DOM-CB-01"
+    domain: "cross_border"
+    severity: "P0"
+    trigger_keywords: ["跨境", "锁汇", "多币种", "汇率"]
+    check_type: "require_guardrail_terms"
+    required_any: ["汇率快照", "锁定汇率", "锁汇", "汇率锁定", "汇兑尾差"]
+    description: "跨境电商与多币种场景必须锁定下单汇率快照并明确汇兑损益/尾差归属。"
+    fix_hint: "在订单快照保存锁定汇率与时间；明确汇兑损益和 0.01 元尾差承担方。"
+
+  - id: "DOM-CB-02"
+    domain: "cross_border"
+    severity: "P0"
+    trigger_keywords: ["清关", "报关", "海关"]
+    check_type: "require_guardrail_terms"
+    required_any: ["三单对碰", "三单匹配", "实名", "年度额度", "清关回执"]
+    description: "跨境清关场景必须补齐订单-支付-运单三单对碰、实名一致性与个人年度额度核验。"
+    fix_hint: "补充清关回执状态机、三单对碰失败回退与个人年度额度校验。"
+
+  - id: "DOM-SCM-01"
+    domain: "supply_chain"
+    severity: "P0"
+    trigger_keywords: ["FEFO", "批次", "临期", "批号"]
+    check_type: "require_guardrail_terms"
+    required_any: ["FEFO", "先到期先出", "最早到期", "效期锁定", "效期优先"]
+    description: "供应链批次效期场景必须采用 FEFO 先到期先出、锁定临期批次并明确过期处置。"
+    fix_hint: "补充批次效期字段、FEFO 分配算法、临期预警与过期批次冻结规则。"
+
+  - id: "DOM-SCM-02"
+    domain: "supply_chain"
+    severity: "P0"
+    trigger_keywords: ["三单匹配", "三单对碰"]
+    check_type: "require_guardrail_terms"
+    required_any: ["采购订单", "入库单", "发票", "核对", "差额"]
+    description: "供应链三单匹配场景必须明确采购订单、入库单与发票的数量/金额核对及差额处理。"
+    fix_hint: "在 business_rules 写清三单匹配公式、容差、差额红冲与禁止付款条件。"
+
+  - id: "DOM-B2B-01"
+    domain: "b2b_distribution"
+    severity: "P0"
+    trigger_keywords: ["经销商", "信用额度", "账期", "分销"]
+    check_type: "require_guardrail_terms"
+    required_any: ["前置占用", "预占", "额度冻结", "信用冻结", "可用额度"]
+    description: "B2B 经销信用下单必须前置校验/冻结信用额度，逾期自动锁单且退货重算返利。"
+    fix_hint: "在 business_rules 写明可用额度公式、下单前预占/冻结与逾期锁单触发条件。"
+
+  - id: "DOM-B2B-02"
+    domain: "b2b_distribution"
+    severity: "P1"
+    trigger_keywords: ["返利", "阶梯价", "一客一价"]
+    check_type: "require_guardrail_terms"
+    required_any: ["价格优先级", "返利", "阶梯", "冲回", "达成额"]
+    description: "B2B 价格体系与返利必须明确价格优先级、阶梯门槛与退货后的返利冲回口径。"
+    fix_hint: "补充特批价>协议价>阶梯价>目录价的优先级及退货净额重算规则。"
+
+  - id: "DOM-HRM-01"
+    domain: "oa_hrm"
+    severity: "P0"
+    trigger_keywords: ["离职", "空审批人", "离职申请"]
+    check_type: "require_guardrail_terms"
+    required_any: ["兜底", "转交", "代理审批", "backup_approver", "空审批人"]
+    description: "OA/HRM 离职审批必须有空审批人兜底转交或明确备份审批人，禁止流程空转。"
+    fix_hint: "在 roles/state_machines 中补充 backup_approver_id 与离职/停用时的自动转交流程。"
+
+  - id: "DOM-HRM-02"
+    domain: "oa_hrm"
+    severity: "P1"
+    trigger_keywords: ["审批流", "审批流程"]
+    secondary_keywords: ["版本", "快照"]
+    check_type: "require_guardrail_terms"
+    required_any: ["版本快照", "流程版本", "version", "快照"]
+    description: "审批流程必须冻结发起时的流程版本快照，避免流程定义修改污染在途审批。"
+    fix_hint: "为审批实例记录 process_version，流程变更只对新实例生效，在途实例按快照走完。"
+
+  - id: "DOM-BI-01"
+    domain: "data_bi"
+    severity: "P0"
+    trigger_keywords: ["BI", "数据权限", "看板", "数据集"]
+    check_type: "require_guardrail_terms"
+    required_any: ["行级", "列级", "行列级", "tenant_id", "租户"]
+    description: "数据平台与 BI 必须定义行列级权限、租户隔离与敏感字段脱敏。"
+    fix_hint: "为数据对象补充 tenant_id 与 row/column ACL 策略，查询前强制注入权限过滤。"
+
+  - id: "DOM-BI-02"
+    domain: "data_bi"
+    severity: "P0"
+    trigger_keywords: ["导出", "下载"]
+    secondary_keywords: ["数据", "报表", "看板", "数据集"]
+    check_type: "require_guardrail_terms"
+    required_any: ["水印", "审计", "审批", "脱敏"]
+    description: "BI 数据导出/下载必须脱敏、加水印并记录审批与审计日志。"
+    fix_hint: "补充导出审批、动态水印、脱敏列策略与不可篡改导出审计记录。"
+
+  - id: "DOM-IND-01"
+    domain: "industrial"
+    severity: "P0"
+    trigger_keywords: ["MES", "生产工单", "批次追溯", "工序报工"]
+    check_type: "require_guardrail_terms"
+    required_any: ["批次", "SN", "扫码", "追溯", "工序"]
+    description: "工业制造 MES 生产工单必须支持批次/SN 双向追溯、工序防跳站与物料平衡。"
+    fix_hint: "补充 Lot/SN 绑定、工序报工校验与来料批次正反向追溯链。"
+
+  - id: "DOM-IND-02"
+    domain: "industrial"
+    severity: "P1"
+    trigger_keywords: ["质检", "工序报工"]
+    check_type: "require_guardrail_terms"
+    required_any: ["首件", "巡检", "点检", "检验", "MRB"]
+    description: "制造质检必须定义首件检验、巡检与不合格品 MRB 评审返工/报废流程。"
+    fix_hint: "在标准流程与状态机中加入首件检验、巡检抽检和 MRB 隔离处置节点。"
+
+  - id: "DOM-CONS-01"
+    domain: "consumer"
+    severity: "P0"
+    trigger_keywords: ["隐私", "个人信息", "账号注销"]
+    check_type: "require_guardrail_terms"
+    required_any: ["用户同意", "最小必要", "隐私指引", "个人数据"]
+    description: "C 端隐私与注销场景必须明确用户主动同意、最小必要采集与云端个人数据清除闭环。"
+    fix_hint: "先授权后采集并保留同意记录；提供独立注销入口、冷静期与云端数据清除审计。"
+
+  - id: "DOM-CONS-02"
+    domain: "consumer"
+    severity: "P0"
+    trigger_keywords: ["UGC", "评论", "发帖"]
+    check_type: "require_guardrail_terms"
+    required_any: ["内容安全", "机审", "审核", "举报", "拉黑"]
+    description: "C 端 UGC 内容必须经过内容安全机审并提供举报、拉黑与下架处置。"
+    fix_hint: "补充文本/图片机审、违规拦截、举报与申诉处理链路。"
+
+  - id: "DOM-CONS-03"
+    domain: "consumer"
+    severity: "P0"
+    trigger_keywords: ["虚拟支付", "内购", "IAP"]
+    check_type: "require_guardrail_terms"
+    required_any: ["IAP", "苹果内购", "退订", "自动续费", "平台规则"]
+    description: "C 端虚拟支付/内购必须遵守平台内购规则，自动续费须明示并给出退订路径。"
+    fix_hint: "补充 iOS IAP、续费金额/周期告知、退订入口及退款申诉路径。"
+
+  - id: "DOM-CONS-04"
+    domain: "consumer"
+    severity: "P1"
+    trigger_keywords: ["订阅消息", "推送", "提醒"]
+    check_type: "require_guardrail_terms"
+    required_any: ["频控", "退订", "授权", "免打扰"]
+    description: "C 端推送/订阅消息必须有授权前置、频率控制与退订免打扰入口。"
+    fix_hint: "使用一次性订阅授权，设置每日触达上限并提供一键退订/免打扰。"

@@ -1,4 +1,4 @@
-﻿# PM-OS 3.3 Windows 一键安装脚本（PowerShell）
+﻿# PM-OS 3.4 Windows 一键安装脚本（PowerShell）
 # 用法：
 #   irm https://raw.githubusercontent.com/eltonliz/pm-os/main/install.ps1 | iex
 #   .\install.ps1 [-All] [-DryRun] [-Uninstall]
@@ -26,6 +26,7 @@ $PmOsSkills = @(
     "pm-discover",
     "pm-domain-learn",
     "pm-handoff",
+    "pm-launch",
     "pm-memory",
     "pm-pitfalls",
     "pm-plan",
@@ -42,6 +43,7 @@ $PmOsCommands = @(
     "pm-change.md",
     "pm-handoff.md",
     "pm-learn.md",
+    "pm-launch.md",
     "pm-pitfalls.md",
     "pm-prd.md",
     "pm-prototype.md",
@@ -73,7 +75,7 @@ $Targets = @(
 )
 
 if ($Uninstall) {
-    Write-Host "🧹 正在卸载 PM-OS 3.3 已安装的 Skills / Commands / Subagents..."
+    Write-Host "🧹 正在卸载 PM-OS 3.4 已安装的 Skills / Commands / Subagents..."
     foreach ($t in $Targets) {
         if (Test-Path $t.Path) {
             if ($DryRun) {
@@ -103,6 +105,15 @@ if ($Uninstall) {
             } else {
                 Remove-Item -Force $ep
             }
+        }
+    }
+    $UpdaterDir = Join-Path $HOME ".pm-os-updater"
+    if (Test-Path $UpdaterDir) {
+        if ($DryRun) {
+            Write-Host "   [dry-run] 将删除 $UpdaterDir"
+        } else {
+            Remove-Item -Recurse -Force $UpdaterDir
+            Write-Host "   ✅ 已清理 $UpdaterDir"
         }
     }
     Write-Host "🎉 卸载完成。"
@@ -145,7 +156,7 @@ try {
         throw "未在 $SrcSkills 中找到任何 pm-* Skill"
     }
 
-    Write-Host "`n🚀 正在安装 PM-OS 3.3 跨端核心套件 ($($SkillDirs.Count) Skills；Claude Code 同步 Commands + Subagents)..."
+    Write-Host "`n🚀 正在安装 PM-OS 3.4 跨端核心套件 ($($SkillDirs.Count) Skills；Claude Code 同步 Commands + Subagents)..."
     foreach ($t in $Targets) {
         $Parent = Split-Path -Parent $t.Path
         if (-not $All -and -not $t.Always -and -not (Test-Path $Parent)) {
@@ -163,6 +174,18 @@ try {
             Copy-Item -Recurse -Force $sd.FullName $Dst
             Get-ChildItem -Path $Dst -Recurse -Force -Include ".DS_Store","__pycache__" -ErrorAction SilentlyContinue |
                 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        # 跨端安装不含仓库根 scripts/，把避坑引擎复制进 skill 内部供 spec_lint / pm-pitfalls 定位。
+        $PitfallEngineSrc = Join-Path (Join-Path $SrcRoot "scripts") "pitfall_engine.py"
+        if (Test-Path $PitfallEngineSrc) {
+            foreach ($ps in @("pm-prd", "pm-pitfalls")) {
+                $PsSkillDir = Join-Path $t.Path $ps
+                if (Test-Path $PsSkillDir) {
+                    $PsScripts = Join-Path $PsSkillDir "scripts"
+                    New-Item -ItemType Directory -Path $PsScripts -Force | Out-Null
+                    Copy-Item -Force $PitfallEngineSrc (Join-Path $PsScripts "pitfall_engine.py")
+                }
+            }
         }
         Write-Host "   ✅ $($t.Label) -> $($t.Path) ($($SkillDirs.Count) skills)"
     }
@@ -208,6 +231,31 @@ try {
                     Write-Host "   ✅ Claude Code Subagents -> $DstAgents ($($AgentFiles.Count) reviewers)"
                 }
             }
+        }
+    }
+
+    $UpdaterSrc = Join-Path (Join-Path $SrcRoot "scripts") "pm_os_update.py"
+    if (Test-Path $UpdaterSrc) {
+        $UpdaterDir = Join-Path $HOME ".pm-os-updater"
+        if ($DryRun) {
+            Write-Host "   [dry-run] 自更新器 -> $UpdaterDir"
+        } else {
+            New-Item -ItemType Directory -Path $UpdaterDir -Force | Out-Null
+            Copy-Item -Force $UpdaterSrc (Join-Path $UpdaterDir "pm_os_update.py")
+            $VersionSrc = Join-Path $SrcRoot "VERSION"
+            if (Test-Path $VersionSrc) {
+                Copy-Item -Force $VersionSrc (Join-Path $UpdaterDir "VERSION")
+            }
+            if ($AutoUpdate) {
+                $Py = if (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" } elseif (Get-Command python -ErrorAction SilentlyContinue) { "python" } else { $null }
+                if ($Py) {
+                    & $Py (Join-Path $UpdaterDir "pm_os_update.py") --enable-auto
+                    if ($LASTEXITCODE -ne 0) { Write-Warning "自动更新策略写入失败（exit=$LASTEXITCODE），可稍后运行 pm_os_update.py --enable-auto 重试。" }
+                } else {
+                    Write-Warning "未找到 Python，无法写入自动更新策略。"
+                }
+            }
+            Write-Host "   ✅ 自更新器 -> $UpdaterDir"
         }
     }
 

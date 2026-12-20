@@ -119,6 +119,8 @@ domain:
     description: "支付清算核心状态机"
     state_machines:
       - entity: "订单"
+        initial: "待支付"
+        terminals: ["已完成"]
         states: ["待支付","已支付","待配送","配送中","已送达","已完成"]
         transitions:
           - { from: "待支付", to: "已支付", trigger: "支付成功", operator: "系统", precondition: "支付单成功", postaction: "通知履约" }
@@ -127,17 +129,22 @@ domain:
           - { from: "配送中", to: "已送达", trigger: "确认送达", operator: "骑手", postaction: "履约完成" }
           - { from: "已送达", to: "已完成", trigger: "清分完成", operator: "系统", postaction: "触发结算" }
       - entity: "支付单"
+        initial: "支付请求中"
+        terminals: ["支付成功","支付失败"]
         states: ["支付请求中","支付成功","支付失败"]
         transitions:
           - { from: "支付请求中", to: "支付成功", trigger: "渠道返回成功", operator: "系统", precondition: "验证通过", postaction: "核销优惠券" }
           - { from: "支付请求中", to: "支付失败", trigger: "渠道返回失败", operator: "系统", postaction: "通知用户" }
       - entity: "网联清算额度"
-        states: ["初始","实时清算中","结算场次","结算完成"]
+        initial: "初始"
+        terminals: ["已停用"]
+        states: ["初始","实时清算中","结算场次","结算完成","已停用"]
         transitions:
           - { from: "初始", to: "实时清算中", trigger: "收付指令", operator: "网联", precondition: "映射额度存在", postaction: "实时轧差更新可用额度" }
           - { from: "实时清算中", to: "结算场次", trigger: "9:00/15:00", operator: "网联", precondition: "结算场次到达", postaction: "提交央行即时转账" }
           - { from: "结算场次", to: "结算完成", trigger: "央行SAPS处理", operator: "央行", precondition: "备付金充足", postaction: "更新映射额度" }
           - { from: "结算完成", to: "实时清算中", trigger: "进入下一场次", operator: "系统", postaction: "收付净额归零" }
+          - { from: "结算完成", to: "已停用", trigger: "清算机构退出或额度停用", operator: "网联", precondition: "业务终止审批通过", postaction: "停止实时清算并冻结额度" }
 
   # ===== Part3: 业务信息流 =====
   part3_info_flow:

@@ -471,7 +471,7 @@ state_machines:
       - name: "退款失败"
         description: "退款失败"
         is_initial: false
-        is_final: true
+        is_final: false
     transitions:
       - from: "待退款"
         to: "退款中"
@@ -552,6 +552,12 @@ state_machines:
         actor: "系统"
         pre_condition: "资金划拨成功"
         post_action: "关闭清算批次"
+      - from: "待结算"
+        to: "已关闭"
+        trigger: "清算差异人工确认取消或批次关闭"
+        actor: "财务/清算运营"
+        pre_condition: "存在无法自动平账的差错且负责人确认关闭"
+        post_action: "记录关闭原因并退出本批次待结算"
 
   # 结算单状态机
   settlement_order:

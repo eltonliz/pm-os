@@ -1,31 +1,39 @@
 # ============================================
-# PM-OS PRD 六类核心图表与矢量绘图规范
+# PM-OS PRD 七类核心图表与矢量绘图规范（DIAG-00 ~ DIAG-06）
 # ============================================
-version: "4.0.0"
+version: "3.4.0"
 
 default_renderer:
   primary_skill: "diagram-design"
   output_dir: "docs/02-prd/diagrams/"
-  fallback: "Mermaid（由 spec_to_prd.py 确定性编译 5 类完整源码，既可离线渲染，也可作为 diagram-design 的结构化输入）"
+  fallback: "Mermaid（由 spec_to_prd.py 确定性编译 7 类完整源码，既可离线渲染，也可作为 diagram-design 的结构化输入）"
 
-five_required_diagrams:
+seven_required_diagrams:
+  - id: "DIAG-00"
+    name: "核心业务闭环流程图"
+    diagram_design_type: "Flowchart / Business Loop"
+    purpose: "头号主图：呈现核心主链路、菱形判断分支、异常回退与下游承接闭环"
   - id: "DIAG-01"
     name: "业务功能树与页面总账视图"
     diagram_design_type: "Tree / Story Map / Sitemap"
     purpose: "明确 L1 业务域 → L2 模块分组 → L3 标准页面完整清单，杜绝功能漏项与页面孤岛"
   - id: "DIAG-02"
-    name: "端到端跨角色业务泳道流程图"
+    name: "跨角色职责与业务泳道图"
     diagram_design_type: "Swimlane / Flowchart"
     purpose: "展示业务主闭环与逆向异常流（含前置校验、异步补偿与人工兜底）"
   - id: "DIAG-03"
-    name: "系统边界与同步/异步数据流架构图"
+    name: "核心业务交互时序图"
+    diagram_design_type: "Sequence Diagram"
+    purpose: "呈现发起人 → 前端 → 核心服务 → 数据账本 → 外部协同的交互先后顺序与异常补偿"
+  - id: "DIAG-04"
+    name: "系统边界与数据流架构图"
     diagram_design_type: "Architecture / Data Flow"
     purpose: "标清交互端、核心服务、本地事务表、异步 MQ 与外部系统集成边界"
-  - id: "DIAG-04"
+  - id: "DIAG-05"
     name: "核心实体 ER 与主子表关系图"
     diagram_design_type: "ER / Data Model"
     purpose: "标清主单据、明细子表（Line Items）、PK/UK 与 1:N 外键关联基数"
-  - id: "DIAG-05"
+  - id: "DIAG-06"
     name: "核心实体状态机与正逆流转图"
     diagram_design_type: "State Machine"
     purpose: "覆盖 initial、normal、intermediate（含超时规则）、warning 与 terminal 终态"

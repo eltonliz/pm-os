@@ -7,12 +7,17 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 
 > 核心铁律：**原型不是“贴满测试浮标的框架展板”，而是双击即可打开、数据真实联动、业务人员一眼能用的高保真迷你产品内核。**
 
+## 0. 启动检查与出口门禁
+
+- **启动检查**：施工前运行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage prototype --brief`，并读取 `docs/04-ux/UX交互设计规范-v1.0.md` 与当前 `*.spec.yaml`；不得静默跳过避坑红线。
+- **出口门禁**：原型通过 `spec_lint.py --prototype-dir` 全量 `PROTO-*` 门禁后，增量同步 `docs/99-memory/MEMORY.md`（≤200 行，新决策覆写旧决策）与 `docs/99-memory/daily/<YYYY-MM-DD>.md`，写清下一步验收入口。
+
 ## 1. 技术栈选型（默认单文件零构建，可选 React / Vue / 全栈）
 
-1. **优先直连 Spec-IR 状态机**：若存在 `*.spec.yaml`，先执行 `../pm-prd/scripts/spec_to_prd.py <spec> -o docs/02-prd/<需求名>-PRD.md --ts-out prototype/src/spec-generated.ts`，将提取的 `STATE_MACHINES` 与规则条款同步注入原型（严禁手写与 PRD 脱节的假状态）。
+1. **优先直连 Spec-IR 状态机**：若存在 `*.spec.yaml`，先执行 `../pm-prd/scripts/spec_to_prd.py <spec> -o docs/02-prd/PRD-<需求名>-v1.0.md --ts-out prototype/src/spec-generated.ts --js-out prototype/spec-bundle.js`（默认单文件 HTML 也可用 `--inject-html prototype/index.html` 注入 `window.__PM_OS_SPEC__` 同源载荷），将提取的 `STATE_MACHINES` 与规则条款同步注入原型（严禁手写与 PRD 脱节的假状态）。
 2. **默认推荐栈：`html-singlefile`（零构建单文件双端骨架，首选）**：
    - **B 端桌面工作台**：基于 `assets/html-starter/prototype-shell.html`（及规范 `assets/html-starter/ENGINE-GUIDE.md`）生成 `prototype/index.html`——`64px` 顶栏（Omnibox、多端切换器、Scope 隔离、待办角标、**「流程图」大画布入口**、**「需求注释」抽屉开关**、RBAC 角色切换）+ `248px` 左侧 3 级菜单树 + 多页签面包屑 + 高密度表格 + 单据双向溯源。
-   - **C 端小程序 / H5 / App**：基于 `assets/html-starter/mobile-shell.html` 生成 `prototype/index.html`——**壳内外严格隔离**：手机壳（392px）内 100% 只放终端用户真实界面（严禁塞入业务蓝图、重置演示数据或拍板风险提示）；壳外顶栏平铺 **`功能树` / `流程图` / `需求注释`** + `更多`（导出文档、范围边界、重置数据），壳外左侧默认提供可折叠 **「功能树 / 页面地图」** 一键直达全量页面，点「流程图」在**壳外全宽可缩放画布**展示 7 类 SVG（默认首显 `00-DIAG-00-核心业务闭环流程图.svg`）。
+   - **C 端小程序 / H5 / App**：基于 `assets/html-starter/mobile-shell.html` 生成 `prototype/index.html`——**壳内外严格隔离**：手机壳（392px）内 100% 只放终端用户真实界面（严禁塞入业务蓝图、重置演示数据或拍板风险提示）；壳外顶栏平铺 **`功能树` / `流程图` / `需求注释`** + `更多`（导出文档、范围边界、重置数据），**C 端 `accepted_risks` 统一只在壳外顶栏「更多 → 范围与边界」弹窗展示**，壳外左侧默认提供可折叠 **「功能树 / 页面地图」** 一键直达全量页面，点「流程图」在**壳外全宽可缩放画布**展示 7 类 SVG（默认首显 `00-DIAG-00-核心业务闭环流程图.svg`）。
    - **双击 `file://` 直接可用**，零 ES Module / CORS 白屏，自带 `localStorage` 持久化。
    - **产品人话版「需求注释」抽屉（5 通用 + 1 按需）**：统一改名为「需求注释」（不再叫“规格说明”），按「页面定位与默认态 / 字段与数据来源 / 操作与交互规范（含联动影响）/ 业务规则与状态流转 / 异常场景与兜底 / 可见范围与权限（仅多角色展示）」组织；**空项自动隐藏绝不写 `—`**，**严禁出现 `onclick`、`UC-xxx`、`openid`、`ERR_*`、`deleted_undo`、`拍板点 ①`、`盲区扫描` 等技术或过程黑话**（英文字段与错误码统一沉到 Stage 6 研发交接包）。
    - **两阶段施工与视觉精修分离（防第一版界面粗糙）**：按「**Pass 1 骨架 + 五层业务闭环施工**（先跑通全量页面、上下游承接、真 CRUD 与 `spec_lint` 门禁）→ **Pass 2 独立 `ui-ux-pro-max` 视觉精修**（专注 Design Token、线性 SVG 图标、留白层级、移动端触控区与窄屏适配）」分两轮落地，严禁把复杂业务逻辑与精细视觉揉在一次生成里敷衍了事。

@@ -205,6 +205,17 @@
   </div>
 </div>
 
+<!-- 壳外「更多 → 范围与边界」弹窗：展示 SCOPE_BOUNDARIES 与 accepted_risks -->
+<div class="flow-mask hidden" id="scope-modal" onclick="if(event.target===this)closeScopeModal()">
+  <div class="flow-box" style="height:auto;max-height:86vh;">
+    <div class="flow-head">
+      <strong style="font-size:15px;">本期范围与边界说明</strong>
+      <button class="tbtn" onclick="closeScopeModal()">关闭 ✕</button>
+    </div>
+    <div class="note-body" id="scope-body"></div>
+  </div>
+</div>
+
 <div class="toast-box hidden" id="toast-box"></div>
 
 <script>
@@ -231,11 +242,13 @@
 
   // 2. 顶部「流程图」大画布视图列表（默认首个为核心业务闭环流程图）
   const FLOW_DIAGRAMS = [
-    { id: 'DIAG-00', label: '核心业务流程图', src: './diagrams/00-DIAG-00-核心业务闭环流程图.svg' },
-    { id: 'DIAG-01', label: '业务功能树', src: './diagrams/01-DIAG-01-业务功能树与页面总账.svg' },
-    { id: 'DIAG-06', label: '状态流转图', src: './diagrams/06-DIAG-06-核心实体状态机与正逆流转图.svg' },
-    { id: 'DIAG-03', label: '交互时序图', src: './diagrams/03-DIAG-03-核心业务交互时序图.svg' },
-    { id: 'DIAG-05', label: '数据关系图', src: './diagrams/05-DIAG-05-核心实体ER与主子表关系图.svg' },
+    { id: 'DIAG-00', label: '核心业务闭环流程图', src: './diagrams/00-DIAG-00-核心业务闭环流程图.svg', altSrc: '../docs/02-prd/diagrams/00-DIAG-00-核心业务闭环流程图.svg' },
+    { id: 'DIAG-01', label: '业务功能树与页面总账', src: './diagrams/01-DIAG-01-业务功能树与页面总账.svg', altSrc: '../docs/02-prd/diagrams/01-DIAG-01-业务功能树与页面总账.svg' },
+    { id: 'DIAG-02', label: '跨角色职责与业务泳道图', src: './diagrams/02-DIAG-02-端到端跨角色业务泳道流程图.svg', altSrc: '../docs/02-prd/diagrams/02-DIAG-02-端到端跨角色业务泳道流程图.svg' },
+    { id: 'DIAG-03', label: '核心业务交互时序图', src: './diagrams/03-DIAG-03-核心业务交互时序图.svg', altSrc: '../docs/02-prd/diagrams/03-DIAG-03-核心业务交互时序图.svg' },
+    { id: 'DIAG-04', label: '系统边界与数据流架构图', src: './diagrams/04-DIAG-04-系统边界与数据流架构图.svg', altSrc: '../docs/02-prd/diagrams/04-DIAG-04-系统边界与数据流架构图.svg' },
+    { id: 'DIAG-05', label: '核心实体 ER 与主子表关系图', src: './diagrams/05-DIAG-05-核心实体ER与主子表关系图.svg', altSrc: '../docs/02-prd/diagrams/05-DIAG-05-核心实体ER与主子表关系图.svg' },
+    { id: 'DIAG-06', label: '核心实体状态机与正逆流转图', src: './diagrams/06-DIAG-06-核心实体状态机与正逆流转图.svg', altSrc: '../docs/02-prd/diagrams/06-DIAG-06-核心实体状态机与正逆流转图.svg' },
   ];
 
   // 3. 产品人话版「需求注释」（严禁技术黑话、空占位符 — 与工作流过程话术）
@@ -288,7 +301,28 @@
     { item: '示例范围边界', desc: '本期聚焦核心主链路闭环，其余扩展能力规划在后续版本迭代。' },
   ];
 
-  const state = { page: 'home', treeOpen: true, noteOpen: true, noteWide: false, noteTab: 'overview', flowId: 'DIAG-00', flowZoom: 1 };
+  let ACCEPTED_RISKS = [];
+  try {
+    if (Array.isArray(window.__PM_OS_ACCEPTED_RISKS__)) ACCEPTED_RISKS = window.__PM_OS_ACCEPTED_RISKS__;
+    else if (window.__PM_OS_SPEC__ && Array.isArray(window.__PM_OS_SPEC__.acceptedRisks)) ACCEPTED_RISKS = window.__PM_OS_SPEC__.acceptedRisks;
+  } catch (e) { ACCEPTED_RISKS = []; }
+
+  const DEFAULT_STATE = {
+    page: 'home', treeOpen: true, noteOpen: true, noteWide: false, noteTab: 'overview',
+    flowId: 'DIAG-00', flowZoom: 1, seq: 1,
+    records: [{ id: 'REC-001', title: '示例记录', status: '待处理', createdAt: '2026-12-20' }],
+  };
+  function loadSavedState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  const state = Object.assign({}, DEFAULT_STATE, loadSavedState() || {});
+  if (!Array.isArray(state.records) || !state.records.length) state.records = DEFAULT_STATE.records.slice();
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
   function showToast(msg) {
@@ -302,6 +336,7 @@
   function navigateTo(pageId) {
     if (!PRD_PAGE_SPECS[pageId]) pageId = 'home';
     state.page = pageId;
+    saveState();
     render();
   }
 
@@ -342,6 +377,24 @@
     document.getElementById('flow-zoom-lbl').textContent = `${Math.round(state.flowZoom * 100)}%`;
     document.getElementById('flow-stage').style.transform = `scale(${state.flowZoom})`;
   }
+  function diagramFallbackSvg(label) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="260" viewBox="0 0 960 260"><rect width="960" height="260" fill="#ffffff"/><rect x="20" y="20" width="920" height="220" rx="16" fill="#f8fafc" stroke="#93c5fd"/><text x="480" y="118" text-anchor="middle" font-size="22" fill="#1e3a8a">${label}</text><text x="480" y="158" text-anchor="middle" font-size="14" fill="#64748b">离线内联 SVG 兜底：未找到图文件，请运行 spec_to_prd.py 生成</text></svg>`;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  function handleDiagramError() {
+    const img = document.getElementById('flow-diagram-img');
+    if (!img) return;
+    const cur = FLOW_DIAGRAMS.find((d) => d.id === state.flowId) || FLOW_DIAGRAMS[0];
+    const srcs = [cur.src, cur.altSrc].filter(Boolean);
+    const next = Number(img.dataset.fallbackIndex || 0) + 1;
+    if (next < srcs.length) {
+      img.dataset.fallbackIndex = String(next);
+      img.src = srcs[next];
+      return;
+    }
+    img.onerror = null;
+    img.src = diagramFallbackSvg(esc(cur.label));
+  }
   function renderFlowViewer() {
     document.getElementById('flow-tabs').innerHTML = FLOW_DIAGRAMS.map((d) =>
       `<button class="tbtn ${state.flowId === d.id ? 'active' : ''}" onclick="state.flowId='${d.id}';renderFlowViewer()">${esc(d.label)}</button>`
@@ -349,7 +402,7 @@
     const cur = FLOW_DIAGRAMS.find((d) => d.id === state.flowId) || FLOW_DIAGRAMS[0];
     document.getElementById('flow-zoom-lbl').textContent = `${Math.round(state.flowZoom * 100)}%`;
     document.getElementById('flow-stage').style.transform = `scale(${state.flowZoom})`;
-    document.getElementById('flow-stage').innerHTML = `<img src="${esc(cur.src)}" alt="${esc(cur.label)}" onerror="this.outerHTML='<div style=padding:32px;color:#64748B>未检测到矢量图文件：${esc(cur.src)}，请运行 spec_to_prd.py 生成后放入 prototype/diagrams/。</div>'" />`;
+    document.getElementById('flow-stage').innerHTML = `<img id="flow-diagram-img" src="${esc(cur.src)}" alt="${esc(cur.label)}" data-fallback-index="0" onerror="handleDiagramError()" />`;
   }
 
   function renderTree() {
@@ -431,8 +484,57 @@
     document.getElementById('note-body').innerHTML = html;
   }
 
+  const RECORD_NEXT = { '待处理': '处理中', '处理中': '已完成' };
+  function submitRecord() {
+    const input = document.getElementById('record-title');
+    const title = String(input && input.value || '').trim();
+    if (!title) { showToast('请填写记录标题'); return; }
+    if (title.length > 40) { showToast('记录标题最多 40 个字符'); return; }
+    state.seq = Number(state.seq || 0) + 1;
+    state.records.unshift({ id: `REC-${String(state.seq).padStart(3, '0')}`, title, status: '待处理', createdAt: new Date().toISOString().slice(0, 10) });
+    saveState();
+    render();
+    showToast('记录已提交，当前状态：待处理');
+  }
+  function advanceRecord(id) {
+    const rec = (state.records || []).find((r) => r.id === id);
+    if (!rec) return;
+    const next = RECORD_NEXT[rec.status];
+    if (!next) { showToast('该记录已结束，不能继续流转'); return; }
+    rec.status = next;
+    saveState();
+    render();
+    showToast(`记录状态已流转为：${next}`);
+  }
+  function cancelRecord(id) {
+    const rec = (state.records || []).find((r) => r.id === id);
+    if (!rec) return;
+    if (rec.status === '已完成') { showToast('已完成记录不可撤销'); return; }
+    rec.status = '已撤销';
+    saveState();
+    render();
+    showToast('记录已撤销，状态为：已撤销');
+  }
+
   function renderPhone() {
     const sp = PRD_PAGE_SPECS[state.page] || { title: '首页' };
+    const recordHtml = (state.records || []).map((r) => {
+      const next = RECORD_NEXT[r.status];
+      const action = next
+        ? `<button class="tbtn" onclick="advanceRecord('${esc(r.id)}')">${next === '处理中' ? '开始处理' : '完成'}</button>`
+        : '';
+      const cancel = (r.status !== '已完成' && r.status !== '已撤销')
+        ? `<button class="tbtn" onclick="cancelRecord('${esc(r.id)}')">撤销</button>`
+        : '';
+      return `<div class="ncard"><div style="display:flex;justify-content:space-between;gap:6px;"><b>${esc(r.id)} · ${esc(r.title)}</b><span>${esc(r.status)}</span></div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">${action}${cancel}</div></div>`;
+    }).join('') || '<div class="ncard soft">暂无记录，请在上方提交第一条记录。</div>';
+    const formHtml = state.page === 'home' ? `
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:6px;">新增记录（最小表单校验示例）</div>
+        <input id="record-title" aria-label="记录标题" placeholder="请输入记录标题（必填，最多 40 字）"
+          style="width:100%;height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;margin-bottom:8px;" />
+        <button class="pbtn" data-uc="UC-001" data-uc-action="UC-001" onclick="submitRecord()">提交记录</button>
+      </div>` : '';
     document.getElementById('phone-body').innerHTML = `
       <div style="padding:10px 2px 12px;font-size:20px;font-weight:800;">${esc(sp.title)}</div>
       <div class="card">
@@ -440,6 +542,11 @@
         <button class="pbtn" data-uc="UC-001" data-uc-action="UC-001" onclick="navigateTo('${state.page === 'home' ? 'detail' : 'home'}')">
           ${state.page === 'home' ? '体验主业务流转' : '返回首页概览'}
         </button>
+      </div>
+      ${formHtml}
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:6px;">状态流转示例</div>
+        ${recordHtml}
       </div>`;
     document.getElementById('tabbar').innerHTML = [
       { id: 'home', label: '首页' },
@@ -458,10 +565,19 @@
     showToast('已导出需求注释 Markdown');
   }
   function openScopeModal() {
-    showToast(SCOPE_BOUNDARIES.map((x) => `${x.item}：${x.desc}`).join('；'));
+    const boundaryHtml = SCOPE_BOUNDARIES.map((x) => `<div class="ncard soft"><b>${esc(x.item)}</b><div>${esc(x.desc)}</div></div>`).join('');
+    const riskHtml = ACCEPTED_RISKS.length
+      ? ACCEPTED_RISKS.map((r) => `<div class="ncard warn"><b>${esc(r.scene || r.id || '已接受风险')}</b><div>用户决定：${esc(r.userDecision || '-')}</div><div>风险：${esc(r.risk || '-')}</div><div>建议：${esc(r.suggestion || '-')}</div></div>`).join('')
+      : '<div class="ncard soft">暂无已接受风险记录</div>';
+    document.getElementById('scope-body').innerHTML = `<div class="sec"><div class="sec-h">范围边界（${SCOPE_BOUNDARIES.length} 项）</div>${boundaryHtml}</div><div class="sec"><div class="sec-h">已接受风险（${ACCEPTED_RISKS.length} 项）</div>${riskHtml}</div>`;
+    document.getElementById('scope-modal').classList.remove('hidden');
   }
+  function closeScopeModal() { document.getElementById('scope-modal').classList.add('hidden'); }
   function resetDemoData() {
-    localStorage.removeItem(STORAGE_KEY);
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    Object.assign(state, JSON.parse(JSON.stringify(DEFAULT_STATE)));
+    saveState();
+    render();
     showToast('已恢复初始演示数据');
   }
 
@@ -470,6 +586,7 @@
     renderPhone();
     if (state.noteOpen) renderNoteDrawer();
   }
+  saveState();
   render();
 </script>
 </body>

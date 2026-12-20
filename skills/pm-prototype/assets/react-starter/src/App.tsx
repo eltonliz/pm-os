@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { UseCaseBadge, UseCaseInspectionProvider } from './components/UseCaseBadge';
 import { PrdDrawer, type PrdPageSpec, type PrdRoleMeta } from './components/PrdDrawer';
@@ -17,13 +17,14 @@ const SYSTEMS: SystemMeta[] = [
 ];
 
 const ROLES: PrdRoleMeta[] = [
-  { id: 'admin', label: '业务管理员', scopeAccess: '全部数据', maskCost: false, allowedPages: ['ALL'] },
-  { id: 'operator', label: '一线业务专员', scopeAccess: '仅本人负责数据', maskCost: true, allowedPages: ['dashboard', 'blueprint', 'orders'] },
+  { id: 'admin', label: '业务管理员', scopeAccess: '全部数据', maskCost: false, allowedPages: ['ALL'], canCreate: true, canReview: true },
+  { id: 'operator', label: '一线业务专员', scopeAccess: '仅本人负责数据', maskCost: true, allowedPages: ['dashboard', 'orders'], canCreate: true, canReview: false, ownerName: '林知夏' },
 ];
 
 const SAMPLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 220" width="820" height="220" style="max-width:100%;height:auto;background:#fff;border-radius:10px;font-family:PingFang SC,sans-serif;"><rect x="0" y="0" width="820" height="220" rx="10" fill="#f8fafc" stroke="#e2e8f0"/><rect x="36" y="84" width="150" height="52" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/><text x="111" y="114" text-anchor="middle" fill="#1e3a8a" font-size="13" font-weight="600">1. 提交业务申请</text><line x1="186" y1="110" x2="244" y2="110" stroke="#2563eb" stroke-width="2"/><rect x="246" y="84" width="150" height="52" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/><text x="321" y="114" text-anchor="middle" fill="#166534" font-size="13" font-weight="600">2. 复核与规则校验</text><line x1="396" y1="110" x2="454" y2="110" stroke="#2563eb" stroke-width="2"/><rect x="456" y="84" width="150" height="52" rx="10" fill="#fefce8" stroke="#ca8a04" stroke-width="1.5"/><text x="531" y="114" text-anchor="middle" fill="#854d0e" font-size="13" font-weight="600">3. 执行与状态流转</text><line x1="606" y1="110" x2="644" y2="110" stroke="#2563eb" stroke-width="2"/><rect x="646" y="84" width="138" height="52" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/><text x="715" y="114" text-anchor="middle" fill="#065f46" font-size="13" font-weight="600">4. 完结归档</text></svg>`;
 
 const SAMPLE_DIAGRAMS: BlueprintDiagramItem[] = [
+  { id: 'diag-00', label: '核心业务闭环流程图', desc: '展示核心业务从发起到完结的端到端闭环与异常回退路径。', svg: SAMPLE_SVG, relatedPageId: 'dashboard', relatedPageLabel: '经营概览' },
   { id: 'diag-01', label: '业务功能树', desc: '展示全局业务模块与页面结构。', svg: SAMPLE_SVG, relatedPageId: 'dashboard', relatedPageLabel: '经营概览' },
   { id: 'diag-02', label: '跨角色泳道流程图', desc: '展示各角色协同节点与逆向补偿路径。', svg: SAMPLE_SVG, relatedPageId: 'orders', relatedPageLabel: '核心单据列表' },
   { id: 'diag-03', label: '核心交互时序图', desc: '展示用户提交、服务校验、落库与回调的先后顺序。', svg: SAMPLE_SVG, relatedPageId: 'orders', relatedPageLabel: '核心单据列表' },
@@ -31,6 +32,8 @@ const SAMPLE_DIAGRAMS: BlueprintDiagramItem[] = [
   { id: 'diag-05', label: '核心实体关系图', desc: '展示核心业务单据与明细主子表关系。', svg: SAMPLE_SVG },
   { id: 'diag-06', label: '状态机流转图', desc: '展示单据正向推进与驳回/撤回逆向路径。', svg: SAMPLE_SVG },
 ];
+
+const STORAGE_KEY = 'PM_OS_REACT_STARTER_V1';
 
 const PAGE_SPECS: Record<string, PrdPageSpec> = {
   dashboard: {
@@ -76,7 +79,7 @@ const PAGE_SPECS: Record<string, PrdPageSpec> = {
     actions: [
       {
         btn: '切换视图标签',
-        trigger: '点击顶部 6 类视图标签',
+        trigger: '点击顶部 7 类视图标签',
         precondition: '任意已登录岗位均可查阅',
         result: '切换并高清渲染对应的中文矢量图，支持缩放浏览',
         nextStep: '点击图上方快捷按钮跳转对应业务操作页',
@@ -84,10 +87,10 @@ const PAGE_SPECS: Record<string, PrdPageSpec> = {
       },
     ],
     sevenStates: [
-      { state: '正常有数据', desc: '默认展示业务功能树矢量图，支持缩放与 6 类视图一键切换。' },
+      { state: '正常有数据', desc: '默认展示核心业务闭环流程图矢量图，支持缩放与 7 类视图一键切换。' },
     ],
-    bizRules: ['视图内容与主需求文档六类矢量图保持完全一致。'],
-    acList: ['6 类核心视图均可清晰渲染并支持放大缩小与重置。'],
+    bizRules: ['视图内容与主需求文档七类矢量图保持完全一致。'],
+    acList: ['7 类核心视图均可清晰渲染并支持放大缩小与重置。'],
   },
   orders: {
     title: '核心单据列表',
@@ -143,33 +146,96 @@ const INITIAL_ROWS = [
   { id: 'DJ-20261203', name: '杭州西湖店双十二复购活动单', owner: '林知夏', status: '已驳回', date: '2026-12-15' },
 ];
 
+const ALL_NAV_ITEMS = [
+  { id: 'dashboard', label: '经营概览' },
+  { id: 'blueprint', label: '全链路业务视图' },
+  { id: 'orders', label: '核心单据列表' },
+];
+
 export default function App() {
+  const saved = useMemo<Record<string, any>>(() => {
+    try {
+      if (typeof window === 'undefined') return {};
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }, []);
   const [activeSystem, setActiveSystem] = useState<string>(SYSTEMS[0].id);
-  const [activePage, setActivePage] = useState<string>('dashboard');
-  const [roleId, setRoleId] = useState<string>(ROLES[0].id);
+  const [activePage, setActivePage] = useState<string>(typeof saved.activePage === 'string' ? saved.activePage : 'dashboard');
+  const [roleId, setRoleId] = useState<string>(ROLES.some((r) => r.id === saved.roleId) ? saved.roleId : ROLES[0].id);
   const [prdOpen, setPrdOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [activeUcId, setActiveUcId] = useState<string | null>(null);
 
-  const [rows, setRows] = useState(INITIAL_ROWS);
+  const [rows, setRows] = useState(Array.isArray(saved.rows) ? saved.rows : INITIAL_ROWS);
+  const [nextSeq, setNextSeq] = useState<number>(typeof saved.nextSeq === 'number' ? saved.nextSeq : INITIAL_ROWS.length + 1);
   const [draftKeyword, setDraftKeyword] = useState('');
   const [draftStatus, setDraftStatus] = useState('');
   const [appliedKeyword, setAppliedKeyword] = useState('');
   const [appliedStatus, setAppliedStatus] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newOwner, setNewOwner] = useState('');
+  const [createError, setCreateError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submitLock = useRef(false);
+  const createTimer = useRef<number | null>(null);
+
+  const currentRole = ROLES.find((r) => r.id === roleId) || ROLES[0];
+  const navItems = useMemo(() => {
+    const allowed = currentRole.allowedPages || [];
+    if (allowed.includes('ALL')) return ALL_NAV_ITEMS;
+    return ALL_NAV_ITEMS.filter((item) => allowed.includes(item.id));
+  }, [roleId]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ activePage, roleId, rows, nextSeq }),
+      );
+    } catch {
+      // ignore storage quota / privacy mode errors
+    }
+  }, [activePage, roleId, rows, nextSeq]);
+
+  useEffect(() => {
+    if (!navItems.some((item) => item.id === activePage)) {
+      setActivePage(navItems[0]?.id || 'dashboard');
+      setPrdOpen(false);
+    }
+  }, [roleId]);
+
+  useEffect(() => {
+    return () => {
+      if (createTimer.current) window.clearTimeout(createTimer.current);
+    };
+  }, []);
 
   const notify = (msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast(null), 3000);
   };
 
+  const scopedRows = useMemo(() => {
+    if (currentRole.scopeAccess?.includes('本人') && currentRole.ownerName) {
+      return rows.filter((r) => r.owner === currentRole.ownerName);
+    }
+    return rows;
+  }, [rows, roleId]);
+
   const filteredRows = useMemo(() => {
-    return rows.filter((r) => {
+    return scopedRows.filter((r) => {
       const kwOk = !appliedKeyword || r.name.includes(appliedKeyword) || r.id.includes(appliedKeyword) || r.owner.includes(appliedKeyword);
       const stOk = !appliedStatus || r.status === appliedStatus;
       return kwOk && stOk;
     });
-  }, [rows, appliedKeyword, appliedStatus]);
+  }, [scopedRows, appliedKeyword, appliedStatus]);
 
   const pagedRows = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -190,19 +256,74 @@ export default function App() {
     setPage(1);
   };
 
-  const handleCreate = () => {
-    const nextId = `DJ-202612${String(rows.length + 1).padStart(2, '0')}`;
-    setRows((prev) => [{ id: nextId, name: `新建业务单据 #${prev.length + 1}`, owner: '林知夏', status: '待审核', date: '2026-12-16' }, ...prev]);
-    notify('已提交新单据，当前状态为「待审核」，可前往列表查看审批进度');
+  const handleOpenCreate = () => {
+    if (!currentRole.canCreate) {
+      notify('当前角色无新建权限');
+      return;
+    }
+    setShowCreateForm(true);
+    setCreateError('');
+    setNewName('');
+    setNewOwner(currentRole.ownerName || '林知夏');
   };
 
-  const navItems = [
-    { id: 'dashboard', label: '经营概览' },
-    { id: 'blueprint', label: '全链路业务视图' },
-    { id: 'orders', label: '核心单据列表' },
-  ];
+  const handleCreate = (event?: React.FormEvent<HTMLFormElement>) => {
+    event?.preventDefault();
+    if (submitting || submitLock.current) return;
+    const name = newName.trim();
+    const owner = (newOwner || currentRole.ownerName || '林知夏').trim();
+    if (name.length < 2 || name.length > 40) {
+      setCreateError('单据名称需为 2~40 个字符，请修正后再提交');
+      return;
+    }
+    if (rows.some((r) => r.name === name)) {
+      setCreateError('已存在同名单据，请修改名称后再提交');
+      return;
+    }
+    setCreateError('');
+    submitLock.current = true;
+    setSubmitting(true);
+    const nextId = `DJ-202612${String(nextSeq).padStart(2, '0')}`;
+    const createdAt = new Date().toISOString().slice(0, 10);
+    createTimer.current = window.setTimeout(() => {
+      setRows((prev) => [{ id: nextId, name, owner, status: '待审核', date: createdAt }, ...prev]);
+      setNextSeq((n) => n + 1);
+      setShowCreateForm(false);
+      setNewName('');
+      setSubmitting(false);
+      submitLock.current = false;
+      createTimer.current = null;
+      notify('已提交新单据，当前状态为「待审核」，可前往列表查看审批进度');
+    }, 300);
+  };
 
-  const currentPageTitle = PAGE_SPECS[activePage]?.title || '业务工作台';
+  const transitionRow = (id: string, nextStatus: string) => {
+    const row = rows.find((r) => r.id === id);
+    if (!row) return;
+    if ((nextStatus === '已生效' || nextStatus === '已驳回') && !currentRole.canReview) {
+      notify('当前角色无审核权限');
+      return;
+    }
+    if (nextStatus === '待审核' && currentRole.id !== 'admin' && row.owner !== (currentRole.ownerName || '')) {
+      notify('仅本人可重新提交被驳回的单据');
+      return;
+    }
+    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: nextStatus } : r)));
+    notify(`单据 ${id} 状态已更新为「${nextStatus}」`);
+  };
+
+  const mergedPageSpecs = useMemo(() => {
+    const merged: Record<string, PrdPageSpec> = { ...PAGE_SPECS };
+    const generated = (GENERATED_PAGE_SPECS || {}) as Record<string, PrdPageSpec & { page_id?: string; pageId?: string }>;
+    for (const [key, spec] of Object.entries(generated)) {
+      if (!spec || typeof spec !== 'object') continue;
+      const pageId = String(spec.page_id || spec.pageId || key);
+      merged[pageId] = { ...(merged[pageId] || { title: pageId }), ...spec };
+    }
+    return merged;
+  }, []);
+
+  const currentPageTitle = mergedPageSpecs[activePage]?.title || '业务工作台';
 
   return (
     <ErrorBoundary>
@@ -300,15 +421,15 @@ export default function App() {
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                       <div className="text-xs text-slate-500">单据总数</div>
-                      <div className="text-2xl font-bold text-slate-900 mt-1.5">{rows.length}</div>
+                      <div className="text-2xl font-bold text-slate-900 mt-1.5">{scopedRows.length}</div>
                     </div>
                     <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                       <div className="text-xs text-slate-500">待审核单据</div>
-                      <div className="text-2xl font-bold text-amber-600 mt-1.5">{rows.filter((r) => r.status === '待审核').length}</div>
+                      <div className="text-2xl font-bold text-amber-600 mt-1.5">{scopedRows.filter((r) => r.status === '待审核').length}</div>
                     </div>
                     <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                       <div className="text-xs text-slate-500">已生效单据</div>
-                      <div className="text-2xl font-bold text-emerald-600 mt-1.5">{rows.filter((r) => r.status === '已生效').length}</div>
+                      <div className="text-2xl font-bold text-emerald-600 mt-1.5">{scopedRows.filter((r) => r.status === '已生效').length}</div>
                     </div>
                   </div>
                 </div>
@@ -332,17 +453,63 @@ export default function App() {
                         summary="新建并提交业务单据进入待审核状态"
                         rules={['防重提交与角色权限校验']}
                         preconditions={['已登录并拥有建单权限']}
+                        onInspect={() => {
+                          setActiveUcId('UC-001');
+                          setPrdOpen(true);
+                        }}
                       />
                       <button
                         type="button"
                         data-uc-action="UC-001"
-                        onClick={handleCreate}
-                        className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium shadow-sm"
+                        onClick={handleOpenCreate}
+                        disabled={!currentRole.canCreate}
+                        className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-medium shadow-sm"
                       >
                         新建单据
                       </button>
                     </div>
                   </div>
+
+                  {createError && (
+                    <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                      {createError}
+                    </div>
+                  )}
+                  {showCreateForm && (
+                    <form onSubmit={handleCreate} className="rounded-xl border border-blue-200 bg-white p-4 space-y-3">
+                      <div className="text-sm font-semibold text-slate-800">新建业务单据（真实表单校验）</div>
+                      <label className="block text-xs text-slate-600">
+                        单据名称
+                        <input
+                          id="create-name-field"
+                          aria-label="单据名称"
+                          value={newName}
+                          onChange={(e) => setNewName(e.target.value)}
+                          maxLength={40}
+                          placeholder="请输入 2~40 个字符的业务单据名称"
+                          className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                        />
+                      </label>
+                      <label className="block text-xs text-slate-600">
+                        发起人
+                        <input
+                          id="create-owner-field"
+                          aria-label="发起人"
+                          value={newOwner}
+                          onChange={(e) => setNewOwner(e.target.value)}
+                          className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                        />
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <button type="submit" disabled={submitting} className="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs disabled:opacity-50">
+                          {submitting ? '提交中…' : '确认提交'}
+                        </button>
+                        <button type="button" disabled={submitting} onClick={() => setShowCreateForm(false)} className="px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-600">
+                          取消
+                        </button>
+                      </div>
+                    </form>
+                  )}
 
                   <FilterBar
                     keyword={draftKeyword}
@@ -376,6 +543,7 @@ export default function App() {
                           <th className="px-4 py-3 text-left font-medium">发起人</th>
                           <th className="px-4 py-3 text-left font-medium">创建日期</th>
                           <th className="px-4 py-3 text-left font-medium">当前状态</th>
+                          <th className="px-4 py-3 text-left font-medium">操作</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -384,7 +552,7 @@ export default function App() {
                             <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50/60">
                               <td className="px-4 py-3 font-medium text-blue-700">{r.id}</td>
                               <td className="px-4 py-3 text-slate-900">{r.name}</td>
-                              <td className="px-4 py-3 text-slate-600">{r.owner}</td>
+                              <td className="px-4 py-3 text-slate-600">{currentRole.maskCost ? `${r.owner.slice(0, 1)}**` : r.owner}</td>
                               <td className="px-4 py-3 text-slate-500">{r.date}</td>
                               <td className="px-4 py-3">
                                 <span
@@ -399,11 +567,25 @@ export default function App() {
                                   {r.status}
                                 </span>
                               </td>
+                              <td className="px-4 py-3">
+                                <div className="flex items-center gap-1.5">
+                                  {currentRole.canReview && r.status === '待审核' && (
+                                    <>
+                                      <button type="button" onClick={() => transitionRow(r.id, '已生效')} className="rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] text-emerald-700">审核通过</button>
+                                      <button type="button" onClick={() => transitionRow(r.id, '已驳回')} className="rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] text-rose-700">审核驳回</button>
+                                    </>
+                                  )}
+                                  {r.status === '已驳回' && (currentRole.id === 'admin' || r.owner === currentRole.ownerName) && (
+                                    <button type="button" onClick={() => transitionRow(r.id, '待审核')} className="rounded border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] text-blue-700">重新提交</button>
+                                  )}
+                                  {r.status === '已生效' && <span className="text-[11px] text-slate-400">已闭环</span>}
+                                </div>
+                              </td>
                             </tr>
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
+                            <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
                               未找到符合条件的单据，可点击「重置」查看全部记录
                             </td>
                           </tr>
@@ -430,10 +612,11 @@ export default function App() {
             open={prdOpen}
             onClose={() => setPrdOpen(false)}
             activePageId={activePage}
-            pageSpecs={{ ...PAGE_SPECS, ...GENERATED_PAGE_SPECS }}
+            pageSpecs={mergedPageSpecs}
             acceptedRisks={ACCEPTED_RISKS}
             roles={ROLES}
             currentRoleId={roleId}
+            activeUcId={activeUcId}
             projectTitle="企业业务工作台"
             onNavigate={setActivePage}
           />

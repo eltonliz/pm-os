@@ -90,7 +90,7 @@
       </button>
 
       <!-- 顶部流程图快捷入口（大画布查看核心业务流程与全景图） -->
-      <button id="btn-open-flow" onclick="openPage('blueprint')" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center gap-1.5" title="查看核心业务流程图与全景视图">
+      <button id="btn-open-flow" onclick="navigateTo('blueprint')" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center gap-1.5" title="查看核心业务流程图与全景视图">
         <i data-lucide="git-branch" class="w-3.5 h-3.5 text-blue-700"></i>
         <span class="hidden sm:inline">流程图</span>
       </button>
@@ -188,12 +188,13 @@
       { id: 'SYS_MAIN', label: '主业务工作台 (PC)' },
     ];
     const ROLES = [
-      { id: 'ROLE_ADMIN', label: '系统管理员', scopeAccess: 'ALL', maskCost: false, allowedPages: ['ALL'] },
-      { id: 'ROLE_OPS', label: '业务运营', scopeAccess: 'ALL', maskCost: true, allowedPages: ['ALL'] },
+      { id: 'ROLE_ADMIN', label: '系统管理员（审核岗）', scopeAccess: 'ALL', maskCost: false, canApprove: true, canCreate: false, allowedPages: ['dashboard', 'blueprint', 'orders', 'todos', 'audit_logs'] },
+      { id: 'ROLE_OPS', label: '业务运营（制单岗）', scopeAccess: 'WH_01', maskCost: true, canApprove: false, canCreate: true, allowedPages: ['dashboard', 'blueprint', 'orders'] },
     ];
     const SCOPES = [
       { id: 'ALL', label: '全部组织 / 仓库' },
       { id: 'WH_01', label: '华东总仓' },
+      { id: 'WH_02', label: '华南分仓' },
     ];
 
     // 2. 三级菜单树（替换为完整 L1 -> L2 -> L3 Sitemap）
@@ -259,7 +260,7 @@
         title: '全链路业务流程图',
         summary: '展示系统跨角色主干链路与逆向分支，点击任意业务节点可直接跳转至对应作业页面并联动查看规格。',
         actions: [
-          { btn: '点击流程节点', trigger: 'onclick', guard: '检查目标页面是否在当前角色 allowedPages 内', result: '跳转并打开目标页 Tab，高亮右侧 PRD', error: '无权角色弹出权限拦截提示' },
+          { ucId: 'UC-BP-00', btn: '点击流程节点', trigger: 'onclick', guard: '检查目标页面是否在当前角色 allowedPages 内', result: '跳转并打开目标页 Tab，高亮右侧 PRD', error: '无权角色弹出权限拦截提示' },
         ],
         sevenStates: [
           { state: '默认正常态', desc: '展示正逆向交互式 SVG 泳道总图与节点实时数据角标' },
@@ -300,10 +301,10 @@
         title: '业务单据台账',
         summary: '核心业务单据的统一全链路管理台，支持查询筛选、新建、批量审核、状态流转、溯源与按权限脱敏导出。',
         actions: [
-          { btn: '+ 新建单据', trigger: 'onclick', guard: '校验摘要非空、金额>0、负责人必填', result: '生成唯一单号并入库 pending + 写审计日志', error: '空字段红框聚焦；提交带 withSubmitLock 防双击' },
-          { btn: '审核 / 完成 / 作废', trigger: 'onclick', guard: 'canTransition(SM_ORDER, cur, next)', result: '迁移状态、写审计日志、持久化刷新', error: '非法跃迁弹窗 ERR_SM_ILLEGAL 并阻断' },
-          { btn: '批量审核', trigger: 'onclick', guard: '已勾选至少 1 行且逐行校验状态机', result: '汇总成功与拦截条数并刷新', error: '未勾选弹出告警 Toast' },
-          { btn: '导出 CSV', trigger: 'onclick', guard: '遵循当前过滤条件与 maskCost', result: '导出带 UTF-8 BOM 防公式注入 CSV', error: '敏感成本列自动脱敏为 ***' },
+          { ucId: 'UC-001', btn: '+ 新建单据', trigger: 'onclick', guard: '校验摘要非空、金额>0、负责人必填', result: '生成唯一单号并入库 pending + 写审计日志', error: '空字段红框聚焦；提交带 withSubmitLock 防双击' },
+          { ucId: 'UC-001', btn: '审核 / 完成 / 作废', trigger: 'onclick', guard: 'canTransition(SM_ORDER, cur, next)', result: '迁移状态、写审计日志、持久化刷新', error: '当前状态不允许该操作，请刷新后重试' },
+          { ucId: 'UC-002', btn: '批量审核', trigger: 'onclick', guard: '仅审核岗可操作，已勾选至少 1 行且逐行校验状态机', result: '汇总成功与拦截条数并刷新', error: '未勾选弹出告警 Toast' },
+          { ucId: 'UC-003', btn: '导出 CSV', trigger: 'onclick', guard: '遵循当前过滤条件与 maskCost', result: '导出带 UTF-8 BOM 防公式注入 CSV', error: '敏感成本列自动脱敏为 ***' },
         ],
         sevenStates: [
           { state: '默认正常态', desc: '吸顶高密度表格展示，金额/成本等宽对齐，操作按钮不换行挤压' },
@@ -343,10 +344,10 @@
       todos: {
         title: '待办任务中心',
         summary: '集中展示所有待审核与待处理任务，支持一键跳转单据溯源与快速审批流转。',
-        actions: [{ btn: '审核通过', trigger: 'onclick', guard: 'canTransition(pending -> approved)', result: '单据流转并消除待办角标', error: '并发已审拦截提示' }],
         sevenStates: [{ state: '空待办态', desc: '提示“当前无待办事项”' }],
         fields: [{ name: 'status', label: '筛选规则', type: 'enum', required: '固定', source: 'orders', display: '列表展示', rule: 'status === pending 且符合 Scope' }],
         bizRules: ['BR-TODO-01：审核通过后实时重算顶栏待办红点角标。'],
+        actions: [{ ucId: 'UC-001', btn: '审核通过', trigger: 'onclick', guard: '仅审核岗且当前=pending', result: '单据流转并消除待办角标', error: '当前状态不允许该操作' }],
         transitions: [{ from: 'pending', trigger: '审核通过', role: '审批角色', guard: '当前=pending', to: 'approved', effect: '移出待办列表' }],
         errorCodes: [],
         rbac: ['仅保留当前角色有权处理的待办任务。'],
@@ -370,6 +371,35 @@
       },
     };
 
+    // PM_OS_SPEC_BUNDLE_START
+    window.__PM_OS_SPEC__ = window.__PM_OS_SPEC__ || null;
+    // PM_OS_SPEC_BUNDLE_END
+    (function applyCompiledSpecBundle() {
+      const bundle = window.__PM_OS_SPEC__;
+      if (!bundle) return;
+      if (bundle.pageSpecs && typeof bundle.pageSpecs === 'object') {
+        Object.entries(bundle.pageSpecs).forEach(([pid, pageSpec]) => {
+          if (pageSpec && typeof pageSpec === 'object') {
+            PRD_PAGE_SPECS[pid] = { ...(PRD_PAGE_SPECS[pid] || {}), ...pageSpec };
+          }
+        });
+      }
+      if (Array.isArray(bundle.stateMachines)) {
+        bundle.stateMachines.forEach(sm => {
+          if (!sm || !sm.id) return;
+          const trMap = {};
+          (sm.states || []).forEach(st => { if (st && st.id) trMap[st.id] = []; });
+          (sm.transitions || []).forEach(tr => {
+            if (!tr || !tr.from || !tr.to) return;
+            if (!Array.isArray(trMap[tr.from])) trMap[tr.from] = [];
+            if (!trMap[tr.from].includes(tr.to)) trMap[tr.from].push(tr.to);
+          });
+          STATE_MACHINES[sm.id] = trMap;
+        });
+      }
+      window.__PM_OS_ACCEPTED_RISKS__ = Array.isArray(bundle.acceptedRisks) ? bundle.acceptedRisks : [];
+    })();
+
     // 5. 初始业务种子数据与持久化
     function buildInitialState() {
       return {
@@ -383,10 +413,12 @@
         prdTab: 'page',
         activePrdId: null,
         tableState: {},
+        orderSeq: 4,
         orders: [
           { id: 'SO202612001', title: '华东大客户首单补货', scope: 'WH_01', status: 'pending', amountCent: 1285000, costCent: 890000, owner: '陈明', createdAt: '2026-12-15', upstreamId: '', downstreamIds: [] },
           { id: 'SO202612002', title: '直营门店周度调拨单', scope: 'WH_01', status: 'approved', amountCent: 452000, costCent: 310000, owner: '林静', createdAt: '2026-12-15', upstreamId: '', downstreamIds: [] },
           { id: 'SO202612003', title: '冷链专仓紧急采购单', scope: 'WH_01', status: 'completed', amountCent: 960000, costCent: 680000, owner: '周涛', createdAt: '2026-12-14', upstreamId: '', downstreamIds: [] },
+          { id: 'SO202612004', title: '华南分仓补货单', scope: 'WH_02', status: 'pending', amountCent: 560000, costCent: 390000, owner: '赵敏', createdAt: '2026-12-14', upstreamId: '', downstreamIds: [] },
         ],
         auditLogs: [
           { id: 'AUD-001', time: '2026-12-15 09:30:00', role: '系统管理员', action: '系统初始化', target: 'SO202612001', detail: '载入初始台账与状态机守卫' },
@@ -403,7 +435,11 @@
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return { ...buildInitialState(), ...JSON.parse(raw) };
+        if (raw) {
+          const merged = { ...buildInitialState(), ...JSON.parse(raw) };
+          if (typeof merged.orderSeq !== 'number') merged.orderSeq = merged.orders.length;
+          return merged;
+        }
       } catch (_) {}
       return buildInitialState();
     }
@@ -422,12 +458,19 @@
 
     // 6. 工具引擎：金额格式化 / 脱敏 / Toast / 防连点 / 表单校验 / CSV 导出
     function getRoleObj() { return ROLES.find(r => r.id === state.currentRole) || ROLES[0]; }
+    function isReviewer() { return Boolean(getRoleObj().canApprove); }
+    function isMaker() { return Boolean(getRoleObj().canCreate); }
+    function getScopedOrders() {
+      const scope = state.currentScope;
+      if (!scope || scope === 'ALL') return state.orders;
+      return state.orders.filter(o => !o.scope || o.scope === scope);
+    }
     function fmtMoney(cent, maskIfSensitive = false) {
       if (maskIfSensitive && getRoleObj().maskCost) return '<span class="text-slate-400">***</span>';
       return '¥' + (Number(cent || 0) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
     function esc(s) {
-      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
     function showToast(msg, type = 'info') {
       const box = document.getElementById('toast-container');
@@ -465,7 +508,12 @@
       inputEl.focus();
     }
     function exportCSV(filename, headers, rows) {
-      const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const safeCell = (c) => {
+        let s = String(c ?? '');
+        if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+        return `"${s.replace(/"/g, '""')}"`;
+      };
+      const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(safeCell).join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -483,8 +531,8 @@
     function renderDataTable({ id, rows, columns, statusOptions = [], batchActions = [], exportName = 'export.csv', emptyHint = '暂无匹配数据' }) {
       const ts = getTblState(id);
       const q = ts.q.trim().toLowerCase();
-      let filtered = rows.filter(r => {
-        if (state.currentScope !== 'ALL' && r.scope && r.scope !== state.currentScope) return false;
+      const scopedRows = (rows === state.orders) ? getScopedOrders() : rows.filter(r => !r.scope || state.currentScope === 'ALL' || r.scope === state.currentScope);
+      let filtered = scopedRows.filter(r => {
         if (ts.status !== 'ALL' && r.status !== ts.status) return false;
         if (q && !JSON.stringify(r).toLowerCase().includes(q)) return false;
         return true;
@@ -492,7 +540,8 @@
       if (ts.sortKey) {
         filtered = [...filtered].sort((a, b) => {
           const av = a[ts.sortKey] ?? '', bv = b[ts.sortKey] ?? '';
-          return ts.sortDir === 'asc' ? (av > bv ? 1 : -1) : (av < bv ? 1 : -1);
+          const cmp = av > bv ? 1 : av < bv ? -1 : 0;
+          return ts.sortDir === 'asc' ? cmp : -cmp;
         });
       }
       const total = filtered.length;
@@ -616,13 +665,14 @@
     function getPages() {
       return {
         dashboard: () => {
-          const totalAmt = state.orders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.amountCent, 0);
-          const pendingCnt = state.orders.filter(o => o.status === 'pending').length;
+          const scopedOrders = getScopedOrders();
+          const totalAmt = scopedOrders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.amountCent, 0);
+          const pendingCnt = scopedOrders.filter(o => o.status === 'pending').length;
           return `
             <div class="space-y-4">
               <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div class="bg-white p-4 rounded-xl border border-slate-200"><div class="text-xs text-slate-500">有效业务总额</div><div class="text-xl font-bold text-slate-900 mt-1 tabular-nums">${fmtMoney(totalAmt)}</div></div>
-                <div class="bg-white p-4 rounded-xl border border-slate-200 cursor-pointer hover:border-blue-400" onclick="navigateTo('orders')"><div class="text-xs text-slate-500">累计单据数</div><div class="text-xl font-bold text-slate-900 mt-1 tabular-nums">${state.orders.length}</div></div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 cursor-pointer hover:border-blue-400" onclick="navigateTo('orders')"><div class="text-xs text-slate-500">累计单据数</div><div class="text-xl font-bold text-slate-900 mt-1 tabular-nums">${scopedOrders.length}</div></div>
                 <div class="bg-white p-4 rounded-xl border border-slate-200 cursor-pointer hover:border-amber-400" onclick="navigateTo('todos')"><div class="text-xs text-slate-500">待审核单据</div><div class="text-xl font-bold text-amber-700 mt-1 tabular-nums">${pendingCnt}</div></div>
                 <div class="bg-white p-4 rounded-xl border border-slate-200"><div class="text-xs text-slate-500">审计追踪条数</div><div class="text-xl font-bold text-blue-800 mt-1 tabular-nums">${state.auditLogs.length}</div></div>
               </div>
@@ -633,7 +683,8 @@
             </div>`;
         },
         blueprint: () => {
-          const pendingCnt = state.orders.filter(o => o.status === 'pending').length;
+          const scopedOrders = getScopedOrders();
+          const pendingCnt = scopedOrders.filter(o => o.status === 'pending').length;
           return `
             <div class="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -652,7 +703,7 @@
                   </defs>
                   <g class="cursor-pointer" data-fjump="orders" onclick="navigateTo('orders')">
                     <rect x="30" y="45" width="180" height="64" rx="10" fill="#ffffff" stroke="#1e40af" stroke-width="2" />
-                    <text x="120" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">1. 业务单据受理 (${state.orders.length})</text>
+                    <text x="120" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">1. 业务单据受理 (${scopedOrders.length})</text>
                     <text x="120" y="92" text-anchor="middle" font-size="11" fill="#475569">新建 / 检索 / 状态管控</text>
                   </g>
                   <g class="cursor-pointer" data-fjump="todos" onclick="navigateTo('todos')">
@@ -678,7 +729,7 @@
             </div>`;
         },
         todos: () => {
-          const list = state.orders.filter(o => o.status === 'pending');
+          const list = getScopedOrders().filter(o => o.status === 'pending');
           return `
             <div class="bg-white p-4 rounded-xl border border-slate-200 space-y-3">
               <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">待办审批中心（${list.length}）</h2></div>
@@ -697,11 +748,11 @@
           <div class="bg-white p-4 rounded-xl border border-slate-200">
             <div class="flex items-center justify-between mb-3">
               <h2 class="font-semibold text-slate-900">业务单据台账</h2>
-              <button data-uc="UC-001" onclick="openCreateOrderModal()" class="px-3 py-1.5 text-xs rounded-lg bg-blue-700 text-white hover:bg-blue-800 font-medium">+ 新建单据</button>
+              ${isMaker() ? `<button data-uc="UC-001" onclick="openCreateOrderModal()" class="px-3 py-1.5 text-xs rounded-lg bg-blue-700 text-white hover:bg-blue-800 font-medium">+ 新建单据</button>` : '<span class="text-[11px] text-slate-400">审核岗仅处理状态流转，制单由业务运营发起</span>'}
             </div>
             ${renderDataTable({
               id: 'orders_tbl',
-              rows: state.orders,
+              rows: getScopedOrders(),
               exportName: '业务单据台账.csv',
               statusOptions: [
                 { value: 'pending', label: '待审核' },
@@ -709,7 +760,7 @@
                 { value: 'completed', label: '已完成' },
                 { value: 'cancelled', label: '已作废' },
               ],
-              batchActions: [{ label: '批量审核', handler: 'batchApproveOrders' }],
+              batchActions: isReviewer() ? [{ label: '批量审核', handler: 'batchApproveOrders' }] : [],
               columns: [
                 { key: 'id', label: '单据编号', sort: true, render: r => `<button onclick="openDocTrace('${esc(r.id)}')" class="font-mono text-blue-700 hover:underline font-semibold">${esc(r.id)}</button>` },
                 { key: 'title', label: '业务摘要' },
@@ -720,9 +771,9 @@
                 { key: 'createdAt', label: '创建日期', sort: true },
                 { key: 'actions', label: '操作', export: false, render: r => `
                   <div class="flex items-center gap-1.5">
-                    ${canTransition('SM_ORDER', r.status, 'approved') ? `<button data-uc="UC-001" onclick="approveOrder('${esc(r.id)}', this)" class="px-2 py-1 text-[11px] rounded bg-blue-50 text-blue-700 hover:bg-blue-100">审核</button>` : ''}
-                    ${canTransition('SM_ORDER', r.status, 'completed') ? `<button onclick="completeOrder('${esc(r.id)}', this)" class="px-2 py-1 text-[11px] rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100">完成</button>` : ''}
-                    ${canTransition('SM_ORDER', r.status, 'cancelled') ? `<button onclick="cancelOrder('${esc(r.id)}', this)" class="px-2 py-1 text-[11px] rounded bg-rose-50 text-rose-700 hover:bg-rose-100">作废</button>` : ''}
+                    ${isReviewer() && canTransition('SM_ORDER', r.status, 'approved') ? `<button data-uc="UC-001" onclick="approveOrder('${esc(r.id)}', this)" class="px-2 py-1 text-[11px] rounded bg-blue-50 text-blue-700 hover:bg-blue-100">审核</button>` : ''}
+                    ${isReviewer() && canTransition('SM_ORDER', r.status, 'completed') ? `<button onclick="completeOrder('${esc(r.id)}', this)" class="px-2 py-1 text-[11px] rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100">完成</button>` : ''}
+                    ${isReviewer() && canTransition('SM_ORDER', r.status, 'cancelled') ? `<button onclick="cancelOrder('${esc(r.id)}', this)" class="px-2 py-1 text-[11px] rounded bg-rose-50 text-rose-700 hover:bg-rose-100">作废</button>` : ''}
                   </div>` },
               ],
             })}
@@ -747,7 +798,20 @@
     }
 
     // 10. 真实业务动作
+    function nextOrderId() {
+      const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      let seq = Number(state.orderSeq) || state.orders.length;
+      const used = new Set(state.orders.map(o => o.id));
+      let id = '';
+      do {
+        seq += 1;
+        id = 'SO' + day + String(seq).padStart(3, '0');
+      } while (used.has(id));
+      state.orderSeq = seq;
+      return id;
+    }
     window.openCreateOrderModal = () => {
+      if (!isMaker()) { showToast('当前审核岗位不发起制单，请切换业务运营岗演示', 'warn'); return; }
       const body = `
         <form id="create-order-form" class="space-y-3 text-xs">
           <div>
@@ -778,7 +842,7 @@
       const amt = Number(amtEl.value);
       if (!amt || amt <= 0) return showFieldErr(amtEl, '金额必须大于 0');
       if (!ownerEl.value.trim()) return showFieldErr(ownerEl, '请填写负责人');
-      const newId = 'SO' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + String(state.orders.length + 1).padStart(3, '0');
+      const newId = nextOrderId();
       state.orders.unshift({
         id: newId, title: titleEl.value.trim(), scope: state.currentScope === 'ALL' ? 'WH_01' : state.currentScope,
         status: 'pending', amountCent: Math.round(amt * 100), costCent: Math.round(amt * 70),
@@ -790,6 +854,7 @@
       render();
     });
     window.approveOrder = (id, btn) => withSubmitLock(btn, () => {
+      if (!isReviewer()) return showToast('当前岗位仅可制单，审批需由审核岗处理', 'error');
       const o = state.orders.find(x => x.id === id);
       if (!o || !canTransition('SM_ORDER', o.status, 'approved')) return showToast(`状态机拦截：${o?.status} 不允许审核`, 'error');
       o.status = 'approved';
@@ -798,6 +863,7 @@
       render();
     });
     window.completeOrder = (id, btn) => withSubmitLock(btn, () => {
+      if (!isReviewer()) return showToast('当前岗位无权执行审核岗状态操作', 'error');
       const o = state.orders.find(x => x.id === id);
       if (!o || !canTransition('SM_ORDER', o.status, 'completed')) return showToast(`状态机拦截：${o?.status} 不允许完成`, 'error');
       o.status = 'completed';
@@ -806,6 +872,7 @@
       render();
     });
     window.cancelOrder = (id, btn) => withSubmitLock(btn, () => {
+      if (!isReviewer()) return showToast('当前岗位无权执行审核岗状态操作', 'error');
       const o = state.orders.find(x => x.id === id);
       if (!o || !canTransition('SM_ORDER', o.status, 'cancelled')) return showToast(`状态机拦截：${o?.status} 不允许作废`, 'error');
       o.status = 'cancelled';
@@ -814,6 +881,7 @@
       render();
     });
     window.batchApproveOrders = (tblId) => {
+      if (!isReviewer()) return showToast('当前岗位无权批量审核', 'error');
       const ids = getTblState(tblId).selected || [];
       if (!ids.length) return showToast('请先勾选至少一条单据', 'warn');
       let ok = 0, fail = 0;
@@ -852,7 +920,7 @@
       if (!state.openTabs.includes(pageId)) state.openTabs.push(pageId);
       state.activeTab = pageId;
       const matchedRule = PRD_RULES.find(r => r.pageId === pageId);
-      if (matchedRule) state.activePrdId = matchedRule.id;
+      state.activePrdId = matchedRule ? matchedRule.id : null;
       render();
     };
     window.closeTab = (pageId, e) => {
@@ -867,7 +935,8 @@
     function mountCharts() {
       const canvas = document.getElementById('dash-chart');
       if (!canvas || typeof Chart === 'undefined') return;
-      const counts = ['pending', 'approved', 'completed', 'cancelled'].map(st => state.orders.filter(o => o.status === st).length);
+      const scopedOrders = getScopedOrders();
+      const counts = ['pending', 'approved', 'completed', 'cancelled'].map(st => scopedOrders.filter(o => o.status === st).length);
       chartInstances.push(new Chart(canvas, {
         type: 'bar',
         data: { labels: ['待审核', '已审核', '已完成', '已作废'], datasets: [{ label: '单据数量', data: counts, backgroundColor: ['#f59e0b', '#3b82f6', '#10b981', '#ef4444'], borderRadius: 6 }] },
@@ -891,54 +960,80 @@
       if (!state.prdOpen) return;
       const curTab = state.prdTab || 'page';
       const tabs = [
-        { id: 'page', label: '1.页面与交互' },
-        { id: 'fields', label: '2.字段与规则' },
-        { id: 'rbac', label: '3.权限与验收' },
+        { id: 'page', label: '1.页面定位与默认态' },
+        { id: 'fields', label: '2.字段与数据来源' },
+        { id: 'actions', label: '3.操作与交互规范' },
+        { id: 'rules', label: '4.业务规则与状态流转' },
+        { id: 'exceptions', label: '5.异常场景与兜底' },
       ];
+      if (ROLES.length > 1) tabs.push({ id: 'rbac', label: '6.可见范围与权限' });
       const validTab = tabs.some(t => t.id === curTab) ? curTab : 'page';
       document.getElementById('prd-drawer-tabs').innerHTML = tabs.map(t => `
         <button onclick="switchPrdTab('${t.id}')" class="px-2.5 py-1.5 rounded-t border-b-2 transition ${validTab === t.id ? 'border-blue-700 text-blue-800 font-semibold bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}">${t.label}</button>`).join('');
 
       const spec = PRD_PAGE_SPECS[state.activeTab] || { title: '当前业务页面' };
       const isValidVal = (v) => v && String(v).trim() && !['—', '-', '无', '不适用'].includes(String(v).trim());
+      const activeRule = (PRD_RULES || []).find(r => r.id === state.activePrdId);
+      const exceptions = [
+        ...(spec.exceptions || []),
+        ...(spec.errorCodes || []).map(e => ({ scene: e.scene || '业务规则拦截', display: e.msg, solution: e.handle })),
+      ].filter(ex => isValidVal(ex.scene));
       let html = `<div class="p-2.5 rounded-lg bg-blue-50/70 border border-blue-200">
-        <div class="flex items-center justify-between"><span class="font-semibold text-blue-900">当前页面：${esc(spec.title)}</span><button onclick="openPage('blueprint')" class="text-[11px] text-blue-700 hover:underline">查看流程图 →</button></div>
+        <div class="flex items-center justify-between"><span class="font-semibold text-blue-900">当前页面：${esc(spec.title)}</span><button onclick="navigateTo('blueprint')" class="text-[11px] text-blue-700 hover:underline">查看流程图 →</button></div>
         ${spec.summary ? `<div class="text-[11px] text-slate-600 mt-1">${esc(spec.summary)}</div>` : ''}
         ${spec.defaultState ? `<div class="text-[11px] text-blue-800 mt-1"><strong>默认展示与口径：</strong>${esc(spec.defaultState)}</div>` : ''}
+        ${activeRule ? `<div class="text-[11px] text-blue-800 mt-1"><strong>当前选中用例：</strong>${esc(activeRule.title)}（${esc(activeRule.id)}）</div>` : (state.activePrdId ? `<div class="text-[11px] text-blue-800 mt-1"><strong>当前选中用例：</strong>${esc(state.activePrdId)}</div>` : '')}
       </div>`;
 
       if (validTab === 'page') {
-        const actions = spec.actions || [];
-        const exceptions = (spec.exceptions || (spec.errorCodes || []).map(e => ({ scene: e.scene || '业务拦截', display: e.msg, solution: e.handle }))).filter(ex => isValidVal(ex.scene));
-        const states = (spec.sevenStates || []).filter(s => isValidVal(s.desc));
-        const legacyRules = spec.pageRules || [];
+        const entryFrom = spec.entryFrom || [];
         html += `<div class="space-y-2.5">
-          ${actions.length ? `<div class="font-semibold text-slate-800">操作与交互规范</div>` +
-            actions.map(a => `<div class="p-2.5 rounded-lg border border-slate-200 bg-white space-y-1 text-[11px]">
-              <div class="font-semibold text-blue-800">${esc(a.btn)}</div>
-              ${isValidVal(a.precondition || a.guard) ? `<div><strong>前置条件：</strong>${esc(a.precondition || a.guard)}</div>` : ''}
-              <div><strong>结果与去向：</strong>${esc(a.postcondition || a.result)}${isValidVal(a.nextStep) ? ` → ${esc(a.nextStep)}` : ''}</div>
-              ${isValidVal(a.downstreamEffect) ? `<div class="text-emerald-800 bg-emerald-50/70 px-2 py-1 rounded"><strong>联动影响：</strong>${esc(a.downstreamEffect)}</div>` : ''}
-              ${isValidVal(a.interactionNotes) ? `<div class="text-slate-600"><strong>交互细节：</strong>${esc(a.interactionNotes)}</div>` : ''}
-              ${(isValidVal(a.errorDisplay || a.error) || isValidVal(a.solution)) ? `<div class="text-rose-800 bg-rose-50/70 px-2 py-1 rounded">${isValidVal(a.errorDisplay || a.error) ? `<div><strong>异常提示：</strong>${esc(a.errorDisplay || a.error)}</div>` : ''}${isValidVal(a.solution) ? `<div class="text-slate-700"><strong>解决方案：</strong>${esc(a.solution)}</div>` : ''}</div>` : ''}
-            </div>`).join('') : ''}
-          ${exceptions.length ? `<div class="font-semibold text-slate-800 pt-1">异常场景与兜底</div>` + exceptions.map(ex => `<div class="p-2 rounded bg-amber-50/60 border border-amber-200 text-[11px] space-y-0.5"><div class="font-semibold text-amber-900">${esc(ex.scene)}</div><div class="text-rose-700">页面提示：${esc(ex.display)}</div><div class="text-slate-700">解决方案：${esc(ex.solution)}</div></div>`).join('') : ''}
-          ${states.length ? `<div class="font-semibold text-slate-800 pt-1">页面状态说明</div>` + states.map(s => `<div class="p-2 rounded bg-slate-50 border border-slate-200 text-[11px]"><strong class="text-slate-800">${esc(s.state)}：</strong>${esc(s.desc)}</div>`).join('') : ''}
-          ${legacyRules.length ? `<div class="font-semibold text-slate-800 pt-1">补充交互规则</div>` + legacyRules.map((x, i) => `<div class="p-2 rounded bg-slate-50 border border-slate-200">${i + 1}. ${esc(x)}</div>`).join('') : ''}
+          <div class="font-semibold text-slate-800">页面定位</div>
+          <div class="p-2 rounded bg-slate-50 border border-slate-200 text-[11px]">${esc(spec.summary || '按当前角色权限展示业务页面。')}</div>
+          ${isValidVal(spec.defaultState) ? `<div class="p-2 rounded bg-blue-50/60 border border-blue-200 text-[11px]"><strong>默认展示与口径：</strong>${esc(spec.defaultState)}</div>` : ''}
+          ${entryFrom.length ? `<div class="p-2 rounded bg-slate-50 border border-slate-200 text-[11px]"><strong>入口来源：</strong>${entryFrom.map(x => esc(x)).join('、')}</div>` : ''}
         </div>`;
       } else if (validTab === 'fields') {
         const flds = spec.fields || [];
-        const trs = spec.transitions || [];
-        const bizList = [...(spec.bizRules || []), ...(spec.stateMatrix || [])];
         html += `<div class="space-y-2.5">` +
           (flds.length ? `<div class="font-semibold text-slate-800">字段与数据来源（${flds.length} 项）</div><div class="border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]"><thead class="bg-slate-50 text-slate-500"><tr><th class="p-1.5 text-left">字段名称</th><th class="p-1.5 text-left">数据来源</th><th class="p-1.5 text-left">展示与填写规则</th></tr></thead><tbody>` +
-            flds.map(f => `<tr class="border-t border-slate-100"><td class="p-1.5 font-medium text-slate-900">${esc(f.label || f.name)}<div class="text-[10px] text-slate-500">${esc(f.required || '')}</div></td><td class="p-1.5 text-slate-600">${esc(f.source || '用户输入')}</td><td class="p-1.5 text-slate-700">${f.display ? `<div class="text-[10px] text-blue-700">${esc(f.display)}</div>` : ''}${esc(f.rule || '')}</td></tr>`).join('') +
-            `</tbody></table></div>` : '') +
-          (bizList.length ? `<div class="font-semibold text-slate-800 pt-1">业务规则</div>` + bizList.map(x => `<div class="p-2 rounded bg-slate-50 border border-slate-200 leading-relaxed">${esc(x)}</div>`).join('') : '') +
+            flds.map(f => `<tr class="border-t border-slate-100"><td class="p-1.5 font-medium text-slate-900">${esc(f.label || f.name)}<div class="text-[10px] text-slate-500">${esc([f.type, f.required].filter(isValidVal).join(' · '))}</div></td><td class="p-1.5 text-slate-600">${esc(f.source || '用户输入')}</td><td class="p-1.5 text-slate-700">${isValidVal(f.display) ? `<div class="text-[10px] text-blue-700">${esc(f.display)}</div>` : ''}${esc(f.rule || '')}</td></tr>`).join('') +
+            `</tbody></table></div>` : `<div class="text-slate-400 text-[11px]">当前页面暂无额外字段录入项。</div>`) +
+          `</div>`;
+      } else if (validTab === 'actions') {
+        const actions = spec.actions || [];
+        html += `<div class="space-y-2.5">
+          ${actions.length ? `<div class="font-semibold text-slate-800">操作与交互规范</div>` +
+            actions.map(a => {
+              const hit = Boolean(state.activePrdId && (a.ucId === state.activePrdId || a.id === state.activePrdId));
+              return `<div class="p-2.5 rounded-lg border ${hit ? 'border-blue-500 ring-2 ring-blue-200 bg-blue-50/60' : 'border-slate-200 bg-white'} space-y-1 text-[11px]">
+                <div class="flex items-center justify-between gap-2"><span class="font-semibold text-blue-800">${esc(a.btn)}</span>${hit ? '<span class="tag tag-info">当前选中</span>' : ''}</div>
+                ${isValidVal(a.trigger) ? `<div class="text-slate-500"><strong>触发方式：</strong>${esc(a.trigger)}</div>` : ''}
+                ${isValidVal(a.precondition || a.guard) ? `<div><strong>前置条件：</strong>${esc(a.precondition || a.guard)}</div>` : ''}
+                <div><strong>结果与去向：</strong>${esc(a.postcondition || a.result || '刷新当前状态')}${isValidVal(a.nextStep) ? ` → ${esc(a.nextStep)}` : ''}</div>
+                ${isValidVal(a.downstreamEffect) ? `<div class="text-emerald-800 bg-emerald-50/70 px-2 py-1 rounded"><strong>联动影响：</strong>${esc(a.downstreamEffect)}</div>` : ''}
+                ${isValidVal(a.interactionNotes) ? `<div class="text-slate-600"><strong>交互细节：</strong>${esc(a.interactionNotes)}</div>` : ''}
+                ${(isValidVal(a.errorDisplay || a.error) || isValidVal(a.solution)) ? `<div class="text-rose-800 bg-rose-50/70 px-2 py-1 rounded">${isValidVal(a.errorDisplay || a.error) ? `<div><strong>异常提示：</strong>${esc(a.errorDisplay || a.error)}</div>` : ''}${isValidVal(a.solution) ? `<div class="text-slate-700"><strong>解决方案：</strong>${esc(a.solution)}</div>` : ''}</div>` : ''}
+              </div>`;
+            }).join('') : `<div class="text-slate-400 text-[11px]">当前页面暂无额外操作说明。</div>`}
+        </div>`;
+      } else if (validTab === 'rules') {
+        const bizList = [...(spec.bizRules || []), ...(spec.stateMatrix || [])];
+        const trs = spec.transitions || [];
+        html += `<div class="space-y-2.5">` +
+          (bizList.length ? `<div class="font-semibold text-slate-800">业务规则</div>` + bizList.map(x => `<div class="p-2 rounded bg-slate-50 border border-slate-200 leading-relaxed">${esc(x)}</div>`).join('') : '') +
           (trs.length ? `<div class="font-semibold text-slate-800 pt-1">状态流转</div><div class="border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-[11px]"><thead class="bg-slate-50 text-slate-500"><tr><th class="p-1.5 text-left">状态变化</th><th class="p-1.5 text-left">触发动作</th><th class="p-1.5 text-left">流转后影响</th></tr></thead><tbody>` +
             trs.map(t => `<tr class="border-t border-slate-100"><td class="p-1.5">${esc(t.from)} → <strong class="text-blue-700">${esc(t.to)}</strong></td><td class="p-1.5">${esc(t.trigger)}${t.role ? `<div class="text-[10px] text-slate-400">${esc(t.role)}</div>` : ''}</td><td class="p-1.5 text-slate-700">${esc(t.effect || t.guard || '')}</td></tr>`).join('') +
             `</tbody></table></div>` : '') +
+          (!bizList.length && !trs.length ? `<div class="text-slate-400 text-[11px]">当前页面暂无额外业务规则。</div>` : '') +
           `</div>`;
+      } else if (validTab === 'exceptions') {
+        const states = (spec.sevenStates || []).filter(s => isValidVal(s.desc));
+        html += `<div class="space-y-2.5">
+          ${exceptions.length ? `<div class="font-semibold text-slate-800">异常场景与兜底</div>` + exceptions.map(ex => `<div class="p-2 rounded bg-amber-50/60 border border-amber-200 text-[11px] space-y-0.5"><div class="font-semibold text-amber-900">${esc(ex.scene)}</div><div class="text-rose-700">页面提示：${esc(ex.display)}</div><div class="text-slate-700">解决方案：${esc(ex.solution)}</div></div>`).join('') : ''}
+          ${states.length ? `<div class="font-semibold text-slate-800 pt-1">页面状态说明</div>` + states.map(s => `<div class="p-2 rounded bg-slate-50 border border-slate-200 text-[11px]"><strong class="text-slate-800">${esc(s.state)}：</strong>${esc(s.desc)}</div>`).join('') : ''}
+          ${(!exceptions.length && !states.length) ? `<div class="text-slate-400 text-[11px]">当前页面暂无额外异常兜底说明。</div>` : ''}
+        </div>`;
       } else {
         const rbacList = spec.rbac || spec.rbacAndAc || [];
         const acList = spec.acList || [];
@@ -981,7 +1076,7 @@
       scopeSel.innerHTML = SCOPES.map(s => `<option value="${s.id}" ${s.id === state.currentScope ? 'selected' : ''}>${esc(s.label)}</option>`).join('');
       scopeSel.disabled = Boolean(roleObj.scopeAccess && roleObj.scopeAccess !== 'ALL');
       scopeSel.classList.toggle('opacity-70', scopeSel.disabled);
-      document.getElementById('hdr-todo-badge').textContent = state.orders.filter(o => o.status === 'pending' && (state.currentScope === 'ALL' || !o.scope || o.scope === state.currentScope)).length;
+      document.getElementById('hdr-todo-badge').textContent = getScopedOrders().filter(o => o.status === 'pending').length;
 
       // Sidebar
       document.getElementById('sidebar-role-hint').textContent = roleObj.label;
@@ -1039,12 +1134,25 @@
 
     document.getElementById('btn-export-prd-md').onclick = () => {
       const sections = Object.entries(PRD_PAGE_SPECS).map(([pid, sp]) => {
-        const aRows = (sp.actions || []).map(a => `| ${a.btn} | ${a.trigger} | ${a.guard} | ${a.result} | ${a.error || '-'} |`).join('\n');
-        const fRows = (sp.fields || []).map(f => `| \`${f.name}\` | ${f.label} | ${f.type} | ${f.required} | ${f.source || '-'} | ${f.display || '-'} | ${f.rule} |`).join('\n');
-        const tRows = (sp.transitions || []).map(t => `| ${t.from} | ${t.trigger} | ${t.role || '-'} | ${t.to} | ${t.effect || t.guard || '-'} |`).join('\n');
+        const mdCell = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+        const aRows = (sp.actions || []).map(a => `| ${[
+          a.btn, a.trigger, a.precondition || a.guard, a.postcondition || a.result,
+          a.nextStep, a.errorDisplay || a.error, a.solution, a.downstreamEffect, a.interactionNotes,
+        ].map(v => mdCell(v || '-')).join(' | ')} |`).join('\n');
+        const fRows = (sp.fields || []).map(f => `| ${[
+          f.name || '-', f.label, f.type, f.required, f.source || '-', f.display || '-', f.rule || '-',
+        ].map(mdCell).join(' | ')} |`).join('\n');
+        const tRows = (sp.transitions || []).map(t => `| ${[
+          t.from, t.trigger, t.role || '-', t.to, t.effect || t.guard || '-',
+        ].map(mdCell).join(' | ')} |`).join('\n');
+        const exceptions = [
+          ...(sp.exceptions || []),
+          ...(sp.errorCodes || []).map(e => ({ scene: e.scene || '业务规则拦截', display: e.msg, solution: e.handle })),
+        ];
+        const exRows = exceptions.map(ex => `| ${[ex.scene, ex.display, ex.solution].map(mdCell).join(' | ')} |`).join('\n');
         const sRows = (sp.sevenStates || []).map(s => `- **${s.state}**：${s.desc}`).join('\n');
-        const eRows = (sp.errorCodes || []).map(e => `- \`${e.code}\`：${e.msg}（${e.handle}）`).join('\n');
-        return `## ${sp.title} (\`${pid}\`)\n${sp.summary ? `\n> ${sp.summary}\n` : ''}\n### 1. 交互行为与多态兜底\n${aRows ? `| 按钮/入口 | 触发 | 前置校验 | 正常结果 | 异常兜底 |\n| :--- | :--- | :--- | :--- | :--- |\n${aRows}\n` : ''}${sRows || (sp.pageRules || []).map(x => `- ${x}`).join('\n') || '- 无'}\n\n### 2. 字段数据字典\n| 字段 | 中文名 | 类型 | 必填 | 数据来源 | 展示规则 | 校验规则 |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n${fRows}\n\n### 3. 业务规则、状态迁移与错误码\n${[...(sp.bizRules || []), ...(sp.stateMatrix || [])].map(x => `- ${x}`).join('\n') || ''}\n${tRows ? `\n| 源状态 | 触发 | 角色 | 目标状态 | 后置动作 |\n| :--- | :--- | :--- | :--- | :--- |\n${tRows}\n` : ''}${eRows ? `\n${eRows}\n` : ''}\n### 4. 权限矩阵与验收准则（AC）\n${(sp.rbac || sp.rbacAndAc || []).map(x => `- ${x}`).join('\n')}\n${(sp.acList || []).map(a => `- [ ] ${a}`).join('\n')}\n`;
+        const bizRows = [...(sp.bizRules || []), ...(sp.stateMatrix || [])].map(x => `- ${x}`).join('\n');
+        return `## ${sp.title} (\`${pid}\`)\n${sp.summary ? `\n> ${sp.summary}\n` : ''}\n### 1. 页面定位与默认态\n${sp.defaultState || sp.summary || '按当前权限展示业务页面'}\n${(sp.entryFrom || []).length ? `\n入口来源：${sp.entryFrom.join('、')}\n` : ''}\n### 2. 字段与数据来源\n| 字段 | 中文名 | 类型 | 必填 | 数据来源 | 展示口径 | 业务规则 |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n${fRows || '| - | - | - | - | - | - | - |'}\n\n### 3. 操作与交互规范（含联动影响）\n${aRows ? `| 按钮/入口 | 触发 | 前置条件 | 结果与去向 | 下一步去哪 | 异常提示 | 解决方案 | 联动影响 | 交互细节 |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n${aRows}\n` : '无额外操作说明。'}\n\n### 4. 业务规则与状态流转\n${bizRows || '无额外业务规则。'}\n${tRows ? `\n| 源状态 | 触发 | 角色 | 目标状态 | 后置结果 |\n| :--- | :--- | :--- | :--- | :--- |\n${tRows}\n` : ''}\n### 5. 异常场景与兜底\n${exRows ? `| 异常场景 | 页面提示 | 解决方案 |\n| :--- | :--- | :--- |\n${exRows}\n` : ''}${sRows || '无额外异常兜底说明。'}\n\n### 6. 可见范围与权限（含验收标准）\n${(sp.rbac || sp.rbacAndAc || []).map(x => `- ${x}`).join('\n')}\n${(sp.acList || []).map(a => `- [ ] ${a}`).join('\n')}\n`;
       }).join('\n---\n\n');
       const md = `# ${PROJECT_TITLE} — 完整页面级 PRD 规格说明书\n\n${sections}`;
       const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' });
@@ -1054,7 +1162,7 @@
     // 捕获阶段监听主区带 data-uc 的按钮，实时高亮联动 PRD 抽屉
     document.getElementById('main-content').addEventListener('click', (e) => {
       const el = e.target.closest('[data-uc]');
-      if (el) { state.activePrdId = el.getAttribute('data-uc'); if (state.prdOpen) renderPrdDrawer(); }
+      if (el) { state.activePrdId = el.getAttribute('data-uc'); if (state.prdOpen) { state.prdTab = 'actions'; renderPrdDrawer(); } }
     }, true);
 
     // Omnibox 搜索（支持菜单与单号直达）
@@ -1065,7 +1173,7 @@
       const q = omniInput.value.trim().toLowerCase();
       if (!q) { omniDrop.classList.add('hidden'); return; }
       const menuHits = getAllNavItems().filter(i => i.label.toLowerCase().includes(q)).slice(0, 5).map(i => ({ kind: 'menu', id: i.id, title: i.label, sub: `${i.l1} / ${i.l2}` }));
-      const docHits = state.orders.filter(o => o.id.toLowerCase().includes(q) || o.title.toLowerCase().includes(q)).slice(0, 5).map(o => ({ kind: 'doc', id: o.id, title: `${o.id} — ${o.title}`, sub: `单据直达溯源 (${o.status})` }));
+      const docHits = getScopedOrders().filter(o => o.id.toLowerCase().includes(q) || o.title.toLowerCase().includes(q)).slice(0, 5).map(o => ({ kind: 'doc', id: o.id, title: `${o.id} — ${o.title}`, sub: `单据直达溯源 (${o.status})` }));
       const hits = [...docHits, ...menuHits];
       omniIdx = 0;
       omniDrop.innerHTML = hits.length ? hits.map((h, i) => `

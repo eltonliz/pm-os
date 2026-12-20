@@ -340,6 +340,18 @@ state_machines:
         actor: "用户"
         pre_condition: "无违约"
         post_action: "到期后不续"
+      - from: "已到期"
+        to: "已续费"
+        trigger: "到期后宽限期内补续费"
+        actor: "用户"
+        pre_condition: "补缴成功且在宽限期内"
+        post_action: "恢复订阅有效期"
+      - from: "已到期"
+        to: "已取消"
+        trigger: "宽限期满仍未续费"
+        actor: "系统"
+        pre_condition: "超过续费宽限期"
+        post_action: "自动取消订阅并通知用户"
 
   member:
     description: "成员状态机"

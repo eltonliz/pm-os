@@ -14,12 +14,27 @@ if (!fs.existsSync(htmlPath)) {
 
 let html = fs.readFileSync(htmlPath, 'utf-8');
 
-html = html.replace(/<link[^>]+rel=["']stylesheet["'][^>]*href=["']([^"']+)["'][^>]*>/gi, (match, href) => {
-  const cleanHref = href.replace(/^\.\//, '');
-  const assetPath = path.join(distDir, cleanHref);
+function getAttr(attrs, name) {
+  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
+  const m = re.exec(attrs);
+  return m ? (m[1] ?? m[2] ?? m[3] ?? '') : '';
+}
+
+html = html.replace(/<link\b([^>]*)>/gi, (match, attrs) => {
+  const rel = getAttr(attrs, 'rel').toLowerCase().split(/\s+/);
+  const href = getAttr(attrs, 'href');
+  if (!href) return match;
+  const assetPath = path.join(distDir, href.replace(/^\.\//, ''));
   if (!fs.existsSync(assetPath)) return match;
-  const css = fs.readFileSync(assetPath, 'utf-8');
-  return `<style>\n${css}\n</style>`;
+  if (rel.includes('stylesheet')) {
+    const css = fs.readFileSync(assetPath, 'utf-8');
+    return `<style>\n${css}\n</style>`;
+  }
+  if (rel.includes('modulepreload') && href.toLowerCase().endsWith('.js')) {
+    const js = fs.readFileSync(assetPath, 'utf-8').replace(/<\/script>/gi, '<\\/script>');
+    return `<script type="module">\n${js}\n</script>`;
+  }
+  return match;
 });
 
 html = html.replace(/<script\b([^>]*)src=["']([^"']+)["']([^>]*)><\/script>/gi, (match, pre, src, post) => {

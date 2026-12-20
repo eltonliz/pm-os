@@ -75,6 +75,42 @@ def _find_matching_quote(s: str) -> bool:
     return False
 
 
+def _is_single_flow_collection(s: str) -> bool:
+    """仅当整个标量恰好是一个流式 []/{ } 时才为 True，避免误伤 `[1] + [2]`。"""
+    s = s.strip()
+    if len(s) < 2 or s[0] not in "[{":
+        return False
+    stack: List[str] = []
+    pairs = {"[": "]", "{": "}"}
+    in_sq = False
+    in_dq = False
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "'" and not in_dq:
+            if not in_sq:
+                if _can_open_sq(s, i):
+                    in_sq = True
+            else:
+                if i + 1 < len(s) and s[i + 1] == "'":
+                    i += 2
+                    continue
+                in_sq = False
+        elif ch == '"' and not in_sq and not _is_escaped(s, i):
+            in_dq = not in_dq
+        elif not in_sq and not in_dq:
+            if ch in "[{":
+                stack.append(pairs[ch])
+            elif ch in "]}":
+                if not stack or stack[-1] != ch:
+                    return False
+                stack.pop()
+                if not stack:
+                    return i == len(s) - 1
+        i += 1
+    return False
+
+
 def _parse_scalar(raw: str) -> Any:
     s = raw.strip()
     if not s or s in ("null", "Null", "NULL", "~"):
@@ -90,12 +126,12 @@ def _parse_scalar(raw: str) -> Any:
             except Exception:
                 return s[1:-1]
         return s[1:-1].replace("''", "'")
-    if s.startswith("[") and s.endswith("]"):
+    if s.startswith("[") and _is_single_flow_collection(s):
         inner = s[1:-1].strip()
         if not inner:
             return []
         return [_parse_scalar(x) for x in _split_flow(inner)]
-    if s.startswith("{") and s.endswith("}"):
+    if s.startswith("{") and _is_single_flow_collection(s):
         inner = s[1:-1].strip()
         if not inner:
             return {}
@@ -234,15 +270,27 @@ def _parse_block_scalar(
             break
         if block_indent is None:
             block_indent = ind
-        lines.append(raw[block_indent:].rstrip())
+        # 后续行缩进小于首行时不能按 block_indent 截掉正文；仅吃掉公共缩进部分。
+        cut = min(block_indent, ind)
+        lines.append(raw[cut:].rstrip())
         cur += 1
     if not style.endswith("+"):
         while lines and lines[-1] == "":
             lines.pop()
     while idx < len(tokens) and tokens[idx][3] < cur:
         idx += 1
-    sep = "\n" if style.startswith("|") else " "
-    out = sep.join(lines)
+    if style.startswith("|"):
+        out = "\n".join(lines)
+    else:
+        pieces: List[str] = []
+        for i, line in enumerate(lines):
+            if i == 0:
+                pieces.append(line)
+            elif line == "" or lines[i - 1] == "":
+                pieces.append("\n" + line)
+            else:
+                pieces.append(" " + line)
+        out = "".join(pieces)
     if style.endswith("+") and lines:
         out += "\n"
     return out, idx
@@ -297,7 +345,7 @@ def _parse_list(
             arr.append(val)
             continue
 
-        if (rest.startswith("{") and rest.endswith("}")) or (rest.startswith("[") and rest.endswith("]")):
+        if _is_single_flow_collection(rest):
             arr.append(_parse_scalar(rest))
             idx += 1
             continue
@@ -325,13 +373,15 @@ def _parse_list(
                     _check_scalar_quotes_strict(v, line_no)
                 obj[k] = _parse_scalar(v)
 
-            if idx < len(tokens) and tokens[idx][0] > list_indent:
+            if idx < len(tokens) and tokens[idx][0] == item_indent:
                 more, idx = _parse_dict(tokens, idx, tokens[idx][0], raw_lines, strict=strict)
                 if strict:
                     for mk in more:
                         if mk in obj:
                             raise ValueError(f"第 {line_no + 1} 行列表对象存在重复键 '{mk}'")
                 obj.update(more)
+            elif strict and idx < len(tokens) and tokens[idx][0] > list_indent:
+                raise ValueError(f"第 {tokens[idx][3] + 1} 行列表对象存在错误过缩进键 '{tokens[idx][1]}'")
             arr.append(obj)
         else:
             if strict:
@@ -431,9 +481,10 @@ def _dump_scalar(val: Any) -> str:
         or looks_numeric
         or s.startswith("- ")
         or s == "-"
-        or any(c in s for c in ":#{}[]&*!|>'\"%@`\n")
+        or any(c in s for c in ":#{}[]&*!|>'\"%@`\n\r")
         or s.strip() != s
-        or s.lower() in ("true", "false", "null", "~")
+        or s.lower() in ("true", "false", "null", "~", "yes", "no", "on", "off")
+        or bool(re.match(r"^\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$", s))
     ):
         return json.dumps(s, ensure_ascii=False)
     return s
@@ -482,5 +533,5 @@ def dumps_yaml(obj: Any) -> str:
     except ImportError:
         yaml = None  # type: ignore
     if yaml is not None:
-        return yaml.safe_dump(obj, allow_unicode=True, sort_keys=False)
+        return yaml.safe_dump(obj, allow_unicode=True, sort_keys=False, width=10**9)
     return "\n".join(_dump_lines(obj, 0)) + "\n"

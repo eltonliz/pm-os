@@ -380,6 +380,12 @@ state_machines:
         actor: "销售"
         pre_condition: "上级审批"
         post_action: "更新任务状态"
+      - from: "待跟进"
+        to: "已取消"
+        trigger: "销售取消或客户要求停止跟进"
+        actor: "销售/运营"
+        pre_condition: "任务尚未完成"
+        post_action: "关闭任务并记录取消原因"
 
   group:
     description: "社群状态机"
@@ -436,6 +442,18 @@ state_machines:
         actor: "运营"
         pre_condition: "无"
         post_action: "通知群成员"
+      - from: "活跃"
+        to: "沉寂"
+        trigger: "活跃度回落至阈值以下"
+        actor: "系统"
+        pre_condition: "消息量持续低于阈值"
+        post_action: "触发沉寂激活策略"
+      - from: "活跃"
+        to: "已解散"
+        trigger: "运营解散群"
+        actor: "运营"
+        pre_condition: "无"
+        post_action: "通知群成员并归档群记录"
 
   referral_campaign:
     description: "裂变活动状态机"

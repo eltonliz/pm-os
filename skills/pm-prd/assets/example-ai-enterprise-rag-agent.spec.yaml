@@ -101,6 +101,24 @@ roles:
     data_scope: "仅本租户且符合本人部门/文档 ACL（tenant_id == ctx.tenant_id && doc_acl ∩ ctx.roles）"
     sensitive_masking: "送入外部模型前自动掩码银行卡号与身份证号"
     approval_separation: "AI 仅能创建草稿，审核与打款仍由财务与出纳分离审批"
+  - id: "ROLE_KB_ADMIN"
+    name: "知识库管理员"
+    permissions: ["上传/更新制度文档", "配置文档 ACL 与失效下线", "重建检索索引"]
+    data_scope: "本租户授权知识库文档"
+    sensitive_masking: "文档中的手机号、身份证与银行卡号入索引前脱敏"
+    approval_separation: "文档变更需管理员与知识库复核人双重确认"
+  - id: "ROLE_AI_EVAL_OP"
+    name: "AI 评测与运维专员"
+    permissions: ["管理 Badcase 归因", "执行黄金评测集回归", "配置租户配额与降级开关", "处置异步补偿异常"]
+    data_scope: "本租户 AI 运行记录与脱敏评测集"
+    sensitive_masking: "评测样本脱敏，不展示原文敏感字段"
+    approval_separation: "评测口径变更须评审，生产配额变更留审计"
+  - id: "ROLE_FINANCE_AUDITOR"
+    name: "财务复核主管"
+    permissions: ["复核 AI 请款草稿", "审批或驳回草稿并记录意见", "审计人工确认记录"]
+    data_scope: "本租户财务审批与草稿数据"
+    sensitive_masking: "银行账号脱敏展示，审批留痕"
+    approval_separation: "AI 仅建草稿，财务复核主管独立审批，不得由制单人自审"
 
 entities:
   - id: "ENT_AI_RUN"
@@ -131,6 +149,132 @@ entities:
         precision: "fen"
         description: "单次工具草稿涉及金额上限（分，严禁浮点）"
 
+  - id: "ENT_KB_DOC"
+    name: "知识库制度文档"
+    idempotency_key: "doc_id"
+    fields:
+      - name: "doc_id"
+        type: "string"
+        required: true
+        unique: true
+        description: "制度文档唯一 ID"
+      - name: "tenant_id"
+        type: "string"
+        required: true
+        description: "多租户隔离标识"
+      - name: "title"
+        type: "string"
+        required: true
+        description: "文档标题"
+      - name: "version"
+        type: "int"
+        required: true
+        description: "文档版本号"
+      - name: "acl_roles"
+        type: "string"
+        required: true
+        description: "允许检索的岗位角色 ACL 集合"
+      - name: "doc_status"
+        type: "string"
+        required: true
+        description: "在线 / 已下线失效状态"
+
+  - id: "ENT_PAYMENT_DRAFT"
+    name: "AI 请款草稿单"
+    idempotency_key: "run_req_no"
+    fields:
+      - name: "draft_no"
+        type: "string"
+        required: true
+        unique: true
+        description: "请款草稿唯一 ID"
+      - name: "run_req_no"
+        type: "string"
+        required: true
+        unique: true
+        description: "AI 运行幂等请求号"
+      - name: "run_id"
+        type: "string"
+        required: true
+        description: "关联 ENT_AI_RUN 会话 ID"
+      - name: "tenant_id"
+        type: "string"
+        required: true
+        description: "多租户隔离标识"
+      - name: "amount_fen"
+        type: "bigint"
+        required: true
+        precision: "fen"
+        description: "请款金额（分，严格整数）"
+      - name: "payee_name"
+        type: "string"
+        required: true
+        description: "收款方名称"
+      - name: "draft_status"
+        type: "string"
+        required: true
+        description: "草稿待复核 / 已通过 / 已驳回 / 已付款"
+      - name: "created_by"
+        type: "string"
+        required: true
+        description: "发起草稿的员工 ID"
+
+  - id: "ENT_BADCASE"
+    name: "AI 低分拒答与评测 Badcase"
+    idempotency_key: "badcase_id"
+    fields:
+      - name: "badcase_id"
+        type: "string"
+        required: true
+        unique: true
+        description: "Badcase 唯一 ID"
+      - name: "run_id"
+        type: "string"
+        required: true
+        description: "关联 AI 会话 ID"
+      - name: "tenant_id"
+        type: "string"
+        required: true
+        description: "多租户隔离标识"
+      - name: "reason_category"
+        type: "string"
+        required: true
+        description: "归因分类：无依据 / 引用错 / 工具错 / 权限拒答"
+      - name: "badcase_status"
+        type: "string"
+        required: true
+        description: "待归因 / 已归因 / 已回流黄金集"
+      - name: "owner_role"
+        type: "string"
+        required: true
+        description: "处理责任人角色"
+
+  - id: "ENT_TENANT_QUOTA"
+    name: "租户 AI 配额配置"
+    idempotency_key: "tenant_id"
+    fields:
+      - name: "tenant_id"
+        type: "string"
+        required: true
+        unique: true
+        description: "多租户隔离标识"
+      - name: "daily_token_quota"
+        type: "int"
+        required: true
+        description: "租户每日 Token 配额上限"
+      - name: "used_tokens"
+        type: "int"
+        required: true
+        description: "当日已消耗 Token"
+      - name: "max_steps"
+        type: "int"
+        required: true
+        description: "单次 Agent 最大步数"
+      - name: "degraded"
+        type: "bool"
+        required: true
+        description: "是否已触发降级为关键词检索"
+
 state_machines:
   - id: "SM_AI_RUN"
     name: "AI 任务与人工确认状态机"
@@ -143,7 +287,8 @@ state_machines:
         type: "initial"
       - id: "retrieving"
         label: "权限过滤检索中"
-        type: "normal"
+        type: "intermediate"
+        timeout_rule: "检索超过 8 秒自动降级关键词检索，连续失败或无命中转入 cancelled 并写入 Badcase"
       - id: "awaiting_confirm"
         label: "待人工点击确认高危工具"
         type: "intermediate"
@@ -199,6 +344,13 @@ state_machines:
         guard: "通过 Output Guard 校验"
         side_effects: ["写入 ENT_AI_RUN Trace 供飞轮采样"]
         rollback: "输出异常时自动切换兜底话术"
+      - from: "retrieving"
+        to: "cancelled"
+        trigger: "检索超时或知识库无命中"
+        guard: "检索超过 8 秒或最高相关性得分 < 0.65"
+        side_effects: ["写入 ENT_BADCASE 待归因记录并提示用户改写问题或转人工"]
+        rollback: "不生成任何工具调用与下游写库"
+        is_reverse: true
       - from: "tool_executing"
         to: "completed"
         trigger: "工具执行返回并生成结果总结"
@@ -237,6 +389,28 @@ events:
     rules: ["BR-002"]
     compensation: "确保未发生任何下游写库调用"
     notification: "卡片置灰提示“已取消，未生成任何审批单”"
+  - id: "EVT-003"
+    name: "制度文档上线后异步重建检索索引"
+    direction: "forward"
+    paired_event: "EVT-004"
+    trigger: "ENT_KB_DOC 进入 online"
+    delivery_mode: "async_mq"
+    idempotency_key: "kb_doc:{doc_id}:{version}"
+    retry_policy: "索引重建失败进入死信队列并重试 3 次，仍失败转 AI 评测与运维专员人工补偿"
+    rules: ["BR-003"]
+    compensation: "基于 doc_id 与 version 幂等重建 ENT_KB_DOC 索引，失败保留上一可用版本"
+    notification: "站内信告知知识库管理员索引重建完成"
+  - id: "EVT-004"
+    name: "制度文档下线失效后异步清除检索索引"
+    direction: "reverse"
+    paired_event: "EVT-003"
+    trigger: "ENT_KB_DOC 进入 offline"
+    delivery_mode: "async_mq"
+    idempotency_key: "kb_doc_offline:{doc_id}:{version}"
+    retry_policy: "清除失败进入死信队列并重试 3 次，仍失败转 AI 评测与运维专员人工干预"
+    rules: ["BR-003"]
+    compensation: "回收 ENT_KB_DOC 的检索分片并记录失效快照，确保下线文档不可再被召回"
+    notification: "站内信告知知识库管理员文档已失效"
 
 business_rules:
   - id: "BR-001"
@@ -247,6 +421,14 @@ business_rules:
     title: "Agent 高危工具人工二次确认与步数熔断"
     formula_or_constraint: "高危工具必须经用户点击结构化预览卡片确认（超 10 分钟作废）；单次任务最多 8 步，Token 上限 8000"
     severity: "P0"
+  - id: "BR-003"
+    title: "知识库文档 ACL 与失效同步规则"
+    formula_or_constraint: "ENT_KB_DOC 上线/下线须按版本同步 ACL 与检索索引，下线文档不得被召回，索引失效 SLA 为 5 分钟"
+    severity: "P0"
+  - id: "BR-004"
+    title: "AI 请款草稿财务复核与职责分离"
+    formula_or_constraint: "AI 仅可创建 ENT_PAYMENT_DRAFT 草稿，单笔金额达到复核阈值时必须由 ROLE_FINANCE_AUDITOR 独立复核，制单人不得自审"
+    severity: "P0"
 
 use_cases:
   - id: "UC-001"
@@ -254,7 +436,7 @@ use_cases:
     priority: "P0"
     role: "ROLE_STAFF"
     terminal: "PC Web 工作台"
-    ui_target: "CopilotDrawer#btn-confirm-tool"
+    ui_target: "copilot#btn-confirm-tool"
     preconditions: ["用户已登录且处于本租户", "黄金评测集门禁已通过"]
     input_fields:
       - name: "user_query"
@@ -265,9 +447,12 @@ use_cases:
         error_tip: "请输入 2000 字以内的业务问题"
     interaction_notes: "命中高危工具时弹出结构化确认卡片展示金额（元）与收款方，未点确认前严禁调用创建接口"
     steps:
-      - "用户输入自然语言提问并要求基于采购单生成请款草稿"
-      - "系统执行 Input Guard 脱敏 + Pre-filter ACL 检索制度与订单"
-      - "Agent 弹出请款草稿确认卡片，用户核对后点击确认生成草稿单"
+      - "用户输入自然语言提问并要求基于采购单生成请款草稿，系统创建 ENT_AI_RUN 会话并写入 trace_id"
+      - "安全校验通过后进入 retrieving 检索；命中 Prompt 注入或越权指令时进入 blocked"
+      - "Agent 规划调用高危写操作工具时进入 awaiting_confirm，并向用户展示结构化确认卡片"
+      - "用户显式点击确认后进入 tool_executing；工具执行返回并生成结果总结后进入 completed"
+      - "纯知识问答完成（带引用锚点或低分拒答）后返回结果；检索超时或知识库无命中时取消本次会话并生成 ENT_BADCASE 待归因记录"
+      - "点击确认后创建 ENT_PAYMENT_DRAFT 请款草稿单并写入 Trace，等待财务复核主管审批"
     exceptions:
       - category: "data"
         error_code: "WARN_AI_NO_EVIDENCE"
@@ -289,9 +474,350 @@ use_cases:
         scenario: "主模型超时或租户当日 Token 配额已满"
         user_message: "当前智能助手负载较高或额度已满，已为您切换为传统制度检索"
         handling: "15s 超时自动降级备选模型或规则检索，主业务不瘫痪"
-    postconditions: ["完整写入 Trace 日志", "确认后生成草稿单号并展示反馈按钮"]
+    postconditions: ["完整写入 ENT_AI_RUN 的 Trace 日志", "确认后生成 ENT_PAYMENT_DRAFT 草稿单号并展示反馈按钮，员工可查看会话与草稿状态"]
     acceptance_criteria:
       - "给定无权限文档问题，当发起提问，则 RAG 检索前过滤且绝不泄露任何跨部门机密内容"
       - "给定请款草稿指令，当用户未点击确认卡片，则下游系统草稿表新增记录数为 0"
-    rules: ["BR-001", "BR-002"]
+    rules: ["BR-001", "BR-002", "BR-004"]
     events: ["EVT-001", "EVT-002"]
+
+  - id: "UC-002"
+    title: "知识库管理员上传更新制度文档、配置 ACL 并失效下线"
+    priority: "P0"
+    role: "ROLE_KB_ADMIN"
+    terminal: "PC Web 管理后台"
+    ui_target: "kb-admin#btn-upload-doc"
+    preconditions: ["知识库管理员已登录且属于本租户", "已获得文档编辑与发布权限"]
+    steps:
+      - "上传或更新制度文档，创建 ENT_KB_DOC 版本并写入 tenant_id、acl_roles 与生效状态"
+      - "文档上线时触发 EVT-003 异步重建检索索引；下线失效时触发 EVT-004 清除检索索引"
+      - "查询 ENT_KB_DOC 版本与索引状态，索引重建失败时执行人工重试或回滚上一有效版本"
+    exceptions:
+      - category: "data"
+        scenario: "上传的文档版本缺少 ACL 或正文为空"
+        handling: "阻止发布并提示管理员补全，不进入检索索引"
+      - category: "concurrency"
+        scenario: "两名管理员同时发布同一文档的不同版本"
+        handling: "基于 doc_id 与 version 乐观锁确保只有一个版本生效"
+      - category: "permission"
+        scenario: "无知识库管理权限的用户尝试下线文档"
+        handling: "权限校验拦截并记录安全审计日志"
+    postconditions: ["ENT_KB_DOC 版本生效或下线，ACL 元数据完整", "检索索引在 SLA 内重建或清除"]
+    acceptance_criteria: ["给定已下线文档，当用户发起问答检索，则该文档不得出现在召回结果中"]
+    rules: ["BR-003"]
+    events: ["EVT-003", "EVT-004"]
+
+  - id: "UC-003"
+    title: "AI 评测运维专员归因 Badcase、回归黄金集并配置租户配额"
+    priority: "P0"
+    role: "ROLE_AI_EVAL_OP"
+    terminal: "PC Web 运维台"
+    ui_target: "ai-eval#btn-run-eval"
+    preconditions: ["AI 评测与运维专员已登录", "拥有评测集与租户配额维护权限"]
+    steps:
+      - "查询 ENT_BADCASE 待归因列表，按无依据、引用错、工具错、权限拒答分类并更新归因状态"
+      - "创建脱敏回归任务，将样本回流黄金评测集并执行评测门禁；未达阈值阻断发布"
+      - "创建或更新 ENT_TENANT_QUOTA：配置 daily_token_quota、max_steps 与 degraded 降级开关；发现异步索引补偿失败时执行重试与人工干预"
+    exceptions:
+      - category: "data"
+        scenario: "Badcase 样本缺少 trace_id 或脱敏后仍含敏感字段"
+        handling: "阻断入池并提示补充脱敏，保留原记录待复核"
+      - category: "concurrency"
+        scenario: "两名评测专员同时修改同一租户配额"
+        handling: "基于 tenant_id 乐观锁，旧版本提交被拒绝并要求刷新"
+      - category: "permission"
+        scenario: "普通员工尝试读取其他租户 Badcase 或调整配额"
+        handling: "强制租户隔离与角色权限校验，越权返回 403 并记审计"
+    postconditions: ["ENT_BADCASE 归因状态与黄金集版本可追溯", "ENT_TENANT_QUOTA 新配额即时生效并记录操作人"]
+    acceptance_criteria: ["给定低分拒答样本，当归因为无依据，则纳入黄金集并触发回归评测"]
+    rules: ["BR-001", "BR-003"]
+    events: ["EVT-003", "EVT-004"]
+
+  - id: "UC-004"
+    title: "财务复核主管复核 AI 请款草稿并独立审批"
+    priority: "P0"
+    role: "ROLE_FINANCE_AUDITOR"
+    terminal: "PC 财务复核台"
+    ui_target: "payment-approval#btn-review-draft"
+    preconditions: ["财务复核主管已登录", "存在待复核的 AI 请款草稿且提交人不是当前审批人"]
+    steps:
+      - "查询 ENT_PAYMENT_DRAFT 草稿单与 ENT_AI_RUN 确认记录，核对金额、收款方与引用依据"
+      - "审批通过或驳回并更新 ENT_PAYMENT_DRAFT.draft_status，记录复核意见与审计日志"
+      - "发现资料不齐时退回 ROLE_STAFF 补充，必要时转人工标准请款流程"
+    exceptions:
+      - category: "data"
+        scenario: "草稿金额与采购单或确认卡片金额不一致"
+        handling: "阻断审批并要求重新生成草稿，保留原审计记录"
+      - category: "concurrency"
+        scenario: "两名复核人同时审批同一草稿"
+        handling: "基于 draft_no 版本号乐观锁保证只产生一次审批结果"
+      - category: "permission"
+        scenario: "发起草稿的员工尝试自审自己的请款单"
+        handling: "强制职责分离拦截，审批人必须是独立财务复核主管"
+    postconditions: ["ENT_PAYMENT_DRAFT 状态与审批意见留痕", "审批结果通知发起员工与 AI 评测飞轮"]
+    acceptance_criteria: ["给定 AI 生成的请款草稿，当未经财务复核主管审批，则不得进入付款流程"]
+    rules: ["BR-002", "BR-004"]
+    events: ["EVT-001"]
+
+business_flows:
+  - id: "FLOW-AI-001"
+    name: "制度检索、低置信度拒答与高危工具人工确认闭环"
+    steps:
+      - id: "S1"
+        label: "员工输入业务问题或请款草稿诉求"
+        page: "copilot"
+        kind: "start"
+        next: ["S2"]
+      - id: "S2"
+        label: "权限前置检索并判断依据置信度"
+        page: "copilot"
+        kind: "decision"
+        branches:
+          - condition: "依据充分且命中高危写工具"
+            to: "S3"
+          - condition: "无权限、低置信度或超配额"
+            to: "S_ERR"
+            is_exception: true
+      - id: "S3"
+        label: "展示人工确认卡片，确认后生成草稿并写 Trace"
+        page: "copilot"
+        kind: "end"
+      - id: "S_ERR"
+        label: "拒答 / 降级并写入 Badcase 池"
+        page: "copilot"
+        kind: "exception"
+        next: ["S1"]
+
+  - id: "FLOW-AI-002"
+    name: "知识库文档上线重建索引、下线失效与人工补偿闭环"
+    steps:
+      - id: "K1"
+        label: "知识库管理员上传或更新制度文档"
+        page: "kb-admin"
+        kind: "start"
+        next: ["K2"]
+      - id: "K2"
+        label: "判断文档上线或下线失效并触发异步索引任务"
+        page: "kb-admin"
+        kind: "decision"
+        branches:
+          - condition: "上线需重建索引"
+            to: "K3"
+          - condition: "下线或索引任务失败"
+            to: "K_ERR"
+            is_exception: true
+      - id: "K3"
+        label: "AI 评测与运维专员监控索引异步完成并回执"
+        page: "ai-eval"
+        kind: "handoff"
+        next: ["K4"]
+      - id: "K4"
+        label: "文档生效并对未授权角色保持不可见"
+        page: "kb-admin"
+        kind: "end"
+      - id: "K_ERR"
+        label: "下线文档清除索引，失败进入死信队列人工补偿"
+        page: "ai-eval"
+        kind: "exception"
+        next: ["K1"]
+
+  - id: "FLOW-AI-003"
+    name: "AI 草稿财务复核與 Badcase 回归评测闭环"
+    steps:
+      - id: "E1"
+        label: "AI 评测运维专员执行 Badcase 归因与黄金集回归"
+        page: "ai-eval"
+        kind: "start"
+        next: ["E2"]
+      - id: "E2"
+        label: "判断评测门禁是否通过以及草稿是否需要财务复核"
+        page: "ai-eval"
+        kind: "decision"
+        branches:
+          - condition: "门禁通过且草稿待复核"
+            to: "E3"
+          - condition: "门禁未通过或配额异常"
+            to: "E_ERR"
+            is_exception: true
+      - id: "E3"
+        label: "移交财务复核主管独立审批 AI 请款草稿"
+        page: "payment-approval"
+        kind: "handoff"
+        next: ["E4"]
+      - id: "E4"
+        label: "审批结果回写草稿状态并通知发起员工"
+        page: "payment-approval"
+        kind: "end"
+      - id: "E_ERR"
+        label: "阻断发布并退回补充评测或人工处置配额异常"
+        page: "ai-eval"
+        kind: "exception"
+        next: ["E1"]
+
+decision_matrices:
+  - id: "DM-AI-001"
+    name: "检索置信度 × 工具风险等级决策矩阵"
+    x_axis: "检索置信度"
+    x_values: ["低于阈值", "达到阈值"]
+    y_axis: "工具风险等级"
+    y_values: ["只读或纯问答", "高危写工具"]
+    cells:
+      "只读或纯问答|低于阈值": "强制拒答并提示转人工财务咨询，严禁无依据编造"
+      "只读或纯问答|达到阈值": "带引用锚点与权限过滤结果直接回答"
+      "高危写工具|低于阈值": "阻断工具调用并转人工复核，记录 ENT_BADCASE"
+      "高危写工具|达到阈值": "展示结构化确认卡片，人工显式确认后调用受控工具"
+
+page_ledger:
+  - l1: "智能助手"
+    l2: "制度问答与请款"
+    pages:
+      - id: "copilot"
+        name: "AI 智能助手工作台"
+        page_type: "primary"
+        priority: "P0"
+        default_state: "默认展示问答输入框、引用来源与人工确认卡片"
+        entry_from: []
+        uc_refs: ["UC-001"]
+      - id: "payment-approval"
+        name: "AI 请款草稿财务复核"
+        page_type: "primary"
+        priority: "P0"
+        default_state: "默认展示待复核草稿、AI 确认记录与审批操作"
+        entry_from: ["ai-eval"]
+        uc_refs: ["UC-004"]
+  - l1: "AI 治理"
+    l2: "知识库与评测运维"
+    pages:
+      - id: "kb-admin"
+        name: "知识库文档管理"
+        page_type: "primary"
+        priority: "P0"
+        default_state: "默认展示制度文档列表、版本、ACL 与索引状态"
+        entry_from: ["ai-eval"]
+        uc_refs: ["UC-002"]
+      - id: "ai-eval"
+        name: "AI 评测与配额运维台"
+        page_type: "primary"
+        priority: "P0"
+        default_state: "默认展示 Badcase 待归因列表、黄金集回归结果与租户配额"
+        entry_from: ["kb-admin"]
+        uc_refs: ["UC-003"]
+
+configs:
+  - key: "ai.rag.min_score_threshold"
+    name: "RAG 最低检索置信度"
+    category: "AI 模型与检索"
+    value_type: "float"
+    default_value: "0.65"
+    range_or_enum: "0.3 ~ 0.95"
+    scope: "租户级"
+    effect: "最高相关性低于该值时强制拒答，不编造答案"
+  - key: "ai.model.timeout_ms"
+    name: "主模型推理超时"
+    category: "AI 模型与检索"
+    value_type: "int(ms)"
+    default_value: "15000"
+    range_or_enum: "1000 ~ 30000"
+    scope: "全局"
+    effect: "超时自动切换备用模型或降级为关键词检索"
+  - key: "ai.confirm.timeout_minutes"
+    name: "人工确认卡片有效期"
+    category: "AI 安全护栏"
+    value_type: "int(分钟)"
+    default_value: "10"
+    range_or_enum: "1 ~ 60"
+    scope: "全局"
+    effect: "超时未确认自动取消并释放会话挂起"
+  - key: "ai.agent.max_steps"
+    name: "单次 Agent 最大步数"
+    category: "AI 安全护栏"
+    value_type: "int(步)"
+    default_value: "8"
+    range_or_enum: "1 ~ 20"
+    scope: "租户级"
+    effect: "达到步数上限即中止并提示用户转人工"
+  - key: "ai.tenant.daily_token_quota"
+    name: "单租户每日 Token 配额"
+    category: "成本与配额"
+    value_type: "int(token)"
+    default_value: "500000"
+    range_or_enum: "10000 ~ 5000000"
+    scope: "租户级"
+    effect: "达到 80% 预警，100% 自动降级为关键词检索"
+  - key: "ai.kb.invalidation_sla_minutes"
+    name: "知识库文档索引失效 SLA"
+    category: "知识库治理"
+    value_type: "int(分钟)"
+    default_value: "5"
+    range_or_enum: "1 ~ 30"
+    scope: "全局"
+    effect: "文档下线或 ACL 变更后在该时限内完成检索索引失效"
+
+metrics_catalog:
+  - id: "MET-001"
+    name: "AI 问答一次采纳解决率"
+    page_ref: "copilot"
+    formula: "无点踩且未转人工的有效会话数 / 总有效会话数 × 100%"
+    granularity: "按日 / 按租户"
+    refresh_freq: "T+1"
+    owner: "AI 产品与数据组"
+  - id: "MET-002"
+    name: "回答忠实度与拒答准确率"
+    page_ref: "ai-eval"
+    formula: "黄金评测集无幻觉且引用锚点一致样本数 / 评测集总样本数 × 100%"
+    granularity: "每次发布前 + 每周"
+    refresh_freq: "发布门禁"
+    owner: "AI 评测与运维组"
+  - id: "MET-003"
+    name: "Badcase 回流闭环率"
+    page_ref: "ai-eval"
+    formula: "已归因并回流黄金集的 Badcase 数 / 待处理 Badcase 总数 × 100%"
+    granularity: "按周"
+    refresh_freq: "每周"
+    owner: "AI 评测与运维组"
+
+nfr_sla:
+  peak_tps: "AI 问答与工具调用峰值 >= 300 QPS"
+  latency_p95: "非流式问答首字延迟 TTFT P95 <= 2000ms，普通接口 P95 <= 500ms"
+  rto_rpo: "RTO <= 15 分钟，RPO == 0（会话 Trace 与草稿日志归档）"
+  weak_network: "弱网下确认卡片操作带幂等键，禁止重复生成请款草稿"
+
+notifications:
+  - id: "NOTIF-001"
+    event_or_state: "EVT-001 / SM_AI_RUN.awaiting_confirm"
+    target_role: "ROLE_STAFF"
+    channel: "界面卡片 + 站内信"
+    template: "请确认 AI 请款草稿，超 10 分钟自动取消"
+    deep_link: "/copilot?run_id={run_id}"
+    throttle: "同一 run_req_no 只提醒 1 次"
+    fallback: "卡片推送失败降级站内信重试 3 次，仍失败转 AI 评测与运维专员人工介入"
+  - id: "NOTIF-002"
+    event_or_state: "EVT-003 / EVT-004 知识库索引"
+    target_role: "ROLE_AI_EVAL_OP"
+    channel: "站内信 + 企业微信"
+    template: "知识库文档索引重建或失效任务结果"
+    deep_link: "/ai-eval?doc_id={doc_id}"
+    throttle: "同一文档版本 5 分钟内合并 1 条"
+    fallback: "企业微信发送失败降级站内信并进入死信队列人工补偿"
+  - id: "NOTIF-003"
+    event_or_state: "ENT_PAYMENT_DRAFT 待复核"
+    target_role: "ROLE_FINANCE_AUDITOR"
+    channel: "站内信 + 邮件"
+    template: "有 AI 请款草稿待财务复核"
+    deep_link: "/payment-approval/{draft_no}"
+    throttle: "同一草稿只提醒未处理时每小时 1 次"
+    fallback: "邮件失败降级站内信，仍失败转 AI 评测与运维专员人工电话通知"
+
+tracking_events:
+  - name: "ai_confirm_card_action"
+    trigger: "用户点击确认或取消 AI 确认卡片"
+    report_source: "PC Web 智能助手前端"
+    properties: ["run_req_no", "tool_name", "action", "role_id", "tenant_id"]
+    metric_refs: ["MET-001"]
+    owner: "AI 产品与数据组"
+  - name: "ai_badcase_attributed"
+    trigger: "AI 评测运维专员完成 Badcase 归因"
+    report_source: "AI 评测运维台"
+    properties: ["badcase_id", "reason_category", "owner_role", "tenant_id"]
+    metric_refs: ["MET-003"]
+    owner: "AI 评测与运维组"

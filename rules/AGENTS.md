@@ -5,9 +5,9 @@
 
 ## 五层协同架构
 
-1. **Commands（`commands/`，12 个）**：`/pm-run` 端到端全自动流水线 + `/pm-brainstorm` `/pm-prd` `/pm-redteam` `/pm-prototype` `/pm-qa` `/pm-change` `/pm-handoff` `/pm-learn` `/pm-pitfalls` `/pm-save` `/pm-upgrade`。
+1. **Commands（`commands/`，13 个）**：`/pm-run` 端到端全自动流水线 + `/pm-brainstorm` `/pm-prd` `/pm-redteam` `/pm-prototype` `/pm-qa` `/pm-change` `/pm-handoff` `/pm-learn` `/pm-launch` `/pm-pitfalls` `/pm-save` `/pm-upgrade`。
 2. **Subagents（`agents/`，6 个）**：6 个只读隔离上下文评审官——4 常驻（`redteam-breaker` 破坏者、`redteam-bypasser` 绕过者、`arch-reviewer` 首席架构官、`ux-reviewer` 体验总监）+ 2 按需（`ai-eval-reviewer` AI 评测安全官、`compliance-reviewer` 行业合规审计官），拒绝“自己写自己审”。
-3. **Skills（`skills/`，15 个）**：15 个自包含工程级 `SKILL.md`（内置需求体检纠偏、忽略风险标注、自动避坑指南 `pm-pitfalls` 与多格式学习报告 `pm-domain-learn`），自带 28 份行业知识库、19 条行业红线断言库、Spec-IR 同源校验/编译引擎（含 7 类纯中文 `.svg`、React `inline-dist` 单文件离线、`FilterBar`/`PaginationBar`/`BlueprintGalleryPage`/`MobilePhoneFrame`、`PROTO-*` 门禁）、`change_scope_guard.py` 外科手术范围锁与快照回滚、`doc_ingest.py` 多格式解析引擎、路由跳转级攻击测试生成器与研发交接编译器。
+3. **Skills（`skills/`，16 个）**：16 个自包含工程级 `SKILL.md`（内置需求体检纠偏、发布运营复盘 `pm-launch`、自动避坑指南 `pm-pitfalls` 与多格式学习报告 `pm-domain-learn`），自带 28 份行业知识库、45 条行业红线断言库、Spec-IR 同源校验/编译引擎（含 7 类纯中文 `.svg`、React `inline-dist` 单文件离线、`FilterBar`/`PaginationBar`/`BlueprintGalleryPage`/`MobilePhoneFrame`、`PROTO-*` 门禁）、`change_scope_guard.py` 外科手术范围锁与快照回滚、`doc_ingest.py` 多格式解析引擎、路由跳转级攻击测试生成器与研发交接编译器。
 4. **Hooks（`hooks/` & `hooks.json`，3 个）**：三护栏无感运行——`prd_guard.py` 在写完 PRD/`*.spec.yaml` 后自动查占位符、Mermaid 围栏与 `spec_lint.py`；`memory_sync.py` 在会话暂停/退出（`Stop`/`SessionEnd`/`PostInvocation`）时自动将变动产物按日期追加写入 `docs/99-memory/daily/YYYY-MM-DD.md`；`update_check.py` 每 24h 静默比对 GitHub `VERSION` 并配合 `scripts/pm_os_update.py` 支持自动升级。
 5. **MCP（`.mcp.json` & `mcp_config.json`）**：内置 Playwright 浏览器实测与 Context7 文档查询，让 AI 既能编译规格又能真点击验收原型。
 
