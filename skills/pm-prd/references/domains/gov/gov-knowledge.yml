@@ -187,13 +187,13 @@ domain:
       - rule_id: BR-GOV-001
         name: 工作日SLA计算与挂起恢复
         action: 办件剩余承诺工作日 = 法定/承诺工作日 - 已流转有效工作日（自动扣减 supplement_paused 与 special_proc_paused 挂起时段及法定节假日）。
-        formula: 按 action 条件校验：工作日SLA计算与挂起恢复
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 剩余承诺工作日 = 法定或承诺工作日 - (总流转工作日 - supplement_paused 工作日 - special_proc_paused 工作日)
+        rounding_policy: 计时按国家法定工作日历精确扣除挂起时段与节假日，不适用金额舍入
       - rule_id: BR-GOV-002
         name: 三员分立与国密审计留痕
         action: 严禁单一超级管理员兼任审计；所有身份证/证照号按 SM4 加密存储，所有查看与签章操作写入不可删改审计日志。
-        formula: 按 action 条件校验：三员分立与国密审计留痕
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: sys_admin_id != sec_admin_id != audit_admin_id 且敏感证照均经 SM4 加密并落不可篡改审计日志
+        rounding_policy: 权限分立与密文合规规则，按角色集合互斥与布尔签章校验，不适用金额舍入
       - rule_id: BR-GOV-003
         name: 承诺办结计时暂停
         formula: 剩余承诺时限 = 法定工作日 — Σ(补正告知/特别程序审批暂停时长)；暂停须有送达回执

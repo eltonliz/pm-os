@@ -19,6 +19,7 @@ sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
 try:
     import pm_os_update as upd
 except Exception:
+    print("{}")
     raise SystemExit(0)
 
 
@@ -35,33 +36,29 @@ def main() -> int:
         last_ts = int(st.get("last_check_ts") or 0)
         local_ver = upd.read_local_version(PLUGIN_ROOT)
 
-        if now - last_ts < upd.CHECK_TTL_SEC:
-            return 0
-
-        st["last_check_ts"] = now
-        try:
-            remote_ver = upd.fetch_remote_version(timeout=2.0)
-            st["latest_version"] = remote_ver
-        except Exception:
+        if now - last_ts >= upd.CHECK_TTL_SEC:
+            st["last_check_ts"] = now
+            remote_ver = ""
+            try:
+                remote_ver = upd.fetch_remote_version(timeout=2.0)
+                st["latest_version"] = remote_ver
+            except Exception:
+                remote_ver = ""
             upd.save_state(st)
-            return 0
-        upd.save_state(st)
 
-        if not upd.is_newer(remote_ver, local_ver):
-            return 0
-
-        if st.get("auto_update"):
-            updater = PLUGIN_ROOT / "scripts" / "pm_os_update.py"
-            if updater.exists():
-                subprocess.Popen(
-                    [sys.executable, str(updater), "--apply", "--quiet"],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    start_new_session=True,
-                )
-                msg = f"✨ [PM-OS] 检测到新版 v{remote_ver}（当前 v{local_ver}），已在后台自动更新，新会话自动生效。"
-        else:
-            msg = f"🆕 [PM-OS] 发现新版本 v{remote_ver}（当前 v{local_ver}），输入 /pm-upgrade 可一键升级并可开启自动更新。"
+            if remote_ver and upd.is_newer(remote_ver, local_ver):
+                if st.get("auto_update"):
+                    updater = PLUGIN_ROOT / "scripts" / "pm_os_update.py"
+                    if updater.exists():
+                        subprocess.Popen(
+                            [sys.executable, str(updater), "--apply", "--quiet"],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                            start_new_session=True,
+                        )
+                        msg = f"✨ [PM-OS] 检测到新版 v{remote_ver}（当前 v{local_ver}），已在后台自动更新，新会话自动生效。"
+                else:
+                    msg = f"🆕 [PM-OS] 发现新版本 v{remote_ver}（当前 v{local_ver}），输入 /pm-upgrade 可一键升级并可开启自动更新。"
     except Exception:
         pass
     out: dict = {}

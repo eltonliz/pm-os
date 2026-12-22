@@ -104,6 +104,7 @@ const PAGE_SPECS: Record<string, PrdPageSpec> = {
         nextStep: '在结果列表中点击具体单据进行查看或审核',
       },
       {
+        ucId: 'UC-001',
         btn: '提交主流程单据',
         trigger: '点击顶部「新建单据」并确认提交',
         precondition: '必填字段已填写完整且单据编号未重复',
@@ -204,12 +205,20 @@ export default function App() {
     }
   }, [activePage, roleId, rows, nextSeq]);
 
+  const navigateTo = (pageId: string) => {
+    if (!navItems.some((item) => item.id === pageId)) {
+      notify('当前角色无权访问该页面');
+      return;
+    }
+    setActivePage(pageId);
+  };
+
   useEffect(() => {
     if (!navItems.some((item) => item.id === activePage)) {
       setActivePage(navItems[0]?.id || 'dashboard');
       setPrdOpen(false);
     }
-  }, [roleId]);
+  }, [roleId, activePage, navItems]);
 
   useEffect(() => {
     return () => {
@@ -237,10 +246,17 @@ export default function App() {
     });
   }, [scopedRows, appliedKeyword, appliedStatus]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
   const pagedRows = useMemo(() => {
-    const start = (page - 1) * pageSize;
+    const start = (safePage - 1) * pageSize;
     return filteredRows.slice(start, start + pageSize);
-  }, [filteredRows, page, pageSize]);
+  }, [filteredRows, safePage, pageSize]);
 
   const handleSearch = () => {
     setAppliedKeyword(draftKeyword.trim());
@@ -271,7 +287,8 @@ export default function App() {
     event?.preventDefault();
     if (submitting || submitLock.current) return;
     const name = newName.trim();
-    const owner = (newOwner || currentRole.ownerName || '林知夏').trim();
+    const isSelfScoped = Boolean(currentRole.scopeAccess?.includes('本人') && currentRole.ownerName);
+    const owner = isSelfScoped ? String(currentRole.ownerName) : (newOwner || currentRole.ownerName || '林知夏').trim();
     if (name.length < 2 || name.length > 40) {
       setCreateError('单据名称需为 2~40 个字符，请修正后再提交');
       return;
@@ -297,9 +314,19 @@ export default function App() {
     }, 300);
   };
 
+  const ALLOWED_STATUS_NEXT: Record<string, string[]> = {
+    待审核: ['已生效', '已驳回'],
+    已驳回: ['待审核'],
+    已生效: [],
+  };
+
   const transitionRow = (id: string, nextStatus: string) => {
     const row = rows.find((r) => r.id === id);
     if (!row) return;
+    if (!(ALLOWED_STATUS_NEXT[row.status] || []).includes(nextStatus)) {
+      notify(`当前状态「${row.status}」不允许变更为「${nextStatus}」`);
+      return;
+    }
     if ((nextStatus === '已生效' || nextStatus === '已驳回') && !currentRole.canReview) {
       notify('当前角色无审核权限');
       return;
@@ -318,7 +345,14 @@ export default function App() {
     for (const [key, spec] of Object.entries(generated)) {
       if (!spec || typeof spec !== 'object') continue;
       const pageId = String(spec.page_id || spec.pageId || key);
-      merged[pageId] = { ...(merged[pageId] || { title: pageId }), ...spec };
+      const prev = merged[pageId] || { title: pageId };
+      const nextSpec: Record<string, any> = { ...prev };
+      for (const [k, v] of Object.entries(spec)) {
+        if (Array.isArray(v) && v.length === 0 && Array.isArray((prev as any)[k]) && (prev as any)[k].length > 0) continue;
+        if ((v === '' || v == null) && (prev as any)[k]) continue;
+        nextSpec[k] = v;
+      }
+      merged[pageId] = nextSpec as PrdPageSpec;
     }
     return merged;
   }, []);
@@ -373,7 +407,7 @@ export default function App() {
                   : 'bg-white text-slate-700 border-slate-200 hover:border-blue-400 hover:text-blue-700'
               }`}
             >
-              需求规格说明
+              需求注释
             </button>
           </div>
         </header>
@@ -385,7 +419,7 @@ export default function App() {
                 key={item.id}
                 type="button"
                 data-nav-id={item.id}
-                onClick={() => setActivePage(item.id)}
+                onClick={() => navigateTo(item.id)}
                 className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition ${
                   activePage === item.id
                     ? 'bg-blue-50 text-blue-700 font-semibold'
@@ -436,7 +470,7 @@ export default function App() {
               )}
 
               {activePage === 'blueprint' && (
-                <BlueprintGalleryPage diagrams={SAMPLE_DIAGRAMS} onNavigate={setActivePage} />
+                <BlueprintGalleryPage diagrams={SAMPLE_DIAGRAMS} onNavigate={navigateTo} />
               )}
 
               {activePage === 'orders' && (
@@ -495,16 +529,17 @@ export default function App() {
                         <input
                           id="create-owner-field"
                           aria-label="发起人"
-                          value={newOwner}
+                          value={currentRole.scopeAccess?.includes('本人') && currentRole.ownerName ? currentRole.ownerName : newOwner}
+                          readOnly={Boolean(currentRole.scopeAccess?.includes('本人') && currentRole.ownerName)}
                           onChange={(e) => setNewOwner(e.target.value)}
-                          className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                          className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs read-only:bg-slate-50"
                         />
                       </label>
                       <div className="flex items-center gap-2">
                         <button type="submit" disabled={submitting} className="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs disabled:opacity-50">
                           {submitting ? '提交中…' : '确认提交'}
                         </button>
-                        <button type="button" disabled={submitting} onClick={() => setShowCreateForm(false)} className="px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-600">
+                        <button type="button" disabled={submitting} onClick={() => { setShowCreateForm(false); setCreateError(''); }} className="px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-600">
                           取消
                         </button>
                       </div>
@@ -594,7 +629,7 @@ export default function App() {
                     </table>
                     <PaginationBar
                       total={filteredRows.length}
-                      page={page}
+                      page={safePage}
                       pageSize={pageSize}
                       onPageChange={setPage}
                       onPageSizeChange={(sz) => {
@@ -618,7 +653,7 @@ export default function App() {
             currentRoleId={roleId}
             activeUcId={activeUcId}
             projectTitle="企业业务工作台"
-            onNavigate={setActivePage}
+            onNavigate={navigateTo}
           />
         </div>
 

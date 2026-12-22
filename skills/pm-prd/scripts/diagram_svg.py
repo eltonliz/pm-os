@@ -802,29 +802,38 @@ def ensure_svg_diagrams(
 
     existing_svgs = sorted(diagrams_dir.glob("*.svg"))
     for diag_id, default_name, _title, renderer in DIAGRAM_SPECS:
-        matched = next((p for p in existing_svgs if diag_id in p.name.upper()), None)
-        if preserve_custom_svg and matched:
-            current = matched.read_text(encoding="utf-8", errors="ignore")
-            # 只有无内置指纹的图才视作手工 diagram-design 产物；内置旧图仍刷新。
-            if "pm-os-spec-sha:" not in current[:4096]:
-                result[diag_id] = matched.name
-                continue
-        if matched:
-            out_file = matched
+        matches = [p for p in existing_svgs if diag_id in p.name.upper()]
+        default_path = diagrams_dir / default_name
+
+        def _is_builtin_svg(p: Path) -> bool:
+            try:
+                return "pm-os-spec-sha:" in p.read_text(encoding="utf-8", errors="ignore")[:4096]
+            except Exception:
+                return False
+
+        custom_matches = [p for p in matches if not _is_builtin_svg(p)]
+        if preserve_custom_svg and custom_matches:
+            kept = custom_matches[0]
+            result[diag_id] = kept.name
+            for dup in matches:
+                if dup != kept and _is_builtin_svg(dup):
+                    dup.unlink()
+            continue
+
+        if default_path in matches:
+            out_file = default_path
         else:
-            out_file = diagrams_dir / default_name
+            builtin_matches = [p for p in matches if _is_builtin_svg(p)]
+            out_file = builtin_matches[0] if builtin_matches else default_path
+
         svg_body = renderer(spec)
         out_file.write_text(f"<!-- pm-os-spec-sha: {spec_sha} -->\n{svg_body}", encoding="utf-8")
         result[diag_id] = out_file.name
-        # 若同名 DIAG 存在重复的旧内置产物，清理多余副本，避免画廊重复。
-        for dup in existing_svgs:
-            if dup == matched or diag_id not in dup.name.upper():
+        # 清理同名 DIAG 的多余旧内置副本，避免画廊重复；不误删手工无指纹 SVG（除非与 out_file 同名）
+        for dup in matches:
+            if dup == out_file:
                 continue
-            try:
-                old = dup.read_text(encoding="utf-8", errors="ignore")
-            except Exception:
-                continue
-            if "pm-os-spec-sha:" in old[:4096]:
+            if _is_builtin_svg(dup):
                 dup.unlink()
 
     return result

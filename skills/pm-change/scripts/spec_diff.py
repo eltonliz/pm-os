@@ -372,6 +372,27 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
             if b_ai.get(sec) != t_ai.get(sec):
                 record("~", f"ai_{sec}", f"ai_spec.{sec}", f"AI 路由/成本/飞轮配置 {sec} 变更", "STANDARD")
 
+    # 8.5 Notifications & Tracking Events
+    b_notifs = _index_fallback(base.get("notifications"), ("id", "event_or_state", "event"), "notifications")
+    t_notifs = _index_fallback(target.get("notifications"), ("id", "event_or_state", "event"), "notifications")
+    for nid in sorted(set(b_notifs) | set(t_notifs)):
+        if nid not in b_notifs:
+            record("+", "notification", nid, f"新增跨角色通知契约 {nid}", "STANDARD")
+        elif nid not in t_notifs:
+            record("-", "notification", nid, f"删除跨角色通知契约 {nid}", "STANDARD")
+        elif b_notifs[nid] != t_notifs[nid]:
+            record("~", "notification", nid, f"跨角色通知渠道/频控/降级策略变更：{nid}", "STANDARD")
+
+    b_tracks = _index_fallback(base.get("tracking_events"), ("name", "event", "id"), "tracking_events")
+    t_tracks = _index_fallback(target.get("tracking_events"), ("name", "event", "id"), "tracking_events")
+    for tid in sorted(set(b_tracks) | set(t_tracks)):
+        if tid not in b_tracks:
+            record("+", "tracking_event", tid, f"新增行为埋点事件 {tid}", "STANDARD")
+        elif tid not in t_tracks:
+            record("-", "tracking_event", tid, f"删除行为埋点事件 {tid}", "STANDARD")
+        elif b_tracks[tid] != t_tracks[tid]:
+            record("~", "tracking_event", tid, f"行为埋点事件定义变更：{tid}", "STANDARD")
+
     # 9. Use Cases & Blast Radius
     b_ucs = _index_by_id(base.get("use_cases") or [])
     t_ucs = _index_by_id(target.get("use_cases") or [])
@@ -432,6 +453,7 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
             (set(uc.get("rules") or []) & changed_brs)
             or (set(uc.get("events") or []) & changed_evts)
             or (uc.get("role") in changed_roles)
+            or bool(set(uc.get("role_refs") or []) & changed_roles)
             or hit_ent
         ):
             affected_ucs.add(ucid)

@@ -29,7 +29,7 @@ for _yd in _YAML_DIRS:
         break
 from yaml_lite import dumps_yaml, loads_yaml
 
-VALID_STAGES = ("all", "discover", "prd", "ux", "prototype", "change", "handoff", "qa")
+VALID_STAGES = ("all", "discover", "plan", "prd", "redteam", "ux", "prototype", "change", "handoff", "qa", "launch")
 
 DEFAULT_BASELINE_PITFALLS: List[Dict[str, Any]] = [
     {
@@ -334,34 +334,46 @@ def set_pitfall_status(
         )
     if is_builtin and status == "active":
         changed = False
-        candidates = []
         if project_root is not None:
-            candidates.append(project_pitfalls_path(project_root))
-        candidates.append(global_pitfalls_path())
-        for p in candidates:
-            dis = _read_disabled_builtins(p)
+            ppath = project_pitfalls_path(project_root)
+            dis = _read_disabled_builtins(ppath)
             if pid in dis:
                 new_dis = [x for x in dis if x != pid]
-                _write_yaml_pitfalls(p, _read_yaml_pitfalls(p), "PM-OS 避坑指南", new_dis)
+                _write_yaml_pitfalls(ppath, _read_yaml_pitfalls(ppath), f"{project_root.name} 项目专属避坑指南", new_dis)
                 changed = True
+        gpath = global_pitfalls_path()
+        gdis = _read_disabled_builtins(gpath)
+        if pid in gdis:
+            if not confirm_global:
+                raise PermissionError(
+                    f"重新启用全局禁用的内置避坑规则 {pid} 需要显式传入 --confirm-global。"
+                )
+            new_gdis = [x for x in gdis if x != pid]
+            _write_yaml_pitfalls(gpath, _read_yaml_pitfalls(gpath), "PM-OS 全局自动避坑指南（跨项目持久生效）", new_gdis)
+            changed = True
         if changed:
             return True
 
     changed = False
-    paths = [global_pitfalls_path()]
+    gpath = global_pitfalls_path()
+    paths: List[Tuple[Path, bool]] = [(gpath, True)]
     if project_root:
-        paths.append(project_pitfalls_path(project_root))
+        paths.append((project_pitfalls_path(project_root), False))
 
-    for p in paths:
+    for p, is_global_store in paths:
         items = _read_yaml_pitfalls(p)
-        updated_here = False
+        has_pid = any(str(it.get("id")) == pid for it in items)
+        if not has_pid:
+            continue
+        if is_global_store and not confirm_global:
+            raise PermissionError(
+                f"修改全局避坑规则 {pid} 的状态必须显式传入 --confirm-global。"
+            )
         for it in items:
             if str(it.get("id")) == pid:
                 it["status"] = status
-                updated_here = True
                 changed = True
-        if updated_here:
-            _write_yaml_pitfalls(p, items, "PM-OS 避坑指南")
+        _write_yaml_pitfalls(p, items, "PM-OS 全局自动避坑指南（跨项目持久生效）" if is_global_store else "PM-OS 避坑指南")
 
     return changed
 
@@ -481,7 +493,7 @@ def main() -> int:
                 confirm_global=args.confirm_global,
                 confirm_p0=args.confirm_p0,
             )
-        except PermissionError as exc:
+        except (PermissionError, ValueError) as exc:
             print(f"🛑 已拦截写入：{exc}", file=sys.stderr)
             return 1
         it = res["item"]
@@ -491,30 +503,41 @@ def main() -> int:
 
     if args.disable:
         disable_proj = proj
-        if args.disable.strip().startswith("PIT-BASE-") and not args.confirm_global and disable_proj is None:
+        if (args.disable.strip().startswith(("PIT-BASE-", "PPIT-"))) and not args.confirm_global and disable_proj is None:
             disable_proj = Path.cwd()
         try:
             ok = set_pitfall_status(
                 args.disable.strip(), "disabled", project_root=disable_proj, confirm_global=args.confirm_global
             )
-        except PermissionError as exc:
+        except (PermissionError, ValueError) as exc:
             print(f"🛑 已拦截禁用：{exc}", file=sys.stderr)
             return 1
         print(f"{'✅ 已停用' if ok else '⚠️ 未找到'} {args.disable}")
         return 0 if ok else 1
 
     if args.enable:
-        ok = set_pitfall_status(
-            args.enable.strip(), "active", project_root=proj, confirm_global=args.confirm_global
-        )
+        enable_proj = proj
+        if (args.enable.strip().startswith(("PIT-BASE-", "PPIT-"))) and enable_proj is None:
+            enable_proj = Path.cwd()
+        try:
+            ok = set_pitfall_status(
+                args.enable.strip(), "active", project_root=enable_proj, confirm_global=args.confirm_global
+            )
+        except (PermissionError, ValueError) as exc:
+            print(f"🛑 已拦截启用：{exc}", file=sys.stderr)
+            return 1
         print(f"{'✅ 已启用' if ok else '⚠️ 未找到'} {args.enable}")
         return 0 if ok else 1
 
-    if args.brief:
-        print(format_brief(stage=args.stage, project_root=proj))
-        return 0
+    try:
+        if args.brief:
+            print(format_brief(stage=args.stage, project_root=proj))
+            return 0
 
-    items = load_pitfalls(project_root=proj, stage=args.stage, include_disabled=False, include_builtin=True)
+        items = load_pitfalls(project_root=proj, stage=args.stage, include_disabled=False, include_builtin=True)
+    except ValueError as exc:
+        print(f"❌ 避坑库解析失败：{exc}", file=sys.stderr)
+        return 1
     print(f"📘 PM-OS 生效避坑指南（阶段={args.stage}，共 {len(items)} 条）：")
     for it in items:
         ac = it.get("auto_check") or {}

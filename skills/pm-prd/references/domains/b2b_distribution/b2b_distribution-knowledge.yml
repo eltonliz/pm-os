@@ -156,7 +156,7 @@ domain:
             field_type: boolean
             required: true
             description: 是否因逾期冻结下单
-        idempotency_key: credit_account_id
+        idempotency_key: dealer_id
       - object_id: ENT_B2B_ORDER
         name: 经销商采购订单
         idempotency_key: order_no
@@ -184,13 +184,13 @@ domain:
       - rule_id: BR-B2B-001
         name: 信用额度与逾期双锁校验
         action: "信用下单必须同时满足 (credit_limit_fen - used_credit_fen) >= order_amount_fen 且 逾期未结账单数 == 0；存在逾期即刻锁单，仅允许现款现货或特批放行。"
-        formula: 按 action 条件校验：信用额度与逾期双锁校验
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 可用额度 = credit_limit_fen - used_credit_fen >= order_amount_fen 且 overdue_bill_count == 0
+        rounding_policy: 金额统一 bigint（分）精确比较；逾期账单数按整数精确校验
       - rule_id: BR-B2B-002
         name: 返利扣减与退货重算
         action: 发生采购退货时，按退货净额实时扣减累计达成额，若跌破返利阶梯阈值则从待发返利池扣回差额。
-        formula: 按 action 条件校验：返利扣减与退货重算
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 累计达成净额 = 累计签收金额 - 累计退货净额；跌破阶梯时应扣差额 = 已计提返利 - 重算阶梯返利
+        rounding_policy: 返利金额按分计算，阶梯重算差额向上取整（ceil）防套利，0.01 元尾差由最后结算期吸收
       - rule_id: BR-B2B-003
         name: 信用额度与冻结口径
         formula: "可用信用额度 = credit_limit_fen - used_credit_fen - frozen_credit_fen；下单前须 >= order_amount_fen"

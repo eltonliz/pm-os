@@ -622,7 +622,7 @@ business_flows:
         next: ["K1"]
 
   - id: "FLOW-AI-003"
-    name: "AI 草稿财务复核與 Badcase 回归评测闭环"
+    name: "AI 草稿财务复核与 Badcase 回归评测闭环"
     steps:
       - id: "E1"
         label: "AI 评测运维专员执行 Badcase 归因与黄金集回归"

@@ -9,8 +9,8 @@ description: 独立视角红队对抗审查（Stage 3 做 Spec 与契约红队�
 
 ## 1. 确定性预检 + 4 视角攻防剧本
 
-1. **确定性静态扫描与契约取证**：若存在 `*.spec.yaml`，先运行 `../pm-prd/scripts/spec_lint.py` 暴露状态机死锁/孤岛、中间态无超时、行业红线违例；Stage 3 必须同时读取 Stage 2 已产出的轻量 `docs/06-handoff/openapi.yaml` 草案核对路径/请求字段/响应码（不再等到原型完成后才第一次看到契约）。
-2. **行业盲区核对**：按需查阅 `references/expert-checklists.yml`（20 专家 × 21 常见盲区）补充垂直行业攻击面。
+1. **启动检查与静态/契约取证**：开工前先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage redteam --brief` 读取本项目避坑红线；若存在 `*.spec.yaml`，运行 `../pm-prd/scripts/spec_lint.py` 暴露状态机死锁/孤岛、中间态无超时、行业红线违例；Stage 3 必须同时读取 Stage 2 已产出的轻量 `docs/06-handoff/openapi.yaml` 草案核对路径/请求字段/响应码（不再等到原型完成后才第一次看到契约）。
+2. **行业盲区核对**：按需查阅 `references/expert-checklists.yml`（30 专家 × 21 常见盲区）补充垂直行业攻击面。
 3. **Stage 3 · Spec & 契约红队**（只读隔离：并行调用 `redteam-breaker` / `redteam-bypasser` / `arch-reviewer`，若为 AI 需求再按需拉起 `ai-eval-reviewer`，若命中金融/医疗/政务/跨境/业财税票/教培预收款/隐私数据等强监管领域再按需拉起 `compliance-reviewer`；单会话环境分节严格隔离角色输出）：
    - **`Red-Breaker`（破坏者剧本）**：
      - 并发双点/双端同时提交（同单重复退款、同时扣减同一库存/优惠券）。
@@ -58,4 +58,4 @@ python3 <本Skill目录>/scripts/gen_attack_tests.py docs/02-prd/<需求名>.spe
 ## 4. 分级输出与闭环回写
 
 - 输出 `docs/03-redteam/红队评审报告-v1.0.md`。
-- 将所有 `P0` 问题逐条交由 PM 拍板；确认后回写 `*.spec.yaml`（或 PRD），重新运行 `spec_lint.py`、`spec_to_prd.py` 与 `gen_attack_tests.py` 验证 0 P0 阻断项并刷新攻击测试套件。
+- 将所有 `P0` 问题逐条交由 PM 拍板；确认后回写 `*.spec.yaml`（或 PRD），重新运行 `spec_lint.py`、`spec_to_prd.py` 与 `gen_attack_tests.py` 验证 0 P0 阻断项并刷新攻击测试套件，并将本轮拍板结论增量同步至 `docs/99-memory/MEMORY.md` 与 `docs/99-memory/daily/<YYYY-MM-DD>.md`。

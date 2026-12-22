@@ -158,7 +158,7 @@ domain:
             field_type: string
             required: true
             description: 海关商品编码 HS Code
-        idempotency_key: cb_order_no
+        idempotency_key: order_id
       - object_id: ENT_CB_FX_LOCK
         name: 跨境锁汇单
         idempotency_key: fx_lock_no
@@ -186,13 +186,13 @@ domain:
       - rule_id: BR-CB-001
         name: 币种最小精度与原币种原路退款
         action: 所有外币金额按 ISO 4217 最小精度（USD=2位, JPY=0位）存储整数；退款严格按原支付币种与原支付渠道退回，汇兑损益记入独立财务科目。
-        formula: 按 action 条件校验：币种最小精度与原币种原路退款
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 原币种最小单位金额 = round(外币金额 × 10^minor_unit)；汇兑损益 = 结算本币额 - 下单锁汇本币额
+        rounding_policy: 按 ISO 4217 最小货币单位整数存储（USD=2位、JPY=0位），银行家舍入，汇兑尾差记入独立汇兑损益科目
       - rule_id: BR-CB-002
         name: 三单一致性与限额拦截
         action: 推送海关前强制校验支付实名与订购人身份证一致；年度跨境消费超限额时提前阻断下单并引导转一般贸易链路。
-        formula: 按 action 条件校验：三单一致性与限额拦截
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 支付人实名 == 订购人身份证 且 (当年已用跨境额 + 本单完税额) <= 个人年度跨境限额
+        rounding_policy: 实名一致性按精确字符串匹配，完税额按分累计精确校验，不舍入放宽限额
       - rule_id: BR-CB-003
         name: 锁汇与税费精度
         formula: 实付本币额 = floor(商品外币价 × 锁定汇率 × 100 + 0.5)/100 + 运费 + 税费；税费 = floor(完税价格 × 税率 × 100 + 0.5)/100

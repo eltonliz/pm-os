@@ -165,25 +165,30 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
   );
 
   const handleExportMd = () => {
+    const mdCell = (v: unknown) => String(v ?? '-').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
     const mdSections = Object.entries(pageSpecs)
       .map(([, sp]) => {
         const aRows = (sp.actions || [])
           .map(
             (a) =>
-              `| ${a.btn} | ${a.precondition || a.guard || '-'} | ${a.postcondition || a.result} | ${a.nextStep || '留在当前页刷新状态'} | ${a.errorDisplay || a.error || '-'} | ${a.solution || '-'} |`,
+              `| ${mdCell(a.btn)} | ${mdCell(a.precondition || a.guard || '-')} | ${mdCell(a.postcondition || a.result)} | ${mdCell(a.nextStep || '留在当前页刷新状态')} | ${mdCell(a.downstreamEffect || '-')} | ${mdCell(a.errorDisplay || a.error || '-')} | ${mdCell(a.solution || '-')} |`,
           )
           .join('\n');
-        const exRows = (sp.exceptions || [])
-          .map((ex) => `| ${ex.scene} | ${ex.display} | ${ex.solution} |`)
+        const exList = [
+          ...(sp.exceptions || []),
+          ...((sp.errorCodes || []).map((e) => ({ scene: e.scene || '业务规则拦截', display: e.msg, solution: e.handle }))),
+        ];
+        const exRows = exList
+          .map((ex) => `| ${mdCell(ex.scene)} | ${mdCell(ex.display)} | ${mdCell(ex.solution)} |`)
           .join('\n');
         const fRows = (sp.fields || [])
-          .map((f) => `| ${f.label} | ${f.type} | ${f.required} | ${f.source || '-'} | ${f.display || '-'} | ${f.rule} |`)
+          .map((f) => `| ${mdCell(f.label)} | ${mdCell(f.type)} | ${mdCell(f.required)} | ${mdCell(f.source || '-')} | ${mdCell(f.display || '-')} | ${mdCell(f.rule)} |`)
           .join('\n');
         const tRows = (sp.transitions || [])
-          .map((t) => `| ${t.from} | ${t.trigger} | ${t.role || '-'} | ${t.to} | ${t.effect || t.guard || '-'} |`)
+          .map((t) => `| ${mdCell(t.from)} | ${mdCell(t.trigger)} | ${mdCell(t.role || '-')} | ${mdCell(t.to)} | ${mdCell(t.effect || t.guard || '-')} |`)
           .join('\n');
-        return `## ${sp.title}\n${sp.summary ? `\n> ${sp.summary}\n` : ''}\n### 1. 操作流转（前置条件 / 后置结果 / 下一步去哪）\n${
-          aRows ? `| 按钮/入口 | 前置条件 | 后置结果 | 下一步去哪 | 异常提示 | 解决方案 |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n${aRows}\n` : '- 无\n'
+        return `## ${sp.title}\n${sp.summary ? `\n> ${sp.summary}\n` : ''}${sp.defaultState ? `\n- **默认展示与口径**：${sp.defaultState}\n` : ''}\n### 1. 操作流转（前置条件 / 后置结果 / 下一步去哪）\n${
+          aRows ? `| 按钮/入口 | 前置条件 | 后置结果 | 下一步去哪 | 联动影响 | 异常提示 | 解决方案 |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n${aRows}\n` : '- 无\n'
         }${exRows ? `\n### 2. 异常与边界处理方案\n| 异常场景 | 页面提示 | 解决方案 |\n| :--- | :--- | :--- |\n${exRows}\n` : ''}\n### 3. 页面状态兜底\n${
           (sp.sevenStates || []).map((s) => `- **${s.state}**：${s.desc}`).join('\n') || '- 无'
         }\n\n### 4. 字段数据字典\n| 字段名称 | 类型 | 必填 | 来源 | 展示口径 | 校验规则 |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n${fRows}\n\n### 5. 核心业务规则与状态流转\n${
@@ -191,13 +196,18 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
         }\n${tRows ? `\n| 原状态 | 触发动作 | 操作岗位 | 目标状态 | 后置结果 |\n| :--- | :--- | :--- | :--- | :--- |\n${tRows}\n` : ''}\n### 6. 权限与验收标准\n${(sp.rbac || []).map((r) => `- ${r}`).join('\n')}\n${(sp.acList || []).map((a) => `- [ ] ${a}`).join('\n')}\n`;
       })
       .join('\n---\n\n');
-    const blob = new Blob([`# ${projectTitle} — 完整页面需求规格说明书\n\n${mdSections}`], {
+    const riskMd = (acceptedRisks || []).length
+      ? `\n---\n\n## 业务风险提示与后续建议\n${acceptedRisks.map((rk) => `- **${rk.scene || rk.id}**：${rk.userDecision || '-'}（潜在风险：${rk.risk || '-'}；建议：${rk.suggestion || '-'}）`).join('\n')}\n`
+      : '';
+    const blob = new Blob([`# ${projectTitle} — 完整页面需求注释\n\n${mdSections}${riskMd}`], {
       type: 'text/markdown;charset=utf-8;',
     });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${projectTitle}-页面需求规格说明书.md`;
+    const url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = `${projectTitle}-页面需求注释.md`;
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -248,7 +258,7 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
             ['page', '1.页面与流转'],
             ['fields', '2.字段字典'],
             ['biz', '3.规则与状态'],
-            ['rbac', '4.权限与验收'],
+            ...(roles.length > 1 || (spec.acList && spec.acList.length > 0) ? ([['rbac', '4.权限与验收']] as [PrdTabKey, string][]) : []),
           ] as [PrdTabKey, string][]
         ).map(([k, label]) => (
           <button

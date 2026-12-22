@@ -146,7 +146,7 @@ domain:
             field_type: enum
             required: true
             description: 流程状态
-        idempotency_key: process_instance_no
+        idempotency_key: instance_id
       - object_id: ENT_PAYSLIP
         name: 员工薪资明细
         fields:
@@ -162,7 +162,7 @@ domain:
             field_type: bigint
             required: true
             description: 实发金额（分，加密存储）
-        idempotency_key: payslip_no
+        idempotency_key: payslip_id
       - object_id: ENT_HR_RESIGNATION
         name: 离职交接单
         idempotency_key: resignation_no
@@ -190,13 +190,13 @@ domain:
       - rule_id: BR-OA-001
         name: 审批节点空人兜底与离职转交
         action: 任意审批节点解析出的审批人为空或已离职时，自动按配置升级至其直属上级或流程管理员，严禁流程悬空死锁。
-        formula: 按 action 条件校验：审批节点空人兜底与离职转交
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 实际审批人 = 当前节点审批人（若在职） else backup_approver_id / 直属上级 / 流程管理员
+        rounding_policy: 组织审批路由防空转规则，按员工在职状态与兜底链精确解析，不适用金额舍入
       - rule_id: BR-OA-002
         name: 假期额度预占与逆向释放
         action: 提交请假即预占可用假期额度；审批拒绝、发起人撤回或已批准后发起销假时，立即释放对应额度。
-        formula: 按 action 条件校验：假期额度预占与逆向释放
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 可用假期额度 = 总授予额度 - 已休额度 - 审批中预占额度 >= 本次请假时长；拒绝/撤回/销假同步释放
+        rounding_policy: 假期按最小请假粒度（0.5 天或 1 小时整数单位）精确扣减与释放，不适用金额舍入
       - rule_id: BR-OA-003
         name: 离职空审批人兜底与版本快照
         formula: 应发薪资 = 固定薪资 + 绩效 - 社保公积金个人部分 - 个税；审批节点若原审批人离职则转交 backup_approver_id

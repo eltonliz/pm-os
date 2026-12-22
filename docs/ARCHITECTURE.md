@@ -35,7 +35,7 @@ flowchart TD
 
 同一份仓库无需分支或魔改，不同 AI IDE 按原生协议自动消费对应层级，并支持跟随作者发布自动同步：
 
-| 平台 | Layer 1 Commands | Layer 2 Subagents | Layer 3 Skills + 9 大引擎 | Layer 4 Hooks | Layer 5 MCP | 自动升级方式 |
+| 平台 | Layer 1 Commands | Layer 2 Subagents | Layer 3 Skills + 11 大引擎 | Layer 4 Hooks | Layer 5 MCP | 自动升级方式 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **Claude Code**（插件安装） | ✅ 原生 `.claude-plugin` | ✅ 原生 6 只读代理 | ✅ 原生 | ✅ `hooks/hooks.json` | ✅ `.mcp.json` | `/plugin` Marketplace **Auto-update** + `update_check.py` |
 | **Google Antigravity**（插件安装） | ✅ 通过 `pm-run` / `pm-workflow` | ✅ 原生 `agents/` | ✅ 原生 `skills/` + `rules/` | ✅ 根级 `hooks.json` | ✅ `mcp_config.json` | `install.sh --auto-update` 或 `/pm-upgrade --enable-auto` |

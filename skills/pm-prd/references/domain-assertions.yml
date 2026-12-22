@@ -175,7 +175,7 @@ assertions:
   - id: "DOM-ECOM-02"
     domain: "ecommerce"
     severity: "P1"
-    trigger_keywords: ["优惠券", "满减", "促销", "分摊"]
+    trigger_keywords: ["优惠券", "满减", "促销"]
     check_type: "require_guardrail_terms"
     required_any: ["分摊", "尾差", "核销", "限购", "精度"]
     description: "电商优惠分摊与促销场景必须明确优惠分摊、尾差归属与核销/限购口径。"
@@ -255,7 +255,7 @@ assertions:
   - id: "DOM-CB-01"
     domain: "cross_border"
     severity: "P0"
-    trigger_keywords: ["跨境", "锁汇", "多币种", "汇率"]
+    trigger_keywords: ["跨境", "多币种", "汇率", "外币"]
     check_type: "require_guardrail_terms"
     required_any: ["汇率快照", "锁定汇率", "锁汇", "汇率锁定", "汇兑尾差"]
     description: "跨境电商与多币种场景必须锁定下单汇率快照并明确汇兑损益/尾差归属。"
@@ -273,7 +273,7 @@ assertions:
   - id: "DOM-SCM-01"
     domain: "supply_chain"
     severity: "P0"
-    trigger_keywords: ["FEFO", "批次", "临期", "批号"]
+    trigger_keywords: ["批次", "临期", "批号", "效期"]
     check_type: "require_guardrail_terms"
     required_any: ["FEFO", "先到期先出", "最早到期", "效期锁定", "效期优先"]
     description: "供应链批次效期场景必须采用 FEFO 先到期先出、锁定临期批次并明确过期处置。"
@@ -302,14 +302,14 @@ assertions:
     severity: "P1"
     trigger_keywords: ["返利", "阶梯价", "一客一价"]
     check_type: "require_guardrail_terms"
-    required_any: ["价格优先级", "返利", "阶梯", "冲回", "达成额"]
+    required_any: ["价格优先级", "冲回", "净额重算", "特批价", "协议价", "退货扣减"]
     description: "B2B 价格体系与返利必须明确价格优先级、阶梯门槛与退货后的返利冲回口径。"
     fix_hint: "补充特批价>协议价>阶梯价>目录价的优先级及退货净额重算规则。"
 
   - id: "DOM-HRM-01"
     domain: "oa_hrm"
     severity: "P0"
-    trigger_keywords: ["离职", "空审批人", "离职申请"]
+    trigger_keywords: ["离职", "离职申请", "人员异动"]
     check_type: "require_guardrail_terms"
     required_any: ["兜底", "转交", "代理审批", "backup_approver", "空审批人"]
     description: "OA/HRM 离职审批必须有空审批人兜底转交或明确备份审批人，禁止流程空转。"
@@ -319,9 +319,8 @@ assertions:
     domain: "oa_hrm"
     severity: "P1"
     trigger_keywords: ["审批流", "审批流程"]
-    secondary_keywords: ["版本", "快照"]
     check_type: "require_guardrail_terms"
-    required_any: ["版本快照", "流程版本", "version", "快照"]
+    required_any: ["版本快照", "流程版本", "process_version", "版本冻结"]
     description: "审批流程必须冻结发起时的流程版本快照，避免流程定义修改污染在途审批。"
     fix_hint: "为审批实例记录 process_version，流程变更只对新实例生效，在途实例按快照走完。"
 
@@ -347,9 +346,9 @@ assertions:
   - id: "DOM-IND-01"
     domain: "industrial"
     severity: "P0"
-    trigger_keywords: ["MES", "生产工单", "批次追溯", "工序报工"]
+    trigger_keywords: ["MES", "生产工单", "车间报工", "装配制造"]
     check_type: "require_guardrail_terms"
-    required_any: ["批次", "SN", "扫码", "追溯", "工序"]
+    required_any: ["批次追溯", "双向追溯", "SN", "防跳站", "物料平衡"]
     description: "工业制造 MES 生产工单必须支持批次/SN 双向追溯、工序防跳站与物料平衡。"
     fix_hint: "补充 Lot/SN 绑定、工序报工校验与来料批次正反向追溯链。"
 
@@ -383,9 +382,9 @@ assertions:
   - id: "DOM-CONS-03"
     domain: "consumer"
     severity: "P0"
-    trigger_keywords: ["虚拟支付", "内购", "IAP"]
+    trigger_keywords: ["虚拟支付", "内购", "自动续费"]
     check_type: "require_guardrail_terms"
-    required_any: ["IAP", "苹果内购", "退订", "自动续费", "平台规则"]
+    required_any: ["IAP", "苹果内购", "退订", "明示告知", "平台规则"]
     description: "C 端虚拟支付/内购必须遵守平台内购规则，自动续费须明示并给出退订路径。"
     fix_hint: "补充 iOS IAP、续费金额/周期告知、退订入口及退款申诉路径。"
 

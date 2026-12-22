@@ -30,26 +30,47 @@ def _next_svg_prefix() -> str:
 
 
 def _namespace_svg_ids(svg: str) -> str:
-    """为每份内联 SVG 的 id 与 url(#id)/href=\"#id\" 引用注入唯一实例前缀，避免 DOM ID 冲突。"""
+    """为每份内联 SVG 的 id 与 url(#id)/href=\"#id\"/<style>#id 引用做单遍唯一前缀改写，避免 DOM ID 冲突。"""
     prefix = _next_svg_prefix()
-    old_ids: List[str] = []
-    for m in re.finditer(r"(?<![A-Za-z0-9_-])id\s*=\s*([\"'])(.*?)\1", svg):
+    id_map: dict[str, str] = {}
+    for m in re.finditer(r"(?<![A-Za-z0-9_-])id\s*=\s*([\"'])([^\"']+)\1", svg):
         old = m.group(2)
-        if old and old not in old_ids:
-            old_ids.append(old)
-    for old in old_ids:
-        new = prefix + old
-        svg = re.sub(
-            r"((?<![A-Za-z0-9_-])id\s*=\s*)([\"'])" + re.escape(old) + r"\2",
-            lambda mm: f"{mm.group(1)}{mm.group(2)}{new}{mm.group(2)}",
-            svg,
+        if old and old not in id_map:
+            id_map[old] = prefix + old
+    if not id_map:
+        return svg
+
+    def _repl_id_attr(m: re.Match[str]) -> str:
+        old = m.group(3)
+        return f"{m.group(1)}{m.group(2)}{id_map.get(old, old)}{m.group(2)}"
+
+    def _repl_url(m: re.Match[str]) -> str:
+        old = m.group(2)
+        if old not in id_map:
+            return m.group(0)
+        q = m.group(1) or ""
+        return f"url({q}#{id_map[old]}{q})"
+
+    def _repl_href(m: re.Match[str]) -> str:
+        old = m.group(3)
+        if old not in id_map:
+            return m.group(0)
+        return f"{m.group(1)}{m.group(2)}#{id_map[old]}{m.group(2)}"
+
+    svg = re.sub(r"((?<![A-Za-z0-9_-])id\s*=\s*)([\"'])([^\"']+)\2", _repl_id_attr, svg)
+    svg = re.sub(r"url\(\s*([\"']?)#([^\"')\s]+)\1\s*\)", _repl_url, svg)
+    svg = re.sub(r"((?<![A-Za-z0-9_-])(?:xlink:)?href\s*=\s*)([\"'])#([^\"']+)\2", _repl_href, svg)
+
+    def _repl_style_block(sm: re.Match[str]) -> str:
+        css = sm.group(2)
+        css = re.sub(
+            r"#([A-Za-z_][A-Za-z0-9_-]*)",
+            lambda cm: f"#{id_map[cm.group(1)]}" if cm.group(1) in id_map else cm.group(0),
+            css,
         )
-        svg = svg.replace(f"url(#{old})", f"url(#{new})")
-        svg = re.sub(
-            r"((?:xlink:)?href\s*=\s*)([\"'])#" + re.escape(old) + r"\2",
-            lambda mm: f"{mm.group(1)}{mm.group(2)}#{new}{mm.group(2)}",
-            svg,
-        )
+        return f"{sm.group(1)}{css}{sm.group(3)}"
+
+    svg = re.sub(r"(<style\b[^>]*>)([\s\S]*?)(</style>)", _repl_style_block, svg, flags=re.IGNORECASE)
     return svg
 
 

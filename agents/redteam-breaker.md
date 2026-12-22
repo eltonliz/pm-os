@@ -14,10 +14,10 @@ model: inherit
 
 按以下顺序使用 `Glob` / `Read` / `Grep` 收集一手材料，**禁止凭空臆测未读文件的内容**：
 1. 优先查找并通读调用方传入的目标路径或 `docs/02-prd/*.spec.yaml`（核对 `entities`、`state_machines`、`events`、`decision_matrices`、`use_cases`）。
-2. 通读 `docs/02-prd/PRD*.md` 与 `docs/06-handoff/openapi.yaml`（若存在）。
+2. 通读 `docs/02-prd/PRD*.md` 与 Stage 2 已产出的 `docs/06-handoff/openapi.yaml` 契约草案（若 Quick 档或旧目录缺失，必须显式回报契约缺口）。
 3. 若已生成原型代码（`prototype/`），抽查状态迁移逻辑与后端接口实现。
 
-## 2. 必须逐项执行的 4 大破坏剧本
+## 2. 必须逐项执行的 5 大破坏剧本
 
 ### 剧本 A：状态机死锁、孤岛与非法复活
 - **中间态永久卡死**：处于 `paying` / `refunding` / `processing` / `auditing` 等中间态时，若第三方支付/物流/审批长期无回调，是否有定时主动查询补偿或超时兜底迁移？

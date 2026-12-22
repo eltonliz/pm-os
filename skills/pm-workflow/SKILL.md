@@ -36,7 +36,7 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 | 档位 | 适用场景 | 串联路径与强制产物 |
 | :--- | :--- | :--- |
 | **Quick（快闪档）** | ≤ 3 人日单点优化、小工具、急单 | `pm-prd`(Quick 一页纸) → 可选 `pm-prototype`（单文件 HTML）→ `pm-handoff` |
-| **Standard（常规迭代，默认）** | 存量产品常规迭代与多角色需求 | `探索规划` → `轻量 Spec-IR + spec_lint + 精简 PRD` → `独立只读评审团` → `UX 施工蓝图 + 单文件可运行原型(分域增量)` → `真浏览器实测` → `编译 OpenAPI/HTML 交接包` |
+| **Standard（常规迭代，默认）** | 存量产品常规迭代与多角色需求 | `探索规划` → `Spec-IR + spec_lint + PRD + 轻量 OpenAPI 草案` → `Stage 3 Spec & 契约红队 + Pytest` → `Stage 4 UX 蓝图 + 双端单文件原型(Pass 1→Pass 2)` → `Stage 4.5 UX 独立体验评审` → `Stage 5 真浏览器 + Playwright 实测` → `Stage 6 全量重编 OpenAPI/HTML/交接包` |
 | **Deep（复杂系统 0-1）** | 电商/支付清结算/ERP/OMS/会员/多租户 | Standard 全链路 + 生命周期 7 环 / 二维逆向决策矩阵 / 三数一致对账 / 分域增量企业级原型（默认单文件迷你内核；仅 `--with-backend` 时启用真实前后端联调） |
 
 - **风险强制升档红线**：凡涉及**资金/分账/积分/库存/多租户权限/AI 高危工具写操作**的需求，无论预估人日多少，**严禁落入 Quick 档**，强制至少使用 `Standard` 档跑通 `Spec-IR + spec_lint.py` 与红队审查。

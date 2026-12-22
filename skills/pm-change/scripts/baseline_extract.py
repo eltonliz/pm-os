@@ -257,6 +257,72 @@ def _split_top_level_commas(body: str) -> List[str]:
     return [x for x in items if x]
 
 
+def _strip_sql_comments(txt: str) -> str:
+    """仅剥离 SQL 字符串字面量之外的 -- 行注释与 /* ... */ 块注释，避免注释里的引号或括号截断建表语句。"""
+    out: List[str] = []
+    in_sq = in_dq = in_bt = False
+    i = 0
+    n = len(txt)
+    while i < n:
+        ch = txt[i]
+        if in_sq:
+            out.append(ch)
+            if ch == "'" and i + 1 < n and txt[i + 1] == "'":
+                out.append(txt[i + 1])
+                i += 2
+                continue
+            if ch == "'":
+                in_sq = False
+            i += 1
+            continue
+        if in_dq:
+            out.append(ch)
+            if ch == '"' and i + 1 < n and txt[i + 1] == '"':
+                out.append(txt[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_dq = False
+            i += 1
+            continue
+        if in_bt:
+            out.append(ch)
+            if ch == "`":
+                in_bt = False
+            i += 1
+            continue
+        if ch == "'":
+            in_sq = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            in_dq = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "`":
+            in_bt = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "-" and i + 1 < n and txt[i + 1] == "-":
+            while i < n and txt[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and txt[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (txt[i] == "*" and txt[i + 1] == "/"):
+                if txt[i] == "\n":
+                    out.append("\n")
+                i += 1
+            i = min(n, i + 2)
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def extract_sql_entities(root: Path) -> List[Dict[str, Any]]:
     entities: List[Dict[str, Any]] = []
     seen: Set[str] = set()
@@ -265,16 +331,14 @@ def extract_sql_entities(root: Path) -> List[Dict[str, Any]]:
         re.IGNORECASE,
     )
     for fp in _iter_files(root, (".sql", ".py")):
-        txt = fp.read_text(encoding="utf-8", errors="ignore")
+        txt = _strip_sql_comments(fp.read_text(encoding="utf-8", errors="ignore"))
         for tname, body in _extract_balanced_blocks(txt, header_re, "(", ")"):
             eid = f"ENT_{tname.upper()}"
             if eid in seen:
                 continue
             seen.add(eid)
             fields: List[Dict[str, Any]] = []
-            clean_body = re.sub(r"--[^\n]*", "", body)
-            clean_body = re.sub(r"/\*[\s\S]*?\*/", "", clean_body)
-            for raw_item in _split_top_level_commas(clean_body):
+            for raw_item in _split_top_level_commas(body):
                 line = " ".join(x.strip() for x in raw_item.splitlines()).strip()
                 if not line or line.upper().startswith(("PRIMARY", "FOREIGN", "UNIQUE", "KEY", "INDEX", "CONSTRAINT", "CHECK")):
                     continue
@@ -359,8 +423,40 @@ def _strip_ts_line_comment(line: str) -> str:
     return line
 
 
+def _strip_ts_block_comments(txt: str) -> str:
+    """剥离字符串外 /* ... */ 块注释，避免 JSDoc 中的引号或花括号破坏接口提取。"""
+    out: List[str] = []
+    in_sq = in_dq = in_bt = False
+    i = 0
+    n = len(txt)
+    while i < n:
+        ch = txt[i]
+        if ch == "\\" and (in_sq or in_dq or in_bt) and i + 1 < n:
+            out.append(ch)
+            out.append(txt[i + 1])
+            i += 2
+            continue
+        if ch == "'" and not in_dq and not in_bt:
+            in_sq = not in_sq
+        elif ch == '"' and not in_sq and not in_bt:
+            in_dq = not in_dq
+        elif ch == "`" and not in_sq and not in_dq:
+            in_bt = not in_bt
+        elif ch == "/" and i + 1 < n and txt[i + 1] == "*" and not (in_sq or in_dq or in_bt):
+            i += 2
+            while i + 1 < n and not (txt[i] == "*" and txt[i + 1] == "/"):
+                if txt[i] == "\n":
+                    out.append("\n")
+                i += 1
+            i = min(n, i + 2)
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def _parse_ts_interface_fields(body: str, source: str) -> List[Dict[str, Any]]:
-    """解析 TS interface 字段；嵌套对象按 `parent.child` 扁平化，避免内层字段冒充顶层字段。"""
+    """解析 TS interface 字段；嵌套对象与 Array<{...}> 按 `parent.child` 扁平化，单行嵌套对象同步展开。"""
     fields: List[Dict[str, Any]] = []
     stack: List[Tuple[str, int]] = []
     depth = 0
@@ -368,10 +464,44 @@ def _parse_ts_interface_fields(body: str, source: str) -> List[Dict[str, Any]]:
         line = _strip_ts_line_comment(raw).strip()
         if not line or line.startswith(("/*", "*", "*/")):
             continue
-        nm = re.match(r"^(?:readonly\s+)?([A-Za-z0-9_]+)(\?)?\s*:\s*\{", line)
+        # 支持 `field: {` 以及 `items: Array<{` / `items: { ... }[]`
+        nm = re.match(r"^(?:readonly\s+)?([A-Za-z0-9_]+)(\?)?\s*:\s*(?:Array<\s*)?\{(.*)$", line)
         if nm:
-            stack.append((nm.group(1), depth))
-            depth += line.count("{") - line.count("}")
+            parent_name = nm.group(1)
+            parent_req = nm.group(2) != "?"
+            rest = nm.group(3)
+            open_cnt = line.count("{")
+            close_cnt = line.count("}")
+            if open_cnt == close_cnt and "}" in rest:
+                # 单行嵌套对象：address: { city: string; zip: string };
+                inner = rest.rsplit("}", 1)[0]
+                prefix = ".".join([*(x[0] for x in stack), parent_name])
+                sub_parts = [p.strip() for p in re.split(r"[;,]", inner) if p.strip()]
+                matched_sub = False
+                for sp in sub_parts:
+                    sm = re.match(r"^(?:readonly\s+)?([A-Za-z0-9_]+)(\?)?\s*:\s*(.+)$", sp)
+                    if sm:
+                        matched_sub = True
+                        fields.append(
+                            {
+                                "name": f"{prefix}.{sm.group(1)}",
+                                "type": sm.group(3).strip(),
+                                "required": parent_req and (sm.group(2) != "?"),
+                                "description": source,
+                            }
+                        )
+                if not matched_sub:
+                    fields.append(
+                        {
+                            "name": prefix,
+                            "type": "object",
+                            "required": parent_req,
+                            "description": source,
+                        }
+                    )
+                continue
+            stack.append((parent_name, depth))
+            depth += open_cnt - close_cnt
             while stack and depth <= stack[-1][1]:
                 stack.pop()
             continue
@@ -399,7 +529,7 @@ def extract_ts_interfaces(root: Path) -> List[Dict[str, Any]]:
     seen: Set[str] = set()
     iface_re = re.compile(r"export\s+interface\s+([A-Za-z0-9_]+)(?:\s+extends\s+[A-Za-z0-9_,\s<>]+)?\s*\{")
     for fp in _iter_files(root, (".ts", ".tsx")):
-        txt = fp.read_text(encoding="utf-8", errors="ignore")
+        txt = _strip_ts_block_comments(fp.read_text(encoding="utf-8", errors="ignore"))
         clean_txt = "\n".join(_strip_ts_line_comment(ln) for ln in txt.splitlines())
         for iname, body in _extract_balanced_blocks(clean_txt, iface_re, "{", "}"):
             if iname.endswith("Props") or iname in ("State",):
@@ -446,7 +576,11 @@ def _load_existing_spec(project_dir: Path) -> Dict[str, Any]:
     docs = project_dir / "docs" / "02-prd"
     if not docs.is_dir():
         return {}
-    candidates = sorted(docs.glob("*.spec.yaml"), key=lambda p: p.stat().st_mtime, reverse=True)
+    candidates = sorted(
+        list(docs.glob("*.spec.yaml")) + list(docs.glob("*.spec.yml")),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
     for fp in candidates:
         try:
             doc = loads_yaml(fp.read_text(encoding="utf-8"))

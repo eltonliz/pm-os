@@ -148,7 +148,7 @@ domain:
             field_type: boolean
             required: true
             description: 是否已过账（过账后只读）
-        idempotency_key: voucher_no
+        idempotency_key: voucher_id
       - object_id: ENT_FIN_INVOICE
         name: 发票申请单
         idempotency_key: invoice_request_no
@@ -176,13 +176,13 @@ domain:
       - rule_id: BR-FNC-001
         name: 借贷必相等与已过账不可变
         action: 任意凭证必须严格满足 debit_total_fen == credit_total_fen；is_posted == true 或所属 accounting_period 已关账时严禁修改或删除，只允许生成冲销凭证。
-        formula: 按 action 条件校验：借贷必相等与已过账不可变
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: sum(debit_amount_fen) == sum(credit_amount_fen) 且 (is_posted == false 且 会计期间未关账) 才允许编辑
+        rounding_policy: 凭证分录以整数分严格相等校验，零容差，不允许 0.01 元不平过账
       - rule_id: BR-FNC-002
         name: 开票余额校验与红冲前置
         action: 开票额 <= 实收可开票余额；已开蓝票订单全额退款时，必须前置校验已开红票或拦截退款待税务确认。
-        formula: 按 action 条件校验：开票余额校验与红冲前置
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 本次开票额分 <= 订单实收可开票余额分 - 累计已开蓝票额分 + 累计已开红票额分
+        rounding_policy: 税额与含税/不含税拆算按税务四舍五入精确到分，合计与实收分厘不差
       - rule_id: BR-FNC-003
         name: 价税分离与关账不可变
         formula: 税额 = floor(不含税金额 × 税率 × 100 + 0.5)/100；价税合计 = 不含税金额 + 税额

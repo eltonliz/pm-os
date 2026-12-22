@@ -11,7 +11,7 @@ description: PM-OS 自动避坑指南引擎：把用户纠偏、红队漏网问�
 
 1. **用户在对话中纠偏或指出问题**：例如“怎么又出现英文错误码”“筛选区缺重置”“改了 A 页把 B 页改丢了”——修复后**默认先记入项目避坑库（P1）**；如属通用性规范需要跨项目生效或升为 `P0` 阻断，**必须先询问用户确认后**再附加 `--scope global --confirm-global` / `--confirm-p0`。
 2. **红队/QA 验收暴露出通用性高危错误**：经用户确认后写入全局避坑库；仅属当前业务的特殊规则写入项目避坑库（`--scope project`）。
-3. **每次启动新需求或改版阶段（`discover` / `prd` / `prototype` / `change`）前**：先运行 `--brief` 读取全部生效中的避坑红线作为前置约束。
+3. **每次启动新需求或改版阶段（`discover` / `plan` / `prd` / `redteam` / `ux` / `prototype` / `qa` / `handoff` / `launch` / `change`）前**：先运行 `--brief` 读取全部生效中的避坑红线作为前置约束。
 
 ## 2. 常用命令（源码/完整插件：`<插件根目录>/scripts/pitfall_engine.py`；跨端安装：`<pm-pitfalls 技能目录>/scripts/pitfall_engine.py`）
 

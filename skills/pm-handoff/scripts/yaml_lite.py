@@ -283,13 +283,21 @@ def _parse_block_scalar(
         out = "\n".join(lines)
     else:
         pieces: List[str] = []
-        for i, line in enumerate(lines):
-            if i == 0:
-                pieces.append(line)
-            elif line == "" or lines[i - 1] == "":
-                pieces.append("\n" + line)
-            else:
-                pieces.append(" " + line)
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            if line == "":
+                blanks = 0
+                while i < len(lines) and lines[i] == "":
+                    blanks += 1
+                    i += 1
+                if pieces:
+                    pieces.append("\n" * blanks)
+                continue
+            if pieces and not pieces[-1].endswith("\n"):
+                pieces.append(" ")
+            pieces.append(line)
+            i += 1
         out = "".join(pieces)
     if style.endswith("+") and lines:
         out += "\n"

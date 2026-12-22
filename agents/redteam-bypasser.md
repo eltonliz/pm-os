@@ -14,7 +14,7 @@ model: inherit
 
 按顺序使用 `Glob` / `Read` / `Grep` 读取一手资料，所有攻击点必须锚定真实文档内容：
 1. 优先读取调用方传入的目标路径或 `docs/02-prd/*.spec.yaml`（重点盯防 `roles`、`business_rules`、`decision_matrices`、`use_cases`、`entities`）。
-2. 通读 `docs/02-prd/PRD*.md` 与 `docs/06-handoff/openapi.yaml`（若存在）。
+2. 通读 `docs/02-prd/PRD*.md` 与 Stage 2 已产出的 `docs/06-handoff/openapi.yaml` 契约草案（若 Quick 档或旧目录缺失，必须显式回报契约缺口）。
 3. 若存在 `prototype/`，检查是否仅在前端隐藏按钮而后端接口未做校验。
 
 ## 2. 必须逐项执行的 4 大绕过与套利剧本

@@ -244,8 +244,8 @@ decision_matrices:
 
 business_rules:
   - id: "BR-001"
-    title: "实付积分发放公式"
-    formula_or_constraint: "发放积分 = floor(实付金额分 / 100)，不含运费与优惠券抵扣部分"
+    title: "实付积分发放与优惠分摊公式"
+    formula_or_constraint: "发放积分 = floor(实付金额分 / 100)，不含运费与优惠券抵扣部分；多品订单优惠按实付占比分摊，0.01 元尾差归最后一项，优惠券核销须加行锁防并发超用"
     rounding_policy: "向下取整（floor），不足 1 元部分不计积分" # 可选
     severity: "P0"
   - id: "BR-002"
@@ -303,6 +303,21 @@ use_cases:
       - "给定他人订单 ID，当直接调用退款接口，则服务端返回 HTTP 403 与 ERR_ORDER_FORBIDDEN"
     rules: ["BR-002"]
     events: ["EVT-002"]
+  - id: "UC-002"
+    title: "用户下单支付、查看交易订单并确认收货完成"
+    priority: "P1"
+    role: "ROLE_BUYER"
+    terminal: "小程序 / H5"
+    page_id: "dashboard"
+    ui_target: "dashboard#btn-order-confirm"
+    preconditions: ["用户已登录且库存充足"]
+    steps:
+      - "用户提交并创建交易订单 ENT_ORDER，支付成功回调后进入 paid 并触发 EVT-001 发放积分"
+      - "用户可在页面查询交易订单详情与状态；超时未支付或用户主动取消时自动取消订单"
+      - "确认收货且过售后期后，订单自动进入 completed 完成态并解冻积分与分账"
+    postconditions: ["交易订单落库并支持全生命周期状态流转"]
+    rules: ["BR-001"]
+    events: ["EVT-001"]
 
 # ============================================
 # 核心业务闭环流程（Standard / Deep 强烈推荐，用于生成核心业务流程图与上下游闭环校验）
@@ -370,7 +385,7 @@ page_ledger: # 冻结的 L1/L2/L3 页面总账（对齐行业标杆产品菜单�
         page_type: "primary" # primary（主页面）| secondary（二级页）| modal（关键弹层）
         priority: "P0"
         default_state: "默认展示近 30 天已支付净额，不含已作废与已全额退款订单"
-        uc_refs: ["UC-001"]
+        uc_refs: ["UC-001", "UC-002"]
   - system_id: "SYS_TENANT"
     l1: "订单与交易"
     l2: "售后管理"
@@ -381,7 +396,7 @@ page_ledger: # 冻结的 L1/L2/L3 页面总账（对齐行业标杆产品菜单�
         priority: "P0"
         entry_from: ["dashboard"] # 上游入口页 ID，防孤岛页
         default_state: "默认按申请时间倒序，每页 20 条，默认展示待处理与处理中单据"
-        uc_refs: ["UC-001"]
+        uc_refs: ["UC-001", "UC-002"]
 
 configs: # 可选：集中业务配置清单（CONFIG：阈值、开关、审批门槛等，严禁写死在代码里）
   - key: "refund.auto_approve_max_cent"

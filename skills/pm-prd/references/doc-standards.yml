@@ -62,6 +62,7 @@ naming_conventions:
   openapi: "docs/06-handoff/openapi.yaml"
   handoff_doc: "docs/06-handoff/研发交接说明-v<主>.<次>.md"
   retrospective: "docs/06-handoff/项目复盘经验.md"
+  launch: "docs/07-launch/上线发布与复盘-v<主>.<次>.md"
   change_delta: "docs/99-changes/CHG-<YYYYMMDD>-<简短标题>.md"
   memory_main: "docs/99-memory/MEMORY.md"
   memory_daily: "docs/99-memory/daily/<YYYY-MM-DD>.md"

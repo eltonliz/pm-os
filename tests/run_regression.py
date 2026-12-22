@@ -381,7 +381,7 @@ def test_p0_02_prototype_shell_scope_xss_and_rbac() -> None:
     assert "state.orders.filter(o => o.status === 'pending').length" not in txt
     assert "state.orders.filter(o => o.status !== 'cancelled')" not in txt
     assert ".replace(/'/g, '&#39;')" in txt
-    assert "safeCell" in txt and "/^[=+\\-@\\t\\r]/.test(s)" in txt
+    assert "safeCell" in txt and "/^[\\s]*[=+\\-@]|^[\\t\\r\\n]/.test(s)" in txt
     assert "const cmp = av > bv ? 1 : av < bv ? -1 : 0;" in txt
     assert "orderSeq" in txt and "function nextOrderId()" in txt
     assert "canApprove: true" in txt and "canApprove: false" in txt
@@ -730,8 +730,25 @@ def test_p0_06_handoff_state_guard_fingerprints_and_pure_scan() -> None:
         (p1 / "prototype" / "index.html").write_text(
             "<html><script>window.__PM_OS_SPEC__ = null;</script><body>ok</body></html>", encoding="utf-8"
         )
+        c2b, _ = bh._scan_project_checks(p1, spec_path=sm_path, spec=sm)
+        assert dict(c2b)["状态机 Guard"] is False, "未注入真实状态机的被动 __PM_OS_SPEC__ 不得通过"
+        sm_sha = hashlib.sha256(sm_path.read_bytes()).hexdigest()[:12]
+        (p1 / "prototype" / "index.html").write_text(
+            f'<html><script>window.__PM_OS_SPEC__ = {{"sourceSha256": "{sm_sha}", "stateMachines": [{{"id": "SM_ORDER"}}]}};</script><body>ok</body></html>',
+            encoding="utf-8",
+        )
         c3, _ = bh._scan_project_checks(p1, spec_path=sm_path, spec=sm)
-        assert dict(c3)["状态机 Guard"] is True, "__PM_OS_SPEC__ 同源产物应通过"
+        assert dict(c3)["状态机 Guard"] is True, "真实注入 __PM_OS_SPEC__ 状态机产物应通过"
+        assert dict(c3)["同源指纹一致"] is True
+        (p1 / "docs" / "06-handoff").mkdir(parents=True, exist_ok=True)
+        (p1 / "docs" / "06-handoff" / "PRD-x-v1.0.html").write_text(
+            "<p>源规格指纹：<code>deadbeef1234</code></p>", encoding="utf-8"
+        )
+        assert bh._compiled_artifacts_fingerprint_ok(p1, sm_sha) is False, "过期的 HTML PRD 指纹应拦截"
+        (p1 / "docs" / "06-handoff" / "PRD-x-v1.0.html").write_text(
+            f"<p>源规格指纹：<code>{sm_sha}</code></p>", encoding="utf-8"
+        )
+        assert bh._compiled_artifacts_fingerprint_ok(p1, sm_sha) is True
 
         p2 = root / "react"
         (p2 / "prototype" / "src").mkdir(parents=True)
@@ -1492,7 +1509,8 @@ def test_b3_01_yaml_lite_and_pitfall_engine_hardening() -> None:
     original = {"date": "2026-12-20", "flag": "yes", "text": "a\rb", "on": "on"}
     assert loads_yaml(dumps_yaml(original)) == original
     assert loads_yaml("expr: [1, 2] + [3, 4]\n")["expr"] == "[1, 2] + [3, 4]"
-    assert loads_yaml("desc: >\n  line1\n\n  line2\n")["desc"] == "line1\n\nline2"
+    assert loads_yaml("desc: >\n  line1\n\n  line2\n")["desc"] == "line1\nline2"
+    assert loads_yaml("desc: >\n  line1\n\n\n  line2\n")["desc"] == "line1\n\nline2"
     assert loads_yaml("desc: |\n    indented first\n  less indent\n")["desc"] == "indented first\nless indent"
     try:
         loads_yaml("a:\n  b: 1\n   c: 2\n", strict=True)
@@ -2206,6 +2224,329 @@ def test_b5_03_pm_launch_and_lifecycle_tools() -> None:
     print("  [PASS] B5-03 pm-launch GTM/review/sunset + discover research cards + pm-plan A/B experiment card")
 
 
+def test_v342_round2_audit_fixes() -> None:
+    """全面锁定 v3.4.2 二轮审查修复的所有 P0/P1 防回归契约。"""
+    import zlib
+    import spec_to_prd
+
+    # 1. pm_os_update: unsafe rollback target guard + IDE pitfall_engine sync
+    upd = _load_module("pm_os_update_v342", "scripts/pm_os_update.py")
+    assert upd._is_safe_restore_target("", "dir") is None
+    assert upd._is_safe_restore_target("/", "dir") is None
+    assert upd._is_safe_restore_target(str(Path.home()), "dir") is None
+    assert upd._is_safe_restore_target("relative/path", "dir") is None
+    with tempfile.TemporaryDirectory(prefix="pm-os-v342-upd-") as td:
+        root = Path(td)
+        fake_bkp = root / "backup"
+        fake_bkp.mkdir()
+        (fake_bkp / "manifest.json").write_text(
+            json.dumps({"items": [{"backup": "000_x", "original": "", "kind": "dir"}]}),
+            encoding="utf-8",
+        )
+        (fake_bkp / "000_x").mkdir()
+        try:
+            upd._restore_backup_dir(fake_bkp)
+            raise AssertionError("unsafe empty original path was not blocked")
+        except RuntimeError as exc:
+            assert "不安全的回滚目标路径" in str(exc), str(exc)
+
+        fake_home = root / "home"
+        ide_dir = fake_home / ".cursor" / "skills"
+        ide_dir.mkdir(parents=True)
+        old_home = os.environ.get("HOME")
+        try:
+            os.environ["HOME"] = str(fake_home)
+            upd.apply_update_from_source(ROOT)
+        finally:
+            if old_home is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = old_home
+        assert (ide_dir / "pm-prd" / "scripts" / "pitfall_engine.py").is_file()
+        assert (ide_dir / "pm-pitfalls" / "scripts" / "pitfall_engine.py").is_file()
+
+    # 2. spec_lint: spec-schema.yaml 0 P0 / 0 P1, HTML <script> ERR_* scan, CLOSURE-05 waiver isolation, UC role_refs
+    schema_rep = spec_lint.lint_spec(ROOT / "skills" / "pm-prd" / "assets" / "spec-schema.yaml")
+    assert schema_rep.p0_count == 0 and schema_rep.p1_count == 0, schema_rep.findings
+    with tempfile.TemporaryDirectory(prefix="pm-os-v342-lint-") as td:
+        proj = Path(td)
+        proto_dir = proj / "prototype"
+        proto_dir.mkdir()
+        (proto_dir / "index.html").write_text(
+            '<html><body><button data-uc="UC-1">提交</button></body>'
+            '<script>const msg = "ERR_ORDER_EXPIRED";</script></html>',
+            encoding="utf-8",
+        )
+        mini_spec = {
+            "meta": {"id": "LINT-HTML-1", "title": "演示", "tier": "quick"},
+            "roles": [{"id": "ROLE_A", "name": "操作员"}],
+            "use_cases": [{"id": "UC-1", "title": "提交", "priority": "P0", "role_refs": ["ROLE_MISSING"]}],
+        }
+        sp = proj / "demo.spec.yaml"
+        sp.write_text(dumps_yaml(mini_spec), encoding="utf-8")
+        rep_html = spec_lint.lint_spec(sp, proto_dir=proto_dir)
+        assert any(f["code"] == "PROTO-LANG-01" for f in rep_html.findings), rep_html.findings
+        assert any(f["code"] == "UC-REF-01" and "ROLE_MISSING" in f["message"] for f in rep_html.findings), rep_html.findings
+
+        # Waiving DOM-PAY-01 must NOT waive CLOSURE-05 2D matrix requirement.
+        matrix_spec = {
+            "meta": {
+                "id": "LINT-MX-1",
+                "title": "退款分摊矩阵校验",
+                "tier": "standard",
+                "waivers": [{"code": "DOM-PAY-01", "reason": "仅豁免精度"}],
+            },
+            "roles": [{"id": "ROLE_A", "name": "用户"}],
+            "entities": [{"id": "ENT_ORDER", "name": "订单", "fields": [{"name": "order_id", "type": "string"}]}],
+            "use_cases": [{"id": "UC-1", "title": "申请部分退款并退回优惠券", "priority": "P0", "role": "ROLE_A"}],
+            "business_rules": [{"id": "BR-1", "rule": "支持部分退款与满减券分摊"}],
+            "business_flows": [{
+                "id": "FLOW-1", "name": "退款",
+                "steps": [
+                    {"id": "S1", "label": "申请", "kind": "start", "next": ["S2"]},
+                    {"id": "S2", "label": "完成", "kind": "end", "next": []},
+                ],
+            }],
+        }
+        sp2 = proj / "mx.spec.yaml"
+        sp2.write_text(dumps_yaml(matrix_spec), encoding="utf-8")
+        rep_mx = spec_lint.lint_spec(sp2)
+        assert any(f["code"] == "CLOSURE-05" for f in rep_mx.findings), rep_mx.findings
+
+    # 3. spec_diff notifications/tracking_events + role_refs blast_radius
+    sd = _load_module("spec_diff_v342", "skills/pm-change/scripts/spec_diff.py")
+    sd_base = {
+        "roles": [{"id": "ROLE_A", "name": "A"}],
+        "notifications": [{"id": "N-1", "channel": "sms", "template": "旧模板"}],
+        "tracking_events": [{"id": "T-1", "name": "click_buy", "trigger": "旧触发"}],
+        "use_cases": [{"id": "UC-9", "title": "下单", "role_refs": ["ROLE_A"]}],
+    }
+    sd_new = copy.deepcopy(sd_base)
+    sd_new["notifications"][0]["template"] = "新模板"
+    sd_new["tracking_events"][0]["trigger"] = "新触发"
+    sd_new["roles"][0]["data_scope"] = "tenant_id == ctx.tenant_id"
+    d_out = sd.diff_specs(sd_base, sd_new)
+    kinds = {c["kind"] for c in d_out["changes"]}
+    assert "notification" in kinds and "tracking_event" in kinds, kinds
+    assert "UC-9" in d_out["blast_radius"]["affected_use_cases"], d_out["blast_radius"]
+
+    # 4. baseline_extract SQL /* ) */ comment & single-line nested TS object
+    be = _load_module("baseline_extract_v342", "skills/pm-change/scripts/baseline_extract.py")
+    with tempfile.TemporaryDirectory(prefix="pm-os-v342-be-") as td:
+        p = Path(td)
+        (p / "s.sql").write_text(
+            "CREATE TABLE invoices (\n  /* note with ) paren */\n  id BIGINT PRIMARY KEY,\n  total_fen BIGINT NOT NULL\n);\n",
+            encoding="utf-8",
+        )
+        (p / "m.ts").write_text(
+            "export interface ShipTo {\n  /* block comment */\n  address: { city: string; zip: string };\n  phone: string;\n}\n",
+            encoding="utf-8",
+        )
+        sql_e = be.extract_sql_entities(p)
+        assert {f["name"] for f in sql_e[0]["fields"]} == {"id", "total_fen"}, sql_e
+        ts_e = be.extract_ts_interfaces(p)
+        ts_names = {f["name"] for f in ts_e[0]["fields"]}
+        assert {"address.city", "address.zip", "phone"} <= ts_names, ts_names
+
+    # 5. change_scope_guard: openapi.yaml + HTML PRD <code>sha</code> + FUNCTION_TREE
+    csg = _load_module("csg_v342", "skills/pm-change/scripts/change_scope_guard.py")
+    assert any("home" in b for b in csg._nav_block_texts("const FUNCTION_TREE = [{id:'home'}];"))
+    with tempfile.TemporaryDirectory(prefix="pm-os-v342-csg-") as td:
+        proj = Path(td)
+        (proj / "docs" / "02-prd").mkdir(parents=True)
+        (proj / "docs" / "06-handoff").mkdir(parents=True)
+        (proj / "prototype").mkdir(parents=True)
+        sp = proj / "docs" / "02-prd" / "demo.spec.yaml"
+        sp.write_text("meta:\n  id: D1\n  title: Demo\n", encoding="utf-8")
+        (proj / "docs" / "06-handoff" / "openapi.yaml").write_text(
+            "info:\n  x-source-spec-sha256: deadbeef0000\n", encoding="utf-8"
+        )
+        (proj / "docs" / "06-handoff" / "PRD-demo.html").write_text(
+            "<p>源规格指纹：<code>deadbeef0000</code></p>", encoding="utf-8"
+        )
+        snap = csg.create_snapshot(proj)
+        sp.write_text("meta:\n  id: D1\n  title: Demo Updated\n", encoding="utf-8")
+        vr = csg.verify_scope(proj, snap["id"], allow_patterns=["docs/**"])
+        assert any("openapi.yaml" in s for s in vr["sync_warnings"]), vr["sync_warnings"]
+        assert any("PRD-demo.html" in s for s in vr["sync_warnings"]), vr["sync_warnings"]
+
+    # 6. hooks: prd_guard 0-P0 & corrupt PITFALLS.yml; memory_sync 07-launch; update_check JSON "{}"
+    pg = _load_module("prd_guard_v342", "hooks/prd_guard.py")
+    with tempfile.TemporaryDirectory(prefix="pm-os-v342-hooks-") as td:
+        hp = Path(td)
+        (hp / "docs" / "02-prd").mkdir(parents=True)
+        (hp / "docs" / "07-launch").mkdir(parents=True)
+        (hp / "docs" / "99-memory").mkdir(parents=True)
+        (hp / "docs" / "99-memory" / "PITFALLS.yml").write_text(":::corrupt: [yaml\n", encoding="utf-8")
+        prd_f = hp / "docs" / "02-prd" / "PRD-test.md"
+        prd_f.write_text("# 测试\n暂无方案，待补充\n", encoding="utf-8")
+        issues = pg.inspect_prd(prd_f)
+        assert any("占位符" in x for x in issues), issues
+
+        launch_f = hp / "docs" / "07-launch" / "上线发布与复盘-v1.0.md"
+        launch_f.write_text("# 发布复盘\n", encoding="utf-8")
+        ms = _load_module("memory_sync_v342", "hooks/memory_sync.py")
+        assert ms._is_pm_artifact_path("docs/07-launch/上线发布与复盘-v1.0.md")
+        scanned = ms.scan_workspace_files(hp)
+        assert "docs/07-launch/上线发布与复盘-v1.0.md" in scanned, scanned
+
+        # update_check early-return must emit valid JSON "{}"
+        fake_home = hp / "u_home"
+        fake_home.mkdir()
+        (fake_home / ".pm-os-update.json").write_text(
+            json.dumps({"auto_update": False, "last_check": "2099-01-01T00:00:00Z"}),
+            encoding="utf-8",
+        )
+        uc_proc = subprocess.run(
+            [sys.executable, str(ROOT / "hooks" / "update_check.py")],
+            input="{}",
+            capture_output=True,
+            text=True,
+            env={**os.environ, "HOME": str(fake_home)},
+        )
+        assert uc_proc.returncode == 0 and uc_proc.stdout.strip() == "{}", (uc_proc.stdout, uc_proc.stderr)
+
+    # 7. domain-assertions non-self-satisfying & 11 thin domain libraries clean
+    all_asserts = loads_yaml(
+        (ROOT / "skills" / "pm-prd" / "references" / "domain-assertions.yml").read_text(encoding="utf-8"),
+        strict=True,
+    )["assertions"]
+    for a in all_asserts:
+        if a.get("check_type") != "require_guardrail_terms":
+            continue
+        trig = {str(x).lower() for x in (a.get("trigger_keywords") or []) + (a.get("secondary_keywords") or [])}
+        req = {str(x).lower() for x in (a.get("required_any") or [])}
+        overlap = trig & req
+        assert not overlap, f"Self-satisfying assertion {a.get('id')}: overlap={overlap}"
+
+    thin_11 = [
+        "b2b_distribution/b2b_distribution-knowledge.yml",
+        "cross_border/cross_border-knowledge.yml",
+        "data_bi/data_bi-knowledge.yml",
+        "education/education-knowledge.yml",
+        "finance/finance-knowledge.yml",
+        "fintech/fintech-knowledge.yml",
+        "gov/gov-knowledge.yml",
+        "healthcare/healthcare-knowledge.yml",
+        "industrial/industrial-knowledge.yml",
+        "oa_hrm/oa_hrm-knowledge.yml",
+        "supply_chain/supply_chain-knowledge.yml",
+    ]
+    for rel in thin_11:
+        raw_txt = (ROOT / "skills" / "pm-prd" / "references" / "domains" / rel).read_text(encoding="utf-8")
+        assert "按 action 条件校验：" not in raw_txt, f"Boilerplate rule left in {rel}"
+        d = loads_yaml(raw_txt, strict=True)["domain"]
+        for obj in d["part17_business_data_objects"]["data_objects"]:
+            fnames = {str(f.get("field_name") or "").strip() for f in (obj.get("fields") or [])}
+            idem = str(obj.get("idempotency_key") or "").strip()
+            parts = [x.strip() for x in re.split(r"[+/]", idem) if x.strip()]
+            assert parts and all(pt in fnames for pt in parts), (rel, obj.get("object_name"), idem, fnames)
+
+    # 8. mobile-shell + prototype-shell injection & XSS/static handler checks + backend IDOR check
+    mshell_path = ROOT / "skills" / "pm-prototype" / "assets" / "html-starter" / "mobile-shell.html"
+    pshell_path = ROOT / "skills" / "pm-prototype" / "assets" / "html-starter" / "prototype-shell.html"
+    mshell_txt = mshell_path.read_text(encoding="utf-8")
+    pshell_txt = pshell_path.read_text(encoding="utf-8")
+    assert "cloneDefaultState" in mshell_txt and "PM_OS_SPEC_BUNDLE_START" in mshell_txt
+    assert not re.search(r"""onclick="[^"]*'\$\{esc\(""", mshell_txt), "XSS breakout in mobile-shell.html"
+    assert not re.search(r"""onclick="[^"]*'\$\{esc\(""", pshell_txt), "XSS breakout in prototype-shell.html"
+    m_handlers = set(re.findall(r'onclick="\s*([A-Za-z_$][\w$]*)\s*\(', mshell_txt)) - {"if"}
+    assert m_handlers
+    for name in m_handlers:
+        assert re.search(rf"(?:function\s+{re.escape(name)}\s*\(|window\.{re.escape(name)}\s*=)", mshell_txt), f"undefined mobile onclick: {name}"
+    ex_spec = loads_yaml(
+        (ROOT / "skills" / "pm-prd" / "assets" / "example-order-refund-points.spec.yaml").read_text(encoding="utf-8"),
+        strict=True,
+    )
+    with tempfile.TemporaryDirectory(prefix="pm-os-v342-inj-") as td:
+        for src_p in (mshell_path, pshell_path):
+            dst_p = Path(td) / src_p.name
+            shutil.copy2(src_p, dst_p)
+            spec_to_prd.inject_spec_bundle_into_html(dst_p, ex_spec, "abc123def456")
+            injected = dst_p.read_text(encoding="utf-8")
+            assert '"sourceSha256": "abc123def456"' in injected, src_p.name
+
+    backend_txt = (ROOT / "skills" / "pm-prototype" / "assets" / "backend" / "main.py").read_text(encoding="utf-8")
+    assert "def list_items" in backend_txt
+    list_section = backend_txt.split("def list_items", 1)[1].split("def ", 1)[0]
+    assert "WHERE owner_id = ?" in list_section and "if x_user_id:" not in list_section, "GET /api/items IDOR guard missing"
+    assert '@app.get("/api/v1/{entity_slug}/{item_id}"' in backend_txt
+    assert '@app.post("/api/v1/{entity_slug}"' in backend_txt
+
+    # 9. render_prd SVG namespacing with quotes/spaces/<style>
+    rp = _load_module("render_prd_v342", "skills/pm-handoff/scripts/render_prd.py")
+    svg_in = (
+        '<svg><style>#c1 { fill: red; }</style><defs><clipPath id="c1"/></defs>'
+        '<g clip-path="url(\'#c1\')" filter="url( #c1 )" data-href="#c1"><use xlink:href="#c1"/></g></svg>'
+    )
+    svg_out = rp._namespace_svg_ids(svg_in)
+    m_id = re.search(r'<clipPath id="([^"]+)c1"/>', svg_out)
+    assert m_id, svg_out
+    pfx = m_id.group(1)
+    assert f"#{pfx}c1" in svg_out and f"url('#{pfx}c1')" in svg_out and f"url(#{pfx}c1)" in svg_out
+    assert f'xlink:href="#{pfx}c1"' in svg_out and 'data-href="#c1"' in svg_out, svg_out
+
+    # 10. pitfall_engine --disable/--enable symmetry & global guard & new stages
+    pe_script = ROOT / "scripts" / "pitfall_engine.py"
+    with tempfile.TemporaryDirectory(prefix="pm-os-v342-pe-") as td:
+        pe_home = Path(td) / "home"
+        pe_proj = Path(td) / "proj"
+        pe_proj.mkdir()
+        env_pe = {**os.environ, "PM_OS_HOME": str(pe_home)}
+        r_dis = subprocess.run(
+            [sys.executable, str(pe_script), "--disable", "PIT-BASE-01"],
+            cwd=str(pe_proj), capture_output=True, text=True, env=env_pe,
+        )
+        assert r_dis.returncode == 0, r_dis.stderr
+        r_en = subprocess.run(
+            [sys.executable, str(pe_script), "--enable", "PIT-BASE-01"],
+            cwd=str(pe_proj), capture_output=True, text=True, env=env_pe,
+        )
+        assert r_en.returncode == 0, r_en.stderr
+        r_g = subprocess.run(
+            [sys.executable, str(pe_script), "--disable", "GPIT-001"],
+            cwd=str(pe_proj), capture_output=True, text=True, env=env_pe,
+        )
+        assert r_g.returncode != 0 and "Traceback" not in r_g.stderr, (r_g.returncode, r_g.stderr)
+        for stg in ("plan", "redteam", "launch"):
+            r_s = subprocess.run(
+                [sys.executable, str(pe_script), "--project-root", str(pe_proj), "--stage", stg, "--brief"],
+                capture_output=True, text=True, env=env_pe,
+            )
+            assert r_s.returncode == 0, (stg, r_s.stderr)
+
+    # 11. yaml_lite folded >- blank line & 4-way SHA256 sync
+    assert loads_yaml("text: >-\n  line1\n\n  line2\n", strict=True) == {"text": "line1\nline2"}
+    yl_hashes = {
+        hashlib.sha256((ROOT / "skills" / sk / "scripts" / "yaml_lite.py").read_bytes()).hexdigest()
+        for sk in ("pm-prd", "pm-change", "pm-redteam", "pm-handoff")
+    }
+    assert len(yl_hashes) == 1, "yaml_lite.py drift across 4 skills"
+
+    # 12. doc_ingest PDF stream ending with \n + precision detection
+    di = _load_module("doc_ingest_v342", "skills/pm-domain-learn/scripts/doc_ingest.py")
+    raw_pdf_stream = b"BT (Hello PDF FlateDecode stream verification payload with sufficient text length 1234567890) Tj ET"
+    comp = zlib.compress(raw_pdf_stream) + b"\n"
+    fake_pdf = b"%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode /DecodeParms << /Columns 4 >> /Length 99 >>\nstream\n" + comp + b"endstream\nendobj\n%%EOF"
+    with tempfile.TemporaryDirectory(prefix="pm-os-v342-pdf-") as td:
+        pdf_p = Path(td) / "sample.pdf"
+        pdf_p.write_bytes(fake_pdf)
+        out_txt, mode = di._extract_pdf_fallback(pdf_p)
+        assert mode == "partial" and "Hello PDF FlateDecode" in out_txt, (mode, out_txt)
+    corpus = di.analyze_corpus([{"file": "a.md", "ext": ".md", "code": "ok", "text": "订单金额100元按3人分摊，每月结算。"}])
+    assert any("精度" in d.get("severity", "") or "尾差" in d.get("finding", "") for d in corpus["diagnostics"]), corpus["diagnostics"]
+    corpus_ok = di.analyze_corpus([{"file": "b.md", "ext": ".md", "code": "ok", "text": "订单金额按 BIGINT 整数分存储。"}])
+    assert not any("精度" in d.get("severity", "") for d in corpus_ok["diagnostics"]), corpus_ok["diagnostics"]
+
+    # 13. All 13 commands/*.md portability check (no bare relative assets/references/scripts paths)
+    for cmd_p in sorted((ROOT / "commands").glob("*.md")):
+        cmd_tx = cmd_p.read_text(encoding="utf-8")
+        bare = re.findall(r"(?<![A-Za-z0-9_>/])(?:assets|references|scripts)/[A-Za-z0-9_.\-/]+", cmd_tx)
+        assert not bare, f"Non-portable relative path in {cmd_p.name}: {bare}"
+
+    print("  [PASS] v3.4.2 round-2 audit regression suite (all 13 hardening areas)")
+
+
 def main() -> int:
     print("Running PM-OS regression suite...")
     test_manifests_and_docs()
@@ -2234,6 +2575,7 @@ def main() -> int:
     test_b5_01_ci_guardrails_exit_codes_and_prototype_static_handlers()
     test_b5_02_all_domains_assertions_and_thin_knowledge_completion()
     test_b5_03_pm_launch_and_lifecycle_tools()
+    test_v342_round2_audit_fixes()
     print("ALL REGRESSION TESTS PASSED!")
     return 0
 

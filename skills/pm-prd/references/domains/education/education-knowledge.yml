@@ -151,7 +151,7 @@ domain:
             field_type: int
             required: true
             description: 已消正价课时
-        idempotency_key: course_pack_no
+        idempotency_key: pack_id
       - object_id: ENT_EDU_REFUND
         name: 课时退费单
         idempotency_key: refund_no
@@ -179,13 +179,13 @@ domain:
       - rule_id: BR-EDU-001
         name: 退费金额锁定与赠课处理
         action: 进入 refunding 即刻冻结消课；可退金额 = max(0, paid_amount_fen - 已消正价课时折算额 - 已消费赠品成本)，赠送课时不折算现金退还。
-        formula: 按 action 条件校验：退费金额锁定与赠课处理
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 可退金额 = max(0, paid_amount_fen - floor(paid_amount_fen × used_paid_hours_x10 / paid_hours_x10) - 已消费赠品成本分)
+        rounding_policy: 金额按整数分、课时按 0.1 课时整数（x10）存储；已消折算额按分精确计算，赠送课时不折现
       - rule_id: BR-EDU-002
         name: 消课幂等与跨期冲正
         action: 同一课节同一学员禁止重复扣课时（uk_lesson_student）；撤销点名必须生成负向冲正消课流水，禁止直接删除原流水。
-        formula: 按 action 条件校验：消课幂等与跨期冲正
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 唯一约束 uk_lesson_student(lesson_id, student_id) 保证单节仅扣 1 次；撤销点名写入 delta = -原消课时
+        rounding_policy: 课时按 0.1 课时整数（x10）精确加减，Append-Only 冲正不产生舍入尾差
       - rule_id: BR-EDU-003
         name: 退费折算与赠课剔除
         formula: 可退金额 = 实付金额 - Σ(已消正价课时 × 协议单价) - 已退金额；赠课不折现

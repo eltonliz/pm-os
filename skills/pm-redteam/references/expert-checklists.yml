@@ -519,7 +519,7 @@ experts:
         category: "Q"
         items:
           - { id: "HRM-04", check: "考勤补卡、加班、请假、调休与薪资结算是否同源、幂等且跨月可追溯？", severity: "P1" }
-          - { id: "HRM-05", check: "薪酬、身份证、银行卡等敏感字段是否按角色脱敏、导审计？", severity: "P0" }
+          - { id: "HRM-05", check: "薪酬、身份证、银行卡等敏感字段是否按角色脱敏、导出审计？", severity: "P0" }
 
   data_bi:
     name: "数据中台与 BI 治理专家"

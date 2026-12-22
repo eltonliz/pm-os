@@ -9,6 +9,7 @@ description: 模拟人工 QA 测试官与逐 UC 交互式 Demo 验收：Playwrig
 
 ## 1. Stage 1：AI 自动化预检与红队套件实测（PM 介入前必跑）
 
+0. **启动检查**：开工前先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage qa --brief` 并读取 `docs/99-memory/MEMORY.md`（若存在），把历史高发缺陷列入本轮优先验证项。
 1. **安全启动与健康检查（严禁同步前台卡死 Shell）**：
    - **单文件 HTML 原型（默认，`prototype/index.html`）**：优先用 `python3 -m http.server 5173 --directory prototype` 后台启静态服务并轮询 `http://localhost:5173/index.html` 返回 HTTP 200（或直接 `file://` 打开），避免额外依赖 Vite；
    - **React/Vue 工程栈**：`cd prototype && npm run dev -- --port 5173` 后台启动并轮询 HTTP 200；
@@ -49,4 +50,4 @@ description: 模拟人工 QA 测试官与逐 UC 交互式 Demo 验收：Playwrig
 
 ## 4. 输出与出口门禁
 
-输出 `docs/05-demo/Demo验收报告-v1.0.md`（结构参照 `assets/demo-report-template.md`，含自动化冒烟与探索性 QA 结果、截图证据路径 `docs/05-demo/screenshots/`、逐 UC 验收结论与缺陷修复记录）；所有 `P0` 反馈与阻塞 Bug 清零后方可进入 `pm-handoff`。
+输出 `docs/05-demo/Demo验收报告-v1.0.md`（结构参照 `assets/demo-report-template.md`，含自动化冒烟与探索性 QA 结果、截图证据路径 `docs/05-demo/screenshots/`、逐 UC 验收结论与缺陷修复记录）；所有 `P0` 反馈与阻塞 Bug 清零并将验收结论增量同步至 `docs/99-memory/MEMORY.md` 与 `docs/99-memory/daily/<YYYY-MM-DD>.md` 后，方可进入 `pm-handoff`。

@@ -37,6 +37,39 @@ PM_OS_AGENT_FILES = {
     "redteam-bypasser.md",
     "ux-reviewer.md",
 }
+PM_OS_SKILL_NAMES = {
+    "pm-change",
+    "pm-demo-qa",
+    "pm-discover",
+    "pm-domain-learn",
+    "pm-handoff",
+    "pm-launch",
+    "pm-memory",
+    "pm-pitfalls",
+    "pm-plan",
+    "pm-prd",
+    "pm-prototype",
+    "pm-redteam",
+    "pm-run",
+    "pm-upgrade",
+    "pm-ux",
+    "pm-workflow",
+}
+PM_OS_COMMAND_FILES = {
+    "pm-brainstorm.md",
+    "pm-change.md",
+    "pm-handoff.md",
+    "pm-launch.md",
+    "pm-learn.md",
+    "pm-pitfalls.md",
+    "pm-prd.md",
+    "pm-prototype.md",
+    "pm-qa.md",
+    "pm-redteam.md",
+    "pm-run.md",
+    "pm-save.md",
+    "pm-upgrade.md",
+}
 
 
 def _ide_skill_dirs() -> List[Path]:
@@ -241,16 +274,25 @@ def _backup_managed_candidates(src_root: Path) -> List[Path]:
         except Exception:
             pass
 
+    skill_names = set(PM_OS_SKILL_NAMES)
+    skills_src = src_root / "skills"
+    if skills_src.is_dir():
+        skill_names.update(d.name for d in skills_src.iterdir() if d.is_dir() and (d / "SKILL.md").exists())
     for ide_dir in _ide_skill_dirs():
         if ide_dir.is_dir():
             for child in sorted(ide_dir.iterdir()):
-                if child.name.startswith("pm-"):
+                if child.name in skill_names:
                     add(child)
 
+    cmd_names = set(PM_OS_COMMAND_FILES)
+    cmds_src = src_root / "commands"
+    if cmds_src.is_dir():
+        cmd_names.update(p.name for p in cmds_src.glob("pm-*.md"))
     claude_cmds = home / ".claude" / "commands"
     if claude_cmds.is_dir():
-        for child in sorted(claude_cmds.glob("pm-*.md")):
-            add(child)
+        for child in sorted(claude_cmds.iterdir()):
+            if child.name in cmd_names:
+                add(child)
 
     agent_names = set(PM_OS_AGENT_FILES)
     agents_src = src_root / "agents"
@@ -283,12 +325,48 @@ def _shared_container_kind(path: Path) -> str:
 
 def _is_managed_child(kind: str, name: str) -> bool:
     if kind == "skills":
-        return name.startswith("pm-")
+        return name in PM_OS_SKILL_NAMES
     if kind == "commands":
-        return name.startswith("pm-") and name.endswith(".md")
+        return name in PM_OS_COMMAND_FILES
     if kind == "agents":
         return name in PM_OS_AGENT_FILES
     return False
+
+
+def _is_safe_restore_target(raw_orig: Any, kind: str) -> Optional[Path]:
+    """校验备份清单中的恢复目标路径，阻断旧版空串、相对路径或系统/用户根目录被误删。"""
+    raw = str(raw_orig or "").strip()
+    if not raw:
+        return None
+    try:
+        candidate = Path(raw).expanduser()
+        if not candidate.is_absolute():
+            return None
+        resolved = candidate.resolve(strict=False)
+    except Exception:
+        return None
+    forbidden = {Path("/").resolve(), Path.home().resolve(), Path.cwd().resolve()}
+    if resolved in forbidden or resolved in Path.cwd().resolve().parents or resolved in Path.home().resolve().parents:
+        return None
+    if _shared_container_kind(candidate):
+        return candidate
+    if _safe_install_path(raw) is not None:
+        return candidate
+    home = Path.home().resolve()
+    parent_kind = _shared_container_kind(candidate.parent)
+    if parent_kind and _is_managed_child(parent_kind, candidate.name):
+        return candidate
+    allowed_exact = {
+        (home / ".agents" / "pm-os-rules.md").resolve(strict=False),
+        (home / ".claude" / "plugins" / "installed_plugins.json").resolve(strict=False),
+        (home / ".pm-os-updater" / "pm_os_update.py").resolve(strict=False),
+        (home / ".pm-os-updater" / "VERSION").resolve(strict=False),
+    }
+    if resolved in allowed_exact:
+        return candidate
+    if kind == "dir" and resolved == (home / ".pm-os-updater").resolve(strict=False):
+        return candidate
+    return None
 
 
 def _restore_shared_container(orig: Path, bak: Path, kind: str) -> List[str]:
@@ -367,20 +445,27 @@ def _restore_backup_dir(bdir: Path) -> List[str]:
     data = json.loads(mf.read_text(encoding="utf-8"))
     restored: List[str] = []
     for ent in data.get("items") or []:
-        orig = Path(ent["original"])
-        bak = bdir / ent["backup"]
+        if not isinstance(ent, dict):
+            continue
+        kind = str(ent.get("kind") or "dir")
+        orig = _is_safe_restore_target(ent.get("original"), kind)
+        if orig is None:
+            raise RuntimeError(f"检测到不安全的回滚目标路径，已阻断恢复：{ent.get('original')!r}")
+        bak = bdir / str(ent.get("backup") or "")
         if not bak.exists():
             continue
         shared_kind = _shared_container_kind(orig)
-        if ent.get("kind") == "dir" and shared_kind:
+        if kind == "dir" and shared_kind:
             # 兼容旧版清单：旧版备份了整个公共目录，恢复时也只触碰 PM-OS 子项。
             restored.extend(_restore_shared_container(orig, bak, shared_kind))
             continue
-        if ent.get("kind") == "file":
+        if kind == "file":
             orig.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(bak, orig)
         else:
-            if orig.exists():
+            if orig.is_symlink():
+                orig.unlink()
+            elif orig.exists():
                 shutil.rmtree(orig)
             orig.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(bak, orig)
@@ -412,19 +497,6 @@ def apply_update_from_source(src_root: Path) -> List[str]:
     claude_dir = home / ".claude"
     rules_dst = home / ".agents" / "pm-os-rules.md"
     updater_dir = home / ".pm-os-updater"
-
-    installed_paths: List[Path] = []
-    if inst_file.exists():
-        try:
-            inst_data = json.loads(inst_file.read_text(encoding="utf-8"))
-            for k, entries in (inst_data.get("plugins") or {}).items():
-                if "pm-os" in k and isinstance(entries, list):
-                    for ent in entries:
-                        ip = _safe_install_path(ent.get("installPath"))
-                        if ip is not None and ip.exists() and ip not in installed_paths:
-                            installed_paths.append(ip)
-        except Exception:
-            pass
 
     backup_candidates = _backup_managed_candidates(src_root)
     old_ver = read_local_version()
@@ -467,6 +539,7 @@ def apply_update_from_source(src_root: Path) -> List[str]:
         # 3. 跨端 IDE Skills + Commands + Agents + Rules
         src_skills = src_root / "skills"
         skill_dirs = [d for d in src_skills.iterdir() if d.is_dir() and (d / "SKILL.md").exists()]
+        pitfall_src = src_root / "scripts" / "pitfall_engine.py"
         for ide_dir in _ide_skill_dirs():
             if ide_dir.exists() or ide_dir.parent.exists() or any((ide_dir / sd.name).exists() for sd in skill_dirs):
                 ide_dir.mkdir(parents=True, exist_ok=True)
@@ -475,6 +548,12 @@ def apply_update_from_source(src_root: Path) -> List[str]:
                     if dst.exists():
                         shutil.rmtree(dst)
                     shutil.copytree(sd, dst, ignore=shutil.ignore_patterns(".DS_Store", "__pycache__"))
+                if pitfall_src.is_file():
+                    for target_skill in ("pm-prd", "pm-pitfalls"):
+                        t_scripts = ide_dir / target_skill / "scripts"
+                        if (ide_dir / target_skill).is_dir():
+                            t_scripts.mkdir(parents=True, exist_ok=True)
+                            shutil.copy2(pitfall_src, t_scripts / "pitfall_engine.py")
                 updated.append(f"IDE Skills ({ide_dir})")
 
         rules_src = src_root / "rules" / "AGENTS.md"
@@ -597,7 +676,7 @@ def main() -> int:
         save_state(st)
     except Exception as exc:
         if not args.quiet:
-            print(f"⚠️ 检查远程版本失败（可能离线）：{exc}；本地当前版本 v{local_ver}")
+            print(f"⚠️ 检查远程版本失败（可能离线）：{exc}；本地当前版本 v{local_ver}", file=sys.stderr)
         if not args.force and not args.tag:
             return 0
 

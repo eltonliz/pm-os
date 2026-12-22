@@ -37,7 +37,7 @@ DEFAULT_USER_ID = os.environ.get("DEFAULT_USER_ID", "demo_user")
 ALLOWED_ENTITY_SLUGS = {
     s.strip().lower()
     for s in os.environ.get(
-        "ENTITY_SLUGS", "items,item,orders,order,demo_item,demo_items"
+        "ENTITY_SLUGS", "items,item,orders,order,demo_item,demo_items,demo-item,demo-items"
     ).split(",")
     if s.strip()
 }
@@ -86,7 +86,9 @@ def get_conn() -> Iterator[sqlite3.Connection]:
 
 def init_db(reset: bool = False) -> None:
     with get_conn() as conn:
-        conn.execute("PRAGMA journal_mode=WAL;")  # 仅建表/初始化阶段设置一次，连接复用不重复切换日志模式
+        if not reset:
+            conn.execute("PRAGMA journal_mode=WAL;")  # 仅首次建表/初始化阶段设置一次，避免每次重置争抢排他锁
+        conn.execute("BEGIN IMMEDIATE")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS demo_items (
@@ -139,7 +141,7 @@ class ItemCreate(BaseModel):
 
 
 class ItemUpdate(BaseModel):
-    title: Optional[str] = None
+    title: Optional[str] = Field(default=None, min_length=1, max_length=120)
     status: Optional[str] = None
     note: Optional[str] = None
     version: Optional[int] = None
@@ -147,6 +149,11 @@ class ItemUpdate(BaseModel):
 
 def _actor(x_user_id: Optional[str]) -> str:
     return str(x_user_id or DEFAULT_USER_ID).strip() or DEFAULT_USER_ID
+
+
+def _clean_idem_key(raw: Optional[str]) -> Optional[str]:
+    cleaned = str(raw or "").strip()
+    return cleaned or None
 
 
 def _validate_entity_slug(entity_slug: str) -> str:
@@ -219,8 +226,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title=f"{PROJECT_NAME} Backend",
-    description="PM-OS 3.0 仿真原型后端模板（FastAPI + SQLite）",
-    version="3.0.0",
+    description="PM-OS 3.4 仿真原型后端模板（FastAPI + SQLite）",
+    version="3.4.2",
     lifespan=lifespan,
 )
 
@@ -237,7 +244,7 @@ def health():
     return {
         "status": "ok",
         "service": BACKEND_KEY,
-        "version": "3.0.0",
+        "version": "3.4.2",
         "port": PORT,
         "db_path": str(DB_PATH),
     }
@@ -246,22 +253,20 @@ def health():
 @app.get("/api/")
 def api_root():
     return {
-        "message": f"{PROJECT_NAME} Backend (PM-OS 3.0)",
+        "message": f"{PROJECT_NAME} Backend (PM-OS 3.4)",
         "docs_url": "/docs",
-        "endpoints": ["/api/health", "/api/items", "/api/reset"],
+        "endpoints": ["/api/health", "/api/items", "/api/v1/{entity_slug}/{item_id}", "/api/reset"],
     }
 
 
 @app.get("/api/items")
 def list_items(x_user_id: Optional[str] = Header(default=None, alias="X-User-Id")):
+    actor = _actor(x_user_id)
     with get_conn() as conn:
-        if x_user_id and str(x_user_id).strip():
-            rows = conn.execute(
-                "SELECT * FROM demo_items WHERE owner_id = ? ORDER BY id DESC",
-                (str(x_user_id).strip(),),
-            ).fetchall()
-        else:
-            rows = conn.execute("SELECT * FROM demo_items ORDER BY id DESC").fetchall()
+        rows = conn.execute(
+            "SELECT * FROM demo_items WHERE owner_id = ? ORDER BY id DESC",
+            (actor,),
+        ).fetchall()
         return {"items": [dict(r) for r in rows]}
 
 
@@ -275,6 +280,27 @@ def get_item(item_id: int, x_user_id: Optional[str] = Header(default=None, alias
         return dict(row)
 
 
+@app.get("/api/v1/{entity_slug}/{item_id}")
+def get_entity_item(
+    entity_slug: str,
+    item_id: int,
+    x_user_id: Optional[str] = Header(default=None, alias="X-User-Id"),
+):
+    _validate_entity_slug(entity_slug)
+    return get_item(item_id, x_user_id=x_user_id)
+
+
+@app.post("/api/v1/{entity_slug}", status_code=201)
+def create_entity_item(
+    entity_slug: str,
+    payload: ItemCreate,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    x_user_id: Optional[str] = Header(default=None, alias="X-User-Id"),
+):
+    _validate_entity_slug(entity_slug)
+    return create_item(payload, idempotency_key=idempotency_key, x_user_id=x_user_id)
+
+
 @app.post("/api/items", status_code=201)
 def create_item(
     payload: ItemCreate,
@@ -282,6 +308,7 @@ def create_item(
     x_user_id: Optional[str] = Header(default=None, alias="X-User-Id"),
 ):
     actor = _actor(x_user_id)
+    idem_key = _clean_idem_key(idempotency_key)
     requested_owner = str(payload.owner_id or "").strip()
     if requested_owner and requested_owner != actor:
         raise HTTPException(status_code=403, detail="不得以其他用户身份创建业务记录（owner_id 越权）")
@@ -296,16 +323,17 @@ def create_item(
 
     with get_conn() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        if idempotency_key:
-            existing = _idem_record(conn, idempotency_key, endpoint, entity_slug, params_hash)
+        if idem_key:
+            existing = _idem_record(conn, idem_key, endpoint, entity_slug, params_hash)
             if existing:
                 row = conn.execute("SELECT * FROM demo_items WHERE id = ?", (existing["item_id"],)).fetchone()
                 if row:
+                    _assert_owner(row, actor)
                     return dict(row)
                 raise HTTPException(status_code=409, detail="幂等记录关联的业务记录不存在")
             try:
                 # 先占位插入幂等键，再建业务记录，最后回填 item_id；整段位于同一写事务。
-                _insert_idem(conn, idempotency_key, 0, endpoint, entity_slug, params_hash)
+                _insert_idem(conn, idem_key, 0, endpoint, entity_slug, params_hash)
             except sqlite3.IntegrityError:
                 raise HTTPException(status_code=409, detail="重复的 Idempotency-Key 并发请求")
 
@@ -314,8 +342,8 @@ def create_item(
             (payload.title, payload.status, payload.note, actor),
         )
         new_id = cur.lastrowid
-        if idempotency_key and new_id is not None:
-            conn.execute("UPDATE idempotency_records SET item_id = ? WHERE idem_key = ?", (new_id, idempotency_key))
+        if idem_key and new_id is not None:
+            conn.execute("UPDATE idempotency_records SET item_id = ? WHERE idem_key = ?", (new_id, idem_key))
         row = conn.execute("SELECT * FROM demo_items WHERE id = ?", (new_id,)).fetchone()
         return dict(row)
 
@@ -328,6 +356,7 @@ def update_item(
     x_user_id: Optional[str] = Header(default=None, alias="X-User-Id"),
 ):
     actor = _actor(x_user_id)
+    idem_key = _clean_idem_key(idempotency_key)
     endpoint = f"PATCH /api/items/{item_id}"
     entity_slug = "items"
     params_hash = _params_hash(_payload_dict(payload))
@@ -338,16 +367,17 @@ def update_item(
             raise HTTPException(status_code=404, detail="记录不存在")
         _assert_owner(row, actor)
 
-        if idempotency_key:
-            existing = _idem_record(conn, idempotency_key, endpoint, entity_slug, params_hash)
+        if idem_key:
+            existing = _idem_record(conn, idem_key, endpoint, entity_slug, params_hash)
             if existing:
                 prior = conn.execute("SELECT * FROM demo_items WHERE id = ?", (existing["item_id"],)).fetchone()
                 if prior:
+                    _assert_owner(prior, actor)
                     return dict(prior)
                 raise HTTPException(status_code=409, detail="幂等记录关联的业务记录不存在")
             try:
                 # 先插幂等占位记录，再执行状态/版本更新；异常时同一事务回滚。
-                _insert_idem(conn, idempotency_key, item_id, endpoint, entity_slug, params_hash)
+                _insert_idem(conn, idem_key, item_id, endpoint, entity_slug, params_hash)
             except sqlite3.IntegrityError:
                 raise HTTPException(status_code=409, detail="重复的 Idempotency-Key 并发请求")
 
@@ -394,6 +424,7 @@ def transition_item(
     """兼容 Spec 编译 OpenAPI 路径的状态机转换端点（先查幂等，再强制校验数据库真实状态与乐观锁）。"""
     slug = _validate_entity_slug(entity_slug)
     actor = _actor(x_user_id)
+    idem_key = _clean_idem_key(idempotency_key)
     body = payload or {}
     endpoint = f"POST /api/v1/{slug}/{item_id}/transitions/{target_status}"
     params_hash = _params_hash({"target_status": target_status, "body": body})
@@ -403,16 +434,17 @@ def transition_item(
         if not row:
             raise HTTPException(status_code=404, detail="记录不存在")
         _assert_owner(row, actor)
-        if idempotency_key:
-            existing = _idem_record(conn, idempotency_key, endpoint, slug, params_hash)
+        if idem_key:
+            existing = _idem_record(conn, idem_key, endpoint, slug, params_hash)
             if existing:
                 prior = conn.execute("SELECT * FROM demo_items WHERE id = ?", (existing["item_id"],)).fetchone()
                 if prior:
+                    _assert_owner(prior, actor)
                     return dict(prior)
                 raise HTTPException(status_code=409, detail="幂等记录关联的业务记录不存在")
             try:
                 # 状态更新前先占位插入幂等记录，防止并发重复推进；更新失败随事务整体回滚。
-                _insert_idem(conn, idempotency_key, item_id, endpoint, slug, params_hash)
+                _insert_idem(conn, idem_key, item_id, endpoint, slug, params_hash)
             except sqlite3.IntegrityError:
                 raise HTTPException(status_code=409, detail="重复的 Idempotency-Key 并发请求")
         req_ver = body.get("version")

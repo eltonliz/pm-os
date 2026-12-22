@@ -14,11 +14,11 @@ description: 项目长久记忆管理与跨会话衔接引擎：更新常青主�
 
 ## 2. 结构化更新常青主记忆（`docs/99-memory/MEMORY.md`）
 
-1. **项目画像与当前进度**：更新所处 Stage 1~6、档位（Quick/Standard/Deep）、普通/AI 类型、最新版本号与日期。
+1. **项目画像与当前进度**：更新所处 Stage 1~6（含 Stage 4.5 与上线延展 `pm-launch` / `docs/07-launch/`）、档位（Quick/Standard/Deep）、普通/AI 类型、最新版本号与日期。
 2. **已拍板的核心决策**：新决策推翻旧方案时直接覆写并标注 `[已替代]`，绝不保留相互冲突的条目。
 3. **业务术语与硬约束红线**：沉淀拍板的口径与行业红线。
 4. **未决事项与下次开干（Next Action）**：明确下次新开会话的第一步可执行动作。
-5. **关键产物索引**：指向最新 `*.spec.yaml`、`docs/02-prd/PRD-<需求名>-v1.0.md`、`prototype/`、`CHG-*.md` 路径。
+5. **关键产物索引**：指向最新 `*.spec.yaml`、`docs/02-prd/PRD-<需求名>-v1.0.md`、`prototype/`、`docs/07-launch/上线发布与复盘-v1.0.md`、`CHG-*.md` 路径。
 6. **防膨胀铁律**：主记忆严格控制在 **200 行以内**；若超出，将已冻结的旧阶段历史下沉归档至当日 `daily/` 文件。
 
 ## 3. 按日期追加当日日志（`docs/99-memory/daily/<YYYY-MM-DD>.md`）

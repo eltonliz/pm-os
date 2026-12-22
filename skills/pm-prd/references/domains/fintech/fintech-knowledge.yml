@@ -177,7 +177,7 @@ domain:
             field_type: int
             required: true
             description: "年化利率（基点 bp，1%=100bp）"
-        idempotency_key: credit_line_no
+        idempotency_key: credit_id
       - object_id: ENT_LOAN
         name: 借据单
         fields:
@@ -197,7 +197,7 @@ domain:
             field_type: enum
             required: true
             description: 借据状态
-        idempotency_key: loan_no
+        idempotency_key: disburse_req_no
       - object_id: ENT_FIN_REPAYMENT
         name: 还款单
         idempotency_key: repayment_no
@@ -225,18 +225,18 @@ domain:
       - rule_id: BR-FIN-001
         name: 还款冲销与尾差归属
         action: 单期部分还款按 罚息→利息→本金 顺序冲销；等额本息每期本息拆分采用银行家舍入，最后一期吸收全部本金尾差，保证各期本金之和严格等于放款本金。
-        formula: 按 action 条件校验：还款冲销与尾差归属
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 冲销顺序 = 罚息 → 利息 → 本金；sum(各期应还本金分) == principal_fen
+        rounding_policy: 金额统一 bigint（分），每期本息拆分采用银行家舍入（HALF_EVEN），最后一期吸收全部本金尾差
       - rule_id: BR-FIN-002
         name: 单户单笔放款幂等与溢缴款退回
         action: 批扣与主动还款并行时使用借据行乐观锁；若扣款成功时借据已结清，超额部分自动记入溢缴款户并 T+1 原路退回。
-        formula: 按 action 条件校验：单户单笔放款幂等与溢缴款退回
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 溢缴款金额分 = max(0, 实扣金额分 - 当前应还结清总额分)；并发扣款通过借据行 version 乐观锁互斥
+        rounding_policy: 金额统一 bigint（分）精确相减，零误差入溢缴款户并 T+1 原路退回
       - rule_id: BR-FIN-003
         name: 反洗钱与大额异常阻断
         action: 短期频繁更换绑定卡、异地高频大额提现、命中监管黑名单时立即冻结额度并触发人工复核。
-        formula: 按 action 条件校验：反洗钱与大额异常阻断
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 命中阻断 <=> (黑名单命中) OR (换卡频次 > 阈值) OR (异地高频大额提现风控分 >= 阻断阈值)
+        rounding_policy: 非金额舍入规则；风控频次按整数计数、风险分按配置阈值精确比较
       - rule_id: BR-FIN-004
         name: 还款冲账顺序与罚息精度
         formula: 每期应还 = 本金 + floor(剩余本金 × 日利率 × 实际天数 × 100 + 0.5)/100；还款按 罚息→违约金→利息→本金 冲抵

@@ -140,7 +140,7 @@ domain:
             field_type: enum
             required: true
             description: 数据密级（L1公开/L2内部/L3机密/L4绝密）
-        idempotency_key: metric_def_id
+        idempotency_key: metric_code
       - object_id: ENT_BI_EXPORT_TASK
         name: BI 导出任务
         idempotency_key: export_request_no
@@ -168,13 +168,13 @@ domain:
       - rule_id: BR-BI-001
         name: 查询与导出权限同源且强制脱敏
         action: L3/L4 敏感字段在自助取数与导出时默认脱敏；明文导出必须经过审批流并注入个人水印及下载审计。
-        formula: 按 action 条件校验：查询与导出权限同源且强制脱敏
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 允许明文导出 <=> (字段安全等级 < L3) OR (审批通过 AND 个人动态水印注入 AND 审计日志落库)
+        rounding_policy: 非金额权限控制规则，按安全等级枚举与布尔鉴权严格校验，不适用金额舍入
       - rule_id: BR-BI-002
         name: 大查询熔断与异步导出
         action: "单次交互式查询超时 > 30s 或扫描行数超阈值自动熔断引导缩小筛选范围；> 10,000 行导出强制转异步任务。"
-        formula: 按 action 条件校验：大查询熔断与异步导出
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 交互式查询执行耗时 <= 30s 且扫描行数 <= 阈值；导出行数 > 10,000 时强制转异步任务队列
+        rounding_policy: 耗时按毫秒整数统计、扫描与导出行数按整数精确计数，不适用金额舍入
       - rule_id: BR-BI-003
         name: 指标口径与行级权限一致
         formula: 指标值 = SUM(限定行列权限内的有效事实度量) / COUNT(DISTINCT 统计实体)；分母为 0 时返回空而非 0

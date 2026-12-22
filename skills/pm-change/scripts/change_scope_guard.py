@@ -102,9 +102,9 @@ def _find_matching_bracket(text: str, start: int) -> str:
 
 
 def _nav_block_texts(txt: str) -> List[str]:
-    """只读取 NAV_ITEMS / MENU_TREE 声明块内的 id，避免把测试数据 id 当导航锚点。"""
+    """只读取 NAV_ITEMS / MENU_TREE / FUNCTION_TREE 声明块内的 id，避免把测试数据 id 当导航锚点。"""
     blocks: List[str] = []
-    for m in re.finditer(r"\b(?:NAV_ITEMS|MENU_TREE)\b[^=\n]*=\s*\[", txt):
+    for m in re.finditer(r"\b(?:NAV_ITEMS|MENU_TREE|FUNCTION_TREE)\b[^=\n]*=\s*\[", txt):
         start = txt.find("[", m.start())
         block = _find_matching_bracket(txt, start) if start >= 0 else ""
         if block:
@@ -268,7 +268,13 @@ def verify_scope(
             prd_dir = project_root / "docs" / "02-prd"
             if prd_dir.is_dir():
                 targets.extend((p.relative_to(project_root).as_posix(), p) for p in sorted(prd_dir.glob("PRD*.md")))
-            for rel in ("prototype/src/spec-generated.ts", "prototype/index.html", "openapi.yaml"):
+            for rel in (
+                "prototype/src/spec-generated.ts",
+                "prototype/spec-bundle.js",
+                "prototype/index.html",
+                "docs/06-handoff/openapi.yaml",
+                "openapi.yaml",
+            ):
                 p = project_root / rel
                 if p.is_file():
                     targets.append((rel, p))
@@ -279,12 +285,13 @@ def verify_scope(
                 )
             seen_paths: Set[Path] = set()
             fp_patterns = (
-                r"SOURCE_SPEC_SHA256\s*=\s*['\"]([0-9a-fA-F]{6,})['\"]",
-                r"源规格指纹[：:]\s*`?([0-9a-fA-F]{6,})",
+                r"SOURCE_SPEC_SHA256\s*=\s*['\"]([0-9a-fA-F]{6,}|starter-template)['\"]",
+                r"源规格指纹[：:]\s*(?:<code[^>]*>|`)?([0-9a-fA-F]{6,})",
                 r"x-source-spec-sha256\s*[:=]\s*['\"]?([0-9a-fA-F]{6,})",
                 r"['\"]sourceSha256['\"]\s*:\s*['\"]([0-9a-fA-F]{6,})['\"]",
                 r"sourceSha256\s*[:=]\s*['\"]([0-9a-fA-F]{6,})['\"]",
             )
+            spec_shas_lower = {s.lower() for s in spec_shas}
             for label, p in targets:
                 if p in seen_paths:
                     continue
@@ -303,7 +310,8 @@ def verify_scope(
                     if m:
                         fp = m.group(1)
                         break
-                if fp and not any(fp.startswith(s) or s.startswith(fp) for s in spec_shas):
+                fpl = fp.lower()
+                if fpl and not any(fpl.startswith(s) or s.startswith(fpl) for s in spec_shas_lower):
                     sync_warnings.append(
                         f"{label} 的源规格指纹 {fp} 与当前 Spec {sorted(spec_shas)} 不一致（SYNC-FINGERPRINT）"
                     )

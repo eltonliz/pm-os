@@ -15,9 +15,17 @@ if (!fs.existsSync(htmlPath)) {
 let html = fs.readFileSync(htmlPath, 'utf-8');
 
 function getAttr(attrs, name) {
-  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
+  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s/>]+))`, 'i');
   const m = re.exec(attrs);
   return m ? (m[1] ?? m[2] ?? m[3] ?? '') : '';
+}
+
+function escapeInlineScript(js) {
+  return js.replace(/<\/(script)/gi, '<\\/$1');
+}
+
+function escapeInlineStyle(css) {
+  return css.replace(/<\/(style)/gi, '<\\/$1');
 }
 
 html = html.replace(/<link\b([^>]*)>/gi, (match, attrs) => {
@@ -27,24 +35,25 @@ html = html.replace(/<link\b([^>]*)>/gi, (match, attrs) => {
   const assetPath = path.join(distDir, href.replace(/^\.\//, ''));
   if (!fs.existsSync(assetPath)) return match;
   if (rel.includes('stylesheet')) {
-    const css = fs.readFileSync(assetPath, 'utf-8');
+    const css = escapeInlineStyle(fs.readFileSync(assetPath, 'utf-8'));
     return `<style>\n${css}\n</style>`;
   }
   if (rel.includes('modulepreload') && href.toLowerCase().endsWith('.js')) {
-    const js = fs.readFileSync(assetPath, 'utf-8').replace(/<\/script>/gi, '<\\/script>');
-    return `<script type="module">\n${js}\n</script>`;
+    const js = escapeInlineScript(fs.readFileSync(assetPath, 'utf-8'));
+    return `<script type="module" data-inlined-preload="${href}">\n${js}\n</script>`;
   }
   return match;
 });
 
-html = html.replace(/<script\b([^>]*)src=["']([^"']+)["']([^>]*)><\/script>/gi, (match, pre, src, post) => {
+html = html.replace(/<script\b([^>]*)>\s*<\/script>/gi, (match, attrs) => {
+  const src = getAttr(attrs, 'src');
+  if (!src) return match;
   const cleanSrc = src.replace(/^\.\//, '');
   const assetPath = path.join(distDir, cleanSrc);
   if (!fs.existsSync(assetPath)) return match;
-  const js = fs.readFileSync(assetPath, 'utf-8').replace(/<\/script>/gi, '<\\/script>');
-  const isModule = /\btype=["']module["']/i.test(pre + post);
+  const js = escapeInlineScript(fs.readFileSync(assetPath, 'utf-8'));
+  const isModule = getAttr(attrs, 'type').toLowerCase() === 'module';
   if (isModule) {
-    // Convert top-level ES bundle invocation safely into inline script or module
     return `<script type="module">\n${js}\n</script>`;
   }
   return `<script>\n${js}\n</script>`;

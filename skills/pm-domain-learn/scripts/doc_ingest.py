@@ -248,33 +248,68 @@ def _extract_xmind(path: Path) -> str:
     return "\n".join(lines)
 
 
+def _find_pdf_stream_dict(raw: bytes, stream_start: int) -> bytes:
+    """逆向平衡匹配 stream 前最外层 << ... >> 字典，避免被 /DecodeParms << ... >> 子字典截断。"""
+    end = raw.rfind(b">>", 0, stream_start)
+    if end < 0:
+        return b""
+    depth = 0
+    i = end + 1
+    while i >= 1:
+        two = raw[i - 1 : i + 1]
+        if two == b">>":
+            depth += 1
+            i -= 2
+            continue
+        if two == b"<<":
+            depth -= 1
+            if depth == 0:
+                return raw[i - 1 : end + 2]
+            i -= 2
+            continue
+        i -= 1
+    return raw[max(0, stream_start - 512) : stream_start]
+
+
 def _extract_pdf_fallback(path: Path) -> Tuple[str, str]:
     raw = path.read_bytes()
-    # Zero-dep text extraction: literal text operators plus FlateDecode stream inflation.
+    # Zero-dep text extraction: literal text operators (Tj & TJ arrays) plus FlateDecode stream inflation.
     decoded: List[str] = []
     seen: set = set()
 
+    def _add_chunk(c: bytes) -> None:
+        try:
+            s = c.decode("utf-8", errors="ignore").strip()
+            if s and s not in seen and any(ch.isalnum() or "\u4e00" <= ch <= "\u9fff" for ch in s):
+                seen.add(s)
+                decoded.append(s)
+        except Exception:
+            return
+
     def _collect_text(data: bytes) -> None:
         for c in re.findall(rb"\(([^()]{2,200})\)\s*T[jJ]", data)[:500]:
-            try:
-                s = c.decode("utf-8", errors="ignore").strip()
-                if s and s not in seen and any(ch.isalnum() or "\u4e00" <= ch <= "\u9fff" for ch in s):
-                    seen.add(s)
-                    decoded.append(s)
-            except Exception:
-                continue
+            _add_chunk(c)
+        for arr in re.findall(rb"\[([\s\S]{2,800}?)\]\s*TJ", data)[:300]:
+            parts = re.findall(rb"\(([^()]{1,120})\)", arr)
+            if parts:
+                _add_chunk(b"".join(parts))
 
     _collect_text(raw)
-    for sm in re.finditer(rb"stream\r?\n(.*?)\r?\n?endstream", raw, flags=re.S):
+    for sm in re.finditer(rb"stream(?:\r\n|\n|\r)(.*?)(?:\r\n|\n|\r)?endstream", raw, flags=re.S):
         body = sm.group(1)
-        header_start = raw.rfind(b"<<", 0, sm.start())
-        header = raw[header_start:sm.start()] if header_start >= 0 else b""
-        data = body.strip(b"\r\n")
+        header = _find_pdf_stream_dict(raw, sm.start())
+        data = body
         if b"FlateDecode" in header:
-            try:
-                data = zlib.decompress(data)
-            except Exception:
+            inflated = None
+            for cand in (body, body[:-1] if body.endswith((b"\n", b"\r")) else body, body[:-2] if body.endswith(b"\r\n") else body):
+                try:
+                    inflated = zlib.decompress(cand)
+                    break
+                except Exception:
+                    continue
+            if inflated is None:
                 continue
+            data = inflated
         _collect_text(data)
     if len("".join(decoded)) >= 60:
         return "\n".join(decoded), "partial"
@@ -375,8 +410,9 @@ def analyze_corpus(records: List[Dict[str, Any]]) -> Dict[str, Any]:
             "finding": "资料提及手机号/成本/导出等敏感信息，但未明确哪些岗位脱敏及导出审批/审计策略。",
             "suggestion": "补充四维权限矩阵（菜单可见 / 数据范围 / 敏感脱敏 / 制审分离）。",
         })
+    joined_lower = joined.lower()
     if any(k in joined for k in ("金额", "价格", "积分", "提成", "结算", "分摊", "费用", "预算", "报销", "税额", "余额")) and not any(
-        k in joined for k in ("整数分", "单位：分", "单位:分", "单位: 分", "_fen", "bigint", "decimal", "最小货币单位", "元", "小数", "尾差", "四舍五入", "取整", "两位小数")
+        k in joined_lower for k in ("整数分", "单位：分", "单位:分", "单位: 分", "_fen", "bigint", "decimal", "最小货币单位", "小数", "尾差", "四舍五入", "取整", "两位小数", "银行家舍入")
     ):
         diagnostics.append({
             "severity": "P1 口径精度未明确",

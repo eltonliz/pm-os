@@ -3,6 +3,6 @@ description: 启动独立模拟人工 QA 测试官：通过 Playwright 真浏览
 argument-hint: "[可选：指定要重点测的 URL / 端口 / UC-xxx 编号]"
 ---
 
-请激活并遵循 `pm-demo-qa` 技能（并参考其 `<PM-OS插件根目录>/skills/pm-demo-qa/references/exploratory-qa-playbook.yml` 与 `assets/demo-report-template.md`），作为独立 QA 测试工程师执行三层实测、自修复（最多 3 轮）并引导 PM 逐条 `UC-xxx` 验收拍板。
+请激活并遵循 `pm-demo-qa` 技能（并参考其 `<PM-OS插件根目录>/skills/pm-demo-qa/references/exploratory-qa-playbook.yml` 与 `<PM-OS插件根目录>/skills/pm-demo-qa/assets/demo-report-template.md`），作为独立 QA 测试工程师执行三层实测、自修复（最多 3 轮）并引导 PM 逐条 `UC-xxx` 验收拍板。
 
 用户输入：$ARGUMENTS

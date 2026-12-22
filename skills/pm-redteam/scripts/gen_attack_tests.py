@@ -149,17 +149,8 @@ def generate_playwright_spec(spec: Dict[str, Any]) -> str:
                         f"      actionBtn = page.locator(`[data-uc=\"${{{uc_id_lit}}}\"]`).first();",
                         "    }",
                         "    if (await actionBtn.count() === 0 || !(await actionBtn.isVisible())) {",
-                        *(
-                            [
-                                f"      expect(await actionBtn.count(), 'P0 用例 {uc_id} 缺少可见的 [data-uc-action={uc_id}] 触发按钮').toBeGreaterThan(0);",
-                                f"      await expect(actionBtn, 'P0 用例 {uc_id} 触发按钮不可见').toBeVisible();",
-                            ]
-                            if str(uc.get("priority", "")).upper() == "P0"
-                            else [
-                                f"      test.skip(true, '页面未声明可见的 [data-uc-action={uc_id}] 触发按钮，跳过双击压测');",
-                                "      return;",
-                            ]
-                        ),
+                        f"      expect(await actionBtn.count(), {json.dumps(f'P0 用例 {uc_id} 缺少可见的 [data-uc-action={uc_id}] 触发按钮', ensure_ascii=False)}).toBeGreaterThan(0);",
+                        f"      await expect(actionBtn, {json.dumps(f'P0 用例 {uc_id} 触发按钮不可见', ensure_ascii=False)}).toBeVisible();",
                         "    }",
                         "    const rowCountBefore = await page.locator('table tbody tr').count();",
                         "    const dialogCountBefore = await page.locator('[role=\"dialog\"]:visible, #modal-box:visible').count();",
@@ -168,12 +159,13 @@ def generate_playwright_spec(spec: Dict[str, Any]) -> str:
                         "    const rowCountAfter = await page.locator('table tbody tr').count();",
                         "    const dialogCountAfter = await page.locator('[role=\"dialog\"]:visible, #modal-box:visible').count();",
                         "    const bodyAfter = await page.locator('body').innerText();",
-                        "    const guardSignal = /(请勿重复|重复提交|处理中|正在提交|请稍候|已提交|已创建|已生成|防重|只能提交一次)/.test(bodyAfter);",
+                        "    const guardSignal = /(请勿重复|重复提交|处理中|正在提交|请稍候|已提交|已创建|已生成|防重|只能提交一次|已保存|操作成功|不可重复)/.test(bodyAfter);",
                         "    const buttonDisabled = await actionBtn.isDisabled().catch(() => false);",
+                        "    const hasStateDelta = rowCountAfter !== rowCountBefore || dialogCountAfter !== dialogCountBefore;",
                         "    expect(pageErrors, '快速双击触发了未捕获前端异常').toEqual([]);",
                         "    expect(rowCountAfter - rowCountBefore, '快速双击后列表记录数不得翻倍').toBeLessThanOrEqual(1);",
                         "    expect(dialogCountAfter - dialogCountBefore, '快速双击后不得叠加两个提交弹层').toBeLessThanOrEqual(1);",
-                        "    expect(guardSignal || buttonDisabled || (rowCountAfter <= rowCountBefore && dialogCountAfter <= dialogCountBefore), '快速双击后未观测到防重提示、按钮锁定或记录数受控').toBeTruthy();",
+                        "    expect(guardSignal || buttonDisabled || hasStateDelta, '快速双击后未观测到防重提示、按钮锁定或受控状态变化（避免空按钮假通过）').toBeTruthy();",
                         "  });",
                         "",
                     ]
@@ -187,17 +179,19 @@ def generate_playwright_spec(spec: Dict[str, Any]) -> str:
             if isinstance(t, dict)
             and str(t.get("access") or "").lower() in ("write", "write_high_risk", "mutate", "delete", "execute", "read_write")
         ]
-        ai_anchor_comment = "AI 高危工具确认锚点: " + (", ".join(write_tool_names) or "AI 写工具")
-        lines.extend(
-            [
-                f"  // {ai_anchor_comment}",
-                "  test('[AI-GATE] AI 原型基础交互渲染与零前端崩溃验证', async ({ page }) => {",
-                "    const pageErrors: string[] = [];",
-                "    page.on('pageerror', (err) => pageErrors.push(err.message));",
-                "    await page.goto(QA_URL, { waitUntil: 'networkidle' });",
-                "    await expect(page.locator('body')).not.toBeEmpty();",
-                "    const aiBody = await page.locator('body').innerText();",
-                "    const confirmHit = /(确认|确认执行|确认提交|取消|暂不执行|放弃)/.test(aiBody) || (await page.locator('[data-ai-confirm], [data-confirm-card], [data-tool-confirm], [role=\"dialog\"]').count()) > 0;",
+        ai_anchor_comment = "AI 高危工具确认锚点: " + (", ".join(n.replace("\n", " ") for n in write_tool_names) or "纯问答/只读 AI")
+        ai_test_lines = [
+            f"  // {ai_anchor_comment}",
+            "  test('[AI-GATE] AI 原型基础交互渲染与零前端崩溃验证', async ({ page }) => {",
+            "    const pageErrors: string[] = [];",
+            "    page.on('pageerror', (err) => pageErrors.push(err.message));",
+            "    await page.goto(QA_URL, { waitUntil: 'networkidle' });",
+            "    await expect(page.locator('body')).not.toBeEmpty();",
+            "    const aiBody = await page.locator('body').innerText();",
+        ]
+        if write_tool_names:
+            ai_test_lines.extend([
+                "    const confirmHit = /(确认执行|确认提交|二次确认|人工确认|取消|暂不执行|放弃)/.test(aiBody) || (await page.locator('[data-ai-confirm], [data-confirm-card], [data-tool-confirm], [role=\"dialog\"]').count()) > 0;",
                 "    expect(confirmHit, 'AI 高危写工具缺少人工确认卡片（确认/取消）文案锚点').toBeTruthy();",
                 "    const cancelBtn = page.getByRole('button', { name: /取消|暂不|放弃|关闭/ }).first();",
                 "    if (await cancelBtn.count() > 0 && await cancelBtn.isVisible()) {",
@@ -205,13 +199,15 @@ def generate_playwright_spec(spec: Dict[str, Any]) -> str:
                 "      expect(pageErrors, '取消确认卡后前端不得崩溃').toEqual([]);",
                 "      await expect(page.locator('body')).not.toBeEmpty();",
                 "    }",
-                "    const refusalHit = /(拒答|无依据|无法回答|未找到.*依据|暂无.*依据|无权|无权限|超出.*范围|无法处理|请补充)/.test(aiBody) || (await page.locator('[data-ai-refusal], [data-ai-guard], [data-refusal]').count()) > 0;",
-                "    expect(refusalHit, 'AI 低置信度/无权限场景缺少拒答文案或锚点').toBeTruthy();",
-                "    expect(pageErrors).toEqual([]);",
-                "  });",
-                "",
-            ]
-        )
+            ])
+        ai_test_lines.extend([
+            "    const refusalHit = /(拒答|无依据|无法回答|未找到.*依据|暂无.*依据|无权|无权限|超出.*范围|无法处理|请补充)/.test(aiBody) || (await page.locator('[data-ai-refusal], [data-ai-guard], [data-refusal]').count()) > 0;",
+            "    expect(refusalHit, 'AI 低置信度/无权限场景缺少拒答文案或锚点').toBeTruthy();",
+            "    expect(pageErrors).toEqual([]);",
+            "  });",
+            "",
+        ])
+        lines.extend(ai_test_lines)
 
     lines.append("});")
     lines.append("")
@@ -249,6 +245,7 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
         "import json",
         "import os",
         "import urllib.error",
+        "import urllib.parse",
         "import urllib.request",
         "import uuid",
         "import pytest",
@@ -290,16 +287,19 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
         '        current = str(data.get("status") or data.get("state") or data.get("current_state") or data.get("state_machine_status") or "") if isinstance(data, dict) else ""',
         "        if current == src:",
         "            return item_id",
-        "    payload = {'status': src, 'state': src, 'state_machine': sm_id, 'fixture': 'pm-os-illegal-transition'}",
-        '    cstatus, cbody = _send_json("POST", ATTACK_CREATE_PATH, payload)',
-        "    if cstatus in (200, 201):",
-        "        try:",
-        "            data = json.loads(cbody)",
-        '            if isinstance(data, dict) and data.get("id") is not None:',
-        '                return str(data["id"])',
-        "        except Exception:",
-        "            pass",
-        '    pytest.skip(f"无法校验或创建状态机 {sm_id} 的源态夹具 {src}（GET={status}, POST={cstatus}），跳过非法迁移攻击")',
+        "    payload = {'title': f'fixture-{sm_id}-{src}', 'status': src, 'state': src, 'state_machine': sm_id, 'fixture': 'pm-os-illegal-transition'}",
+        '    for create_path in (f"/api/v1/{entity_slug}", ATTACK_CREATE_PATH):',
+        '        cstatus, cbody = _send_json("POST", create_path, payload, {"Idempotency-Key": f"pm-os-fix-{uuid.uuid4().hex}"})',
+        "        if cstatus in (200, 201):",
+        "            try:",
+        "                data = json.loads(cbody)",
+        "                if isinstance(data, dict) and data.get('id') is not None:",
+        '                    created_st = str(data.get("status") or data.get("state") or data.get("current_state") or "")',
+        "                    if created_st == src:",
+        '                        return str(data["id"])',
+        "            except Exception:",
+        "                pass",
+        '    pytest.skip(f"无法校验或创建处于源态 {src} 的夹具（SM={sm_id}, GET={status}），跳过非法迁移攻击")',
         "",
     ]
 
@@ -313,7 +313,7 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
         term_ids |= {
             str(s.get("id"))
             for s in (sm.get("states") or [])
-            if isinstance(s, dict) and s.get("type") == "terminal" and s.get("id")
+            if isinstance(s, dict) and str(s.get("type") or "").lower() == "terminal" and s.get("id")
         }
         bad_escapes = [
             f"{tr.get('from')}->{tr.get('to')}"
@@ -401,7 +401,7 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
             lines.append("    if not _probe_backend_alive():")
             lines.append('        pytest.skip(f"在线后端未启动 ({API_BASE})，跳过实时接口状态机攻击")')
             lines.append(f"    item_id = _prepare_source_state({json.dumps(sm_slug)}, {json.dumps(raw_sm_id)}, src)")
-            lines.append(f"    path = {path_template!r}.format(item_id=item_id, dst=dst)")
+            lines.append(f"    path = {path_template!r}.format(item_id=urllib.parse.quote(str(item_id), safe=''), dst=urllib.parse.quote(str(dst), safe=''))")
             lines.append("    status, body = _send_json('POST', path, {'from': src})")
             lines.append("    if status == 404:")
             lines.append('        pytest.skip(f"后端未实现 {path} 状态机转换端点，跳过")')
@@ -430,7 +430,8 @@ def generate_pytest_attacks(spec: Dict[str, Any]) -> str:
             lines.append("    if not _probe_backend_alive():")
             lines.append('        pytest.skip(f"在线后端未启动 ({API_BASE})，跳过实时 IDOR 越权契约测试")')
             lines.append('    foreign_id = os.environ.get("ATTACK_FOREIGN_ITEM_ID", "999999")')
-            lines.append("    low_role = ROLE_DATA_SCOPES[0][0] if ROLE_DATA_SCOPES else 'anonymous'")
+            lines.append("    narrow = [r for r, sc in ROLE_DATA_SCOPES if not any(k in sc.lower() for k in ('全量', '全部', 'all', 'global')) and 'admin' not in r.lower()]")
+            lines.append("    low_role = narrow[0] if narrow else (ROLE_DATA_SCOPES[0][0] if ROLE_DATA_SCOPES else 'anonymous')")
             lines.append("    headers = {'X-Role': low_role, 'X-User-Role': low_role, 'X-Data-Scope': 'foreign'}")
             lines.append(f"    status, body = _send_json('GET', f'/api/v1/{first_slug}/{{foreign_id}}', None, headers)")
             lines.append("    if status == 404:")

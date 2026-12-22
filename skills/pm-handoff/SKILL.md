@@ -9,10 +9,15 @@ description: 一键将 Markdown PRD 渲染为精美交互式单文件 HTML PRD�
 
 ## 1. 交付前完整性核查与一键编译交接包
 
-整理交付包前，先清点并可运行 `scripts/build_handoff.py`（自动校验齐套性并从 `*.spec.yaml` 提取研发/测试速查表生成 `docs/06-handoff/研发交接说明-v1.0.md`）：
+开工前先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage handoff --brief` 并读取 `docs/99-memory/MEMORY.md`（若存在）；整理交付包前运行 `scripts/build_handoff.py`（自动校验齐套性、源 Spec 指纹与目录洁净，并从 `*.spec.yaml` 提取研发/测试速查表生成 `docs/06-handoff/研发交接说明-v1.0.md`）：
 ```bash
+# Standard / Deep 档（推荐 --strict，缺项或脏目录非零阻断）
 python3 <本Skill目录>/scripts/build_handoff.py docs/02-prd/<需求名>.spec.yaml \
-  -o docs/06-handoff/研发交接说明-v1.0.md [--project-root <项目根目录>]
+  -o docs/06-handoff/研发交接说明-v1.0.md --project-root . --strict
+
+# Quick 档无 Spec 一页纸 PRD 出口
+python3 <本Skill目录>/scripts/build_handoff.py --quick-prd docs/02-prd/PRD-<需求名>-v1.0.md \
+  -o docs/06-handoff/研发交接说明-v1.0.md --project-root . --strict
 ```
 核查清单（缺项必须显式标注原因）：
 - [ ] **单一事实源**：`docs/02-prd/<需求名>.spec.yaml`（已通过 `spec_lint.py` 0 P0 报错）
@@ -52,3 +57,4 @@ python3 <本Skill目录>/scripts/render_prd.py <PRD文件路径.md> -o docs/06-h
 
 输出 `docs/06-handoff/项目复盘经验.md`，提炼 `3~5` 条可复用规则，**每条必须按固定格式书写**，禁止“加强沟通/提前对齐”类废话：
 - **格式**：`[触发场景] → [本次踩坑/红队暴露根因] → [下次必查动作（可写进 Spec/Checklist）]`
+- **出口记忆同步**：交接包归档后，将最终交付路径、版本号与上线前待办增量同步至 `docs/99-memory/MEMORY.md` 与 `docs/99-memory/daily/<YYYY-MM-DD>.md`。

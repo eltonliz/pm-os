@@ -220,8 +220,16 @@
 
 <script>
   const PROJECT_TITLE = '__PROJECT_TITLE__';
-  const STORAGE_KEY = 'PM_OS_MOBILE_PROTO_V1';
+  const STORAGE_KEY = 'PM_OS_MOBILE_PROTO_' + encodeURIComponent(PROJECT_TITLE).slice(0, 32);
   const IS_MULTI_ROLE = false; // 单用户 C 端自动隐藏权限分区；多角色置为 true
+  const STATE_MACHINES = {
+    SM_RECORD: {
+      '待处理': ['处理中', '已撤销'],
+      '处理中': ['已完成', '已撤销'],
+      '已完成': [],
+      '已撤销': [],
+    },
+  };
 
   // 1. 全量功能树（由 Spec-IR page_ledger 同源生成，覆盖主页面 / 二级页 / 关键弹层）
   const FUNCTION_TREE = [
@@ -301,29 +309,101 @@
     { item: '示例范围边界', desc: '本期聚焦核心主链路闭环，其余扩展能力规划在后续版本迭代。' },
   ];
 
-  let ACCEPTED_RISKS = [];
-  try {
-    if (Array.isArray(window.__PM_OS_ACCEPTED_RISKS__)) ACCEPTED_RISKS = window.__PM_OS_ACCEPTED_RISKS__;
-    else if (window.__PM_OS_SPEC__ && Array.isArray(window.__PM_OS_SPEC__.acceptedRisks)) ACCEPTED_RISKS = window.__PM_OS_SPEC__.acceptedRisks;
-  } catch (e) { ACCEPTED_RISKS = []; }
+  // PM_OS_SPEC_BUNDLE_START
+  window.__PM_OS_SPEC__ = window.__PM_OS_SPEC__ || null;
+  // PM_OS_SPEC_BUNDLE_END
 
-  const DEFAULT_STATE = {
-    page: 'home', treeOpen: true, noteOpen: true, noteWide: false, noteTab: 'overview',
+  let ACCEPTED_RISKS = [];
+  (function applyCompiledSpecBundle() {
+    try {
+      const bundle = window.__PM_OS_SPEC__;
+      if (Array.isArray(window.__PM_OS_ACCEPTED_RISKS__)) {
+        ACCEPTED_RISKS = window.__PM_OS_ACCEPTED_RISKS__;
+      } else if (bundle && Array.isArray(bundle.acceptedRisks)) {
+        ACCEPTED_RISKS = bundle.acceptedRisks;
+      }
+      if (!bundle || typeof bundle !== 'object') return;
+      if (bundle.pageSpecs && typeof bundle.pageSpecs === 'object') {
+        Object.entries(bundle.pageSpecs).forEach(([pid, pageSpec]) => {
+          if (!pageSpec || typeof pageSpec !== 'object') return;
+          const prev = PRD_PAGE_SPECS[pid] || {};
+          const merged = { ...prev };
+          Object.entries(pageSpec).forEach(([k, v]) => {
+            if (Array.isArray(v) && v.length === 0 && Array.isArray(prev[k]) && prev[k].length > 0) return;
+            if ((v === '' || v == null) && prev[k]) return;
+            merged[k] = v;
+          });
+          PRD_PAGE_SPECS[pid] = merged;
+        });
+      }
+      if (Array.isArray(bundle.functionTree) && bundle.functionTree.length > 0) {
+        FUNCTION_TREE.length = 0;
+        bundle.functionTree.forEach((grp) => {
+          if (!grp || !Array.isArray(grp.pages)) return;
+          FUNCTION_TREE.push({
+            l1: grp.l1 || '核心模块',
+            pages: grp.pages.map((p) => ({
+              id: p.id,
+              name: p.name || p.id,
+              type: p.pageType === 'secondary' ? '二级页' : p.pageType === 'modal' ? '关键弹层' : '主页面',
+              priority: p.priority || 'P0',
+            })),
+          });
+        });
+      }
+      if (Array.isArray(bundle.stateMachines)) {
+        bundle.stateMachines.forEach((sm) => {
+          if (!sm || !sm.id) return;
+          const trMap = {};
+          (sm.states || []).forEach((st) => { if (st && st.id) trMap[st.id] = []; });
+          (sm.transitions || []).forEach((tr) => {
+            if (!tr || !tr.from || !tr.to) return;
+            if (!Array.isArray(trMap[tr.from])) trMap[tr.from] = [];
+            if (!trMap[tr.from].includes(tr.to)) trMap[tr.from].push(tr.to);
+          });
+          STATE_MACHINES[sm.id] = trMap;
+        });
+      }
+    } catch (e) { ACCEPTED_RISKS = []; }
+  })();
+
+  const DEFAULT_STATE = Object.freeze({
+    page: 'home', treeOpen: true, noteOpen: false, noteWide: false, noteTab: 'overview',
     flowId: 'DIAG-00', flowZoom: 1, seq: 1,
     records: [{ id: 'REC-001', title: '示例记录', status: '待处理', createdAt: '2026-12-20' }],
-  };
+  });
+  function cloneDefaultState() {
+    return JSON.parse(JSON.stringify(DEFAULT_STATE));
+  }
   function loadSavedState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch (e) { return null; }
   }
-  const state = Object.assign({}, DEFAULT_STATE, loadSavedState() || {});
-  if (!Array.isArray(state.records) || !state.records.length) state.records = DEFAULT_STATE.records.slice();
+  const state = Object.assign(cloneDefaultState(), loadSavedState() || {});
+  if (!Array.isArray(state.records) || !state.records.length) state.records = cloneDefaultState().records;
   function saveState() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
   }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  let submitLocked = false;
+
+  function syncChrome() {
+    const treeEl = document.getElementById('function-tree');
+    const treeBtn = document.getElementById('btn-toggle-tree');
+    const drawerEl = document.getElementById('prd-drawer');
+    const noteBtn = document.getElementById('btn-toggle-note');
+    const wideBtn = document.getElementById('btn-note-wide');
+    if (treeEl) treeEl.classList.toggle('hidden', !state.treeOpen);
+    if (treeBtn) treeBtn.classList.toggle('active', Boolean(state.treeOpen));
+    if (drawerEl) {
+      drawerEl.classList.toggle('hidden', !state.noteOpen);
+      drawerEl.style.width = state.noteWide ? '620px' : '420px';
+    }
+    if (noteBtn) noteBtn.classList.toggle('active', Boolean(state.noteOpen));
+    if (wideBtn) wideBtn.textContent = state.noteWide ? '窄屏' : '宽屏';
+  }
 
   function showToast(msg) {
     const el = document.getElementById('toast-box');
@@ -334,7 +414,7 @@
   }
 
   function navigateTo(pageId) {
-    if (!PRD_PAGE_SPECS[pageId]) pageId = 'home';
+    if (!PRD_PAGE_SPECS[pageId]) pageId = Object.keys(PRD_PAGE_SPECS)[0] || 'home';
     state.page = pageId;
     saveState();
     render();
@@ -342,21 +422,21 @@
 
   function toggleTree() {
     state.treeOpen = !state.treeOpen;
-    document.getElementById('function-tree').classList.toggle('hidden', !state.treeOpen);
-    document.getElementById('btn-toggle-tree').classList.toggle('active', state.treeOpen);
+    syncChrome();
+    saveState();
   }
 
   function toggleNote(force) {
     state.noteOpen = typeof force === 'boolean' ? force : !state.noteOpen;
-    document.getElementById('prd-drawer').classList.toggle('hidden', !state.noteOpen);
-    document.getElementById('btn-toggle-note').classList.toggle('active', state.noteOpen);
+    syncChrome();
+    saveState();
     if (state.noteOpen) renderNoteDrawer();
   }
 
   function toggleNoteWide() {
     state.noteWide = !state.noteWide;
-    document.getElementById('prd-drawer').style.width = state.noteWide ? '620px' : '420px';
-    document.getElementById('btn-note-wide').textContent = state.noteWide ? '窄屏' : '宽屏';
+    syncChrome();
+    saveState();
   }
 
   function toggleMore(force) {
@@ -412,7 +492,7 @@
       html += `<div class="tree-group"><div class="tree-l1">${esc(g.l1)}</div>`;
       for (const p of g.pages) {
         total += 1;
-        html += `<button class="tree-node ${state.page === p.id ? 'active' : ''}" data-nav-id="${esc(p.id)}" onclick="navigateTo('${esc(p.id)}')">
+        html += `<button class="tree-node ${state.page === p.id ? 'active' : ''}" data-nav-id="${esc(p.id)}" data-page-id="${esc(p.id)}" onclick="navigateTo(this.dataset.pageId)">
           <span>${esc(p.name)}</span>
           <span class="tree-badges">
             <span class="badge badge-sub">${esc(p.type || '页面')}</span>
@@ -453,6 +533,8 @@
           ${okVal(a.result) ? `<div class="kv-line"><b>结果与去向：</b>${esc(a.result)}${okVal(a.nextStep) ? ` → ${esc(a.nextStep)}` : ''}</div>` : ''}
           ${okVal(a.downstreamEffect) ? `<div class="kv-line" style="color:#047857;"><b>联动影响：</b>${esc(a.downstreamEffect)}</div>` : ''}
           ${okVal(a.interactionNotes) ? `<div class="kv-line"><b>交互细节：</b>${esc(a.interactionNotes)}</div>` : ''}
+          ${okVal(a.errorDisplay) ? `<div class="kv-line" style="color:#B91C1C;"><b>异常提示：</b>${esc(a.errorDisplay)}</div>` : ''}
+          ${okVal(a.solution) ? `<div class="kv-line"><b>解决方案：</b>${esc(a.solution)}</div>` : ''}
         </div>`).join('') + `</div>`;
       }
       if ((sp.exceptions || []).length) {
@@ -485,16 +567,32 @@
   }
 
   const RECORD_NEXT = { '待处理': '处理中', '处理中': '已完成' };
+  function nextRecordId() {
+    const used = new Set((state.records || []).map((r) => r.id));
+    let seq = Number(state.seq || 0);
+    let id = '';
+    do {
+      seq += 1;
+      id = `REC-${String(seq).padStart(3, '0')}`;
+    } while (used.has(id));
+    state.seq = seq;
+    return id;
+  }
   function submitRecord() {
+    if (submitLocked) { showToast('正在提交中，请勿重复点击'); return; }
     const input = document.getElementById('record-title');
     const title = String(input && input.value || '').trim();
     if (!title) { showToast('请填写记录标题'); return; }
     if (title.length > 40) { showToast('记录标题最多 40 个字符'); return; }
-    state.seq = Number(state.seq || 0) + 1;
-    state.records.unshift({ id: `REC-${String(state.seq).padStart(3, '0')}`, title, status: '待处理', createdAt: new Date().toISOString().slice(0, 10) });
-    saveState();
-    render();
-    showToast('记录已提交，当前状态：待处理');
+    submitLocked = true;
+    try {
+      state.records.unshift({ id: nextRecordId(), title, status: '待处理', createdAt: new Date().toISOString().slice(0, 10) });
+      saveState();
+      render();
+      showToast('记录已提交，当前状态：待处理');
+    } finally {
+      setTimeout(() => { submitLocked = false; }, 350);
+    }
   }
   function advanceRecord(id) {
     const rec = (state.records || []).find((r) => r.id === id);
@@ -521,10 +619,10 @@
     const recordHtml = (state.records || []).map((r) => {
       const next = RECORD_NEXT[r.status];
       const action = next
-        ? `<button class="tbtn" onclick="advanceRecord('${esc(r.id)}')">${next === '处理中' ? '开始处理' : '完成'}</button>`
+        ? `<button class="tbtn" data-rec-id="${esc(r.id)}" onclick="advanceRecord(this.dataset.recId)">${next === '处理中' ? '开始处理' : '完成'}</button>`
         : '';
       const cancel = (r.status !== '已完成' && r.status !== '已撤销')
-        ? `<button class="tbtn" onclick="cancelRecord('${esc(r.id)}')">撤销</button>`
+        ? `<button class="tbtn" data-rec-id="${esc(r.id)}" onclick="cancelRecord(this.dataset.recId)">撤销</button>`
         : '';
       return `<div class="ncard"><div style="display:flex;justify-content:space-between;gap:6px;"><b>${esc(r.id)} · ${esc(r.title)}</b><span>${esc(r.status)}</span></div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">${action}${cancel}</div></div>`;
     }).join('') || '<div class="ncard soft">暂无记录，请在上方提交第一条记录。</div>';
@@ -535,11 +633,12 @@
           style="width:100%;height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;margin-bottom:8px;" />
         <button class="pbtn" data-uc="UC-001" data-uc-action="UC-001" onclick="submitRecord()">提交记录</button>
       </div>` : '';
+    const navTarget = state.page === 'home' ? 'detail' : 'home';
     document.getElementById('phone-body').innerHTML = `
       <div style="padding:10px 2px 12px;font-size:20px;font-weight:800;">${esc(sp.title)}</div>
       <div class="card">
         <div style="font-weight:700;margin-bottom:6px;">${esc(sp.summary || '')}</div>
-        <button class="pbtn" data-uc="UC-001" data-uc-action="UC-001" onclick="navigateTo('${state.page === 'home' ? 'detail' : 'home'}')">
+        <button class="pbtn" data-page-id="${esc(navTarget)}" onclick="navigateTo(this.dataset.pageId)">
           ${state.page === 'home' ? '体验主业务流转' : '返回首页概览'}
         </button>
       </div>
@@ -551,17 +650,28 @@
     document.getElementById('tabbar').innerHTML = [
       { id: 'home', label: '首页' },
       { id: 'profile', label: '我的' },
-    ].map((t) => `<button class="tab-btn ${state.page === t.id ? 'active' : ''}" onclick="navigateTo('${t.id}')">${t.label}</button>`).join('');
+    ].map((t) => `<button class="tab-btn ${state.page === t.id ? 'active' : ''}" data-page-id="${esc(t.id)}" onclick="navigateTo(this.dataset.pageId)">${esc(t.label)}</button>`).join('');
   }
 
   function exportNotesMd() {
-    const md = `# ${PROJECT_TITLE} — 页面需求注释\n\n` + Object.values(PRD_PAGE_SPECS).map((sp) =>
-      `## ${sp.title}\n${sp.summary || ''}\n`
-    ).join('\n');
+    const sections = Object.entries(PRD_PAGE_SPECS).map(([pid, sp]) => {
+      const flds = (sp.fields || []).map((f) => `- ${f.label}（来源：${f.source || '-'}；规则：${f.rule || '-'}）`).join('\n');
+      const acts = (sp.actions || []).map((a) => `- **${a.btn}**：前置=${a.precondition || '-'}；结果=${a.result || '-'}；去向=${a.nextStep || '-'}${a.downstreamEffect ? `；联动=${a.downstreamEffect}` : ''}`).join('\n');
+      const rules = (sp.bizRules || []).map((r) => `- ${r}`).join('\n');
+      const trs = (sp.transitions || []).map((t) => `- ${t.from} → ${t.to}（触发：${t.trigger}；影响：${t.effect || '-'}）`).join('\n');
+      const exs = (sp.exceptions || []).map((ex) => `- ${ex.scene}：提示「${ex.display}」；解决：${ex.solution}`).join('\n');
+      return `## ${sp.title} (\`${pid}\`)\n${sp.summary || ''}\n${sp.defaultState ? `\n- 默认态：${sp.defaultState}\n` : ''}${flds ? `\n### 字段与数据来源\n${flds}\n` : ''}${acts ? `\n### 操作与交互\n${acts}\n` : ''}${rules ? `\n### 业务规则\n${rules}\n` : ''}${trs ? `\n### 状态流转\n${trs}\n` : ''}${exs ? `\n### 异常兜底\n${exs}\n` : ''}`;
+    }).join('\n---\n\n');
+    const riskMd = ACCEPTED_RISKS.length
+      ? `\n---\n\n## 本期已确认范围与风险台账\n` + ACCEPTED_RISKS.map((r) => `- **${r.scene || r.id}**：${r.userDecision || '-'}（风险：${r.risk || '-'}；建议：${r.suggestion || '-'}）`).join('\n')
+      : '';
+    const md = `# ${PROJECT_TITLE} — 页面需求注释\n\n${sections}${riskMd}\n`;
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }));
+    a.href = url;
     a.download = `${PROJECT_TITLE}-需求注释.md`;
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('已导出需求注释 Markdown');
   }
   function openScopeModal() {
@@ -575,13 +685,14 @@
   function closeScopeModal() { document.getElementById('scope-modal').classList.add('hidden'); }
   function resetDemoData() {
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
-    Object.assign(state, JSON.parse(JSON.stringify(DEFAULT_STATE)));
+    Object.assign(state, cloneDefaultState());
     saveState();
     render();
     showToast('已恢复初始演示数据');
   }
 
   function render() {
+    syncChrome();
     renderTree();
     renderPhone();
     if (state.noteOpen) renderNoteDrawer();

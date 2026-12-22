@@ -109,6 +109,7 @@ jobs:
               ("skills/pm-discover/references/value-assessment-standards.yml", "skills/pm-plan/references/value-assessment-standards.yml"),
               ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-change/scripts/yaml_lite.py"),
               ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-redteam/scripts/yaml_lite.py"),
+              ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-handoff/scripts/yaml_lite.py"),
               ("skills/pm-workflow/assets/memory-template.md", "skills/pm-memory/assets/memory-template.md"),
               ("skills/pm-prototype/assets/react-kit/UseCaseBadge.tsx", "skills/pm-prototype/assets/react-starter/src/components/UseCaseBadge.tsx"),
               ("skills/pm-prototype/assets/react-kit/ErrorBoundary.tsx", "skills/pm-prototype/assets/react-starter/src/components/ErrorBoundary.tsx"),
@@ -130,6 +131,8 @@ jobs:
               fm_data = loads_yaml(txt.split("---", 2)[1])
               assert isinstance(fm_data.get("description"), str), f"description must be string in {cmd}"
               assert isinstance(fm_data.get("argument-hint"), str), f"argument-hint must be string (not array) in {cmd}"
+              bare_refs = re.findall(r"(?<![A-Za-z0-9_>/])(?:assets|references|scripts)/[A-Za-z0-9_.\-/]+", txt)
+              assert not bare_refs, f"Bare relative path(s) in {cmd}: {bare_refs}"
 
           agents = sorted((root / "agents").glob("*.md"))
           assert len(agents) == 6, f"Expected 6 agents, found {len(agents)}"
@@ -145,11 +148,12 @@ jobs:
           skills = sorted((root / "skills").glob("pm-*/SKILL.md"))
           assert len(skills) == 16, f"Expected 16 skills, found {len(skills)}"
           major_minor = ".".join(ver_file.split(".")[:2])
-          for doc_rel in ("README.md", "docs/ARCHITECTURE.md", "docs/USER-GUIDE.md"):
+          for doc_rel in ("README.md", "docs/ARCHITECTURE.md", "docs/USER-GUIDE.md", "rules/AGENTS.md"):
               doc_txt = (root / doc_rel).read_text(encoding="utf-8")
-              assert major_minor in doc_txt, f"{doc_rel} missing current version {major_minor}"
-              assert str(len(cmds)) in doc_txt, f"{doc_rel} out of sync with command count {len(cmds)}"
-              assert str(len(skills)) in doc_txt, f"{doc_rel} out of sync with skill count {len(skills)}"
+              assert f"PM-OS {major_minor}" in doc_txt, f"{doc_rel} missing current version PM-OS {major_minor}"
+              assert re.search(rf"{len(cmds)}\s*个?(?:快捷)?(?:命令|指令|Commands)", doc_txt) or re.search(rf"Commands[（(][^）)]*{len(cmds)}", doc_txt), f"{doc_rel} out of sync with command count {len(cmds)}"
+              assert re.search(rf"{len(skills)}\s*个?(?:工程级)?\s*Skills", doc_txt) or re.search(rf"Skills[（(][^）)]*{len(skills)}", doc_txt), f"{doc_rel} out of sync with skill count {len(skills)}"
+              assert "pm-launch" in doc_txt, f"{doc_rel} missing pm-launch reference"
           for sm in skills:
               txt = sm.read_text(encoding="utf-8")
               assert re.match(r"^---\nname: pm-[a-z-]+\ndescription: .+\n---", txt), f"Invalid frontmatter: {sm}"
@@ -236,7 +240,7 @@ jobs:
           printf "# PRD\n暂无方案，待补充\n" > /tmp/hook-test/docs/02-prd/PRD-demo.md
           echo '{"tool_input":{"file_path":"/tmp/hook-test/docs/02-prd/PRD-demo.md"}}' | python3 hooks/prd_guard.py | grep -q "additionalContext"
           echo '{"hookEventName":"PreInvocation","cwd":"/tmp/hook-test"}' | python3 hooks/prd_guard.py | grep -q "injectSteps"
-          printf "# PRD\n严禁保留 TODO 或待补充占位符。\n```\n# TODO inside code\n```\n" > /tmp/hook-test/docs/02-prd/PRD-clean.md
+          printf '# PRD\n严禁保留 TODO 或待补充占位符。\n```\n# TODO inside code\n```\n' > /tmp/hook-test/docs/02-prd/PRD-clean.md
           test "$(echo '{"tool_input":{"file_path":"/tmp/hook-test/docs/02-prd/PRD-clean.md"}}' | python3 hooks/prd_guard.py)" = "{}"
           # Test Spec-IR hook branch + memory_sync CLI/PostInvocation/mtime dedupe
           printf "meta:\n  title: Bad\nstate_machines:\n  - id: SM1\n    initial: A\n    states:\n      - {id: A, type: initial}\n" > /tmp/hook-test/docs/bad.spec.yaml
@@ -260,7 +264,7 @@ jobs:
           import spec_lint
           with tempfile.TemporaryDirectory() as td:
               bad = Path(td) / "bad.spec.yaml"
-              bad.write_text("meta:\n  id: SPEC-BAD\n  title: Bad\n  out_of_scope:\n    - 本期不做分账\nentities:\n  - id: ENT_F\n    name: File\n    fields:\n      - name: storage_mb\n        type: int\n      - name: access_token\n        type: string\nuse_cases:\n  - id: UC-1\n    title: 上传文件\nbusiness_rules:\n  - id: BR-1\n    rule: 限制单文件大小\n", encoding="utf-8")
+              bad.write_text("meta:\n  id: SPEC-BAD\n  title: Bad\n  tier: quick\n  out_of_scope:\n    - 本期不做分账\nentities:\n  - id: ENT_F\n    name: File\n    fields:\n      - name: storage_mb\n        type: int\n      - name: access_token\n        type: string\nuse_cases:\n  - id: UC-1\n    title: 上传文件\nbusiness_rules:\n  - id: BR-1\n    rule: 限制单文件大小\n", encoding="utf-8")
               rep = spec_lint.lint_spec(bad)
               assert rep.p0_count == 0, rep.findings
           PY

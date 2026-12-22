@@ -88,7 +88,7 @@ AI 会自动识别新项目/存量项目及普通软件/AI 产品形态、检索
 
 | 命令 / 自然语言 | 核心能力 | 核心产物 |
 | :--- | :--- | :--- |
-| `/pm-brainstorm` / “帮我脑暴” | 5 问澄清 + 证据分级 OST + 4 视角对抗脑暴 | `docs/00-discover/` |
+| `/pm-brainstorm` / “帮我脑暴” | 3~4 问选择题澄清 + 证据分级 OST + 4 视角对抗脑暴 | `docs/00-discover/` |
 | `/pm-prd` / “写份 PRD” | 检索 28 份行业库 + 区分普通/AI PRD + `spec_lint` → 编译 PRD/OpenAPI/TS/测试 | `docs/02-prd/` |
 | `/pm-redteam` / “拉红队挑刺” | Stage 3 Spec & 契约红队 + Stage 4.5 UX 体验评审 + 生成 Pytest / Playwright 攻击测试 | `docs/03-redteam/` |
 | `/pm-prototype` / “做成能点的原型” | 默认单文件 HTML / React+Tailwind（可选 Vue3 / FastAPI），直连 `spec-generated.ts` 与纯中文「需求注释」抽屉 | `prototype/` |

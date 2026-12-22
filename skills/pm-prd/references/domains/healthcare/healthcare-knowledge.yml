@@ -151,7 +151,7 @@ domain:
             field_type: bigint
             required: true
             description: 患者自付现金（分）
-        idempotency_key: settlement_no
+        idempotency_key: settle_id
       - object_id: ENT_MED_PRESCRIPTION
         name: 电子处方单
         idempotency_key: prescription_no
@@ -179,13 +179,13 @@ domain:
       - rule_id: BR-MED-001
         name: 处方合法性双签与合理用药拦截
         action: 处方必须经过 执业医师CA签名 + 执业药师CA审方双签；命中高危配伍禁忌/过敏药物时强阻断开立。
-        formula: 按 action 条件校验：处方合法性双签与合理用药拦截
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: 合法放行 <=> (doctor_ca_signed == true) AND (pharmacist_ca_signed == true) AND (高危配伍禁忌数 == 0)
+        rounding_policy: 医疗临床安全与双 CA 签章校验规则，按布尔条件强阻断，不适用金额舍入
       - rule_id: BR-MED-002
         name: 医保混合结算四数守恒与原路冲正
         action: 严格满足 total_amount_fen == medicare_fund_fen + personal_acct_fen + self_pay_fen；退费必须先完成医保结算冲正再原路退还 self_pay_fen。
-        formula: 按 action 条件校验：医保混合结算四数守恒与原路冲正
-        rounding_policy: 金额统一 bigint（分），除法 floor 取整，0.01 元尾差归最后一项；计数类按整数校验
+        formula: total_amount_fen == medicare_fund_fen + personal_acct_fen + self_pay_fen；退费先冲正医保再退自费
+        rounding_policy: 四数以整数分严格守恒校验，零容差，不允许 0.01 元医保/自费差额挂账
       - rule_id: BR-MED-003
         name: 处方审方与医保拆账
         formula: 医保统筹支付 = min(政策范围内费用 × 报销比例, 封顶线 - 已支付)；自付 = 总费用 - 统筹 - 商保

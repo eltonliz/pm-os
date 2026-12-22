@@ -26,7 +26,7 @@ PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_PATH = PLUGIN_ROOT / "skills" / "pm-workflow" / "assets" / "memory-template.md"
 
 TRACKED_EXTS = {
-    ".md", ".yaml", ".yml", ".json", ".ts", ".tsx", ".jsx", ".mjs", ".vue", ".py", ".html",
+    ".md", ".yaml", ".yml", ".json", ".ts", ".tsx", ".jsx", ".js", ".mjs", ".vue", ".py", ".html",
     ".svg", ".css", ".sql", ".prisma",
 }
 IGNORE_DIRS = {".git", "node_modules", "__pycache__", "dist", "build", ".next", ".venv", "venv", "99-memory"}
@@ -40,6 +40,7 @@ PM_DOC_SUBDIRS = (
     "04-ux",
     "05-demo",
     "06-handoff",
+    "07-launch",
     "99-changes",
     "99-memory",
     "domain-knowledge",
@@ -130,7 +131,7 @@ def ensure_memory_home(cwd: Path, today: str) -> Tuple[Path, Path, Path]:
 
 
 def _is_pm_artifact_path(rel_posix: str) -> bool:
-    if rel_posix.startswith(("prototype/", "docs/00-discover/", "docs/01-plan/", "docs/02-prd/", "docs/03-redteam/", "docs/04-ux/", "docs/05-demo/", "docs/06-handoff/", "docs/99-changes/")):
+    if rel_posix.startswith(("prototype/", "docs/00-discover/", "docs/01-plan/", "docs/02-prd/", "docs/03-redteam/", "docs/04-ux/", "docs/05-demo/", "docs/06-handoff/", "docs/07-launch/", "docs/99-changes/")):
         return True
     lower = rel_posix.lower()
     return lower.endswith((".spec.yaml", ".spec.yml")) or ("/" not in lower and "prd" in lower)
@@ -178,13 +179,12 @@ def sync_memory(cwd: Path, trigger: str = "auto") -> Dict[str, Any]:
     today = now.strftime("%Y-%m-%d")
     ts = now.strftime("%H:%M:%S")
 
-    current = scan_workspace_files(cwd)
-
     mem_dir = cwd / "docs" / "99-memory"
     state_file = mem_dir / ".sync_state.json"
-    if not current and not state_file.exists():
-        return {"changed": False, "reason": "no_tracked_files"}
     with _sync_file_lock(state_file):
+        current = scan_workspace_files(cwd)
+        if not current and not state_file.exists():
+            return {"changed": False, "reason": "no_tracked_files"}
         prev: Dict[str, int] = {}
         if state_file.exists():
             try:

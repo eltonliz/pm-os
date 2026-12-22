@@ -144,10 +144,15 @@ def check_schema_structure(spec: Dict[str, Any], report: LintReport) -> None:
         "decision_matrices",
         "business_rules",
         "use_cases",
+        "business_flows",
         "configs",
         "metrics_catalog",
         "page_ledger",
+        "master_data",
         "algorithms",
+        "accounting_rules",
+        "notifications",
+        "tracking_events",
     )
     for sec in list_sections:
         val = spec.get(sec)
@@ -551,6 +556,9 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
         role_ref = uc.get("role")
         if role_ref and role_ref not in role_ids:
             report.add("UC-REF-01", "P0", loc, f"用例引用了未定义角色：{role_ref}")
+        for rr in uc.get("role_refs") or []:
+            if rr and str(rr) not in role_ids:
+                report.add("UC-REF-01", "P0", loc, f"用例 role_refs 引用了未定义角色：{rr}")
         for br in uc.get("rules") or []:
             if br not in br_ids:
                 report.add("UC-REF-02", "P0", loc, f"用例引用了未定义业务规则：{br}")
@@ -1015,6 +1023,15 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
         visible_html = re.sub(r"<[^>]+>", "\n", visible_html)
         process_leaks_html = [x for x in ("拍板点 ①", "拍板点 ②", "拍板点 ③", "盲区扫描") if x in joined_proto]
         err_leaks_html = re.findall(r"\bERR_[A-Z0-9_]{3,}\b", visible_html)
+        # 单文件原型的 Toast/弹窗/PRD_PAGE_SPECS 提示文案均在 <script> 字符串字面量内，需一并扫描（排除 errorCodes 附录映射表）
+        script_blocks = re.findall(r"<script(?![^>]*src=)[^>]*>([\s\S]*?)</script>", html_source, flags=re.I)
+        for sb in script_blocks:
+            sb_clean = re.sub(r"errorCodes\s*:\s*\[[\s\S]*?\]", " ", sb)
+            for sm in re.finditer(r"(['\"`])((?:\\.|(?!\1)[^\\]){3,400})\1", sb_clean):
+                lit = sm.group(2)
+                for em in re.findall(r"\bERR_[A-Z0-9_]{3,}\b", lit):
+                    if em not in err_leaks_html:
+                        err_leaks_html.append(em)
         if process_leaks_html or err_leaks_html:
             leak_sample = (process_leaks_html + err_leaks_html)[:3]
             report.add(
@@ -1209,7 +1226,7 @@ def _is_virtual_role(role: Dict[str, Any]) -> bool:
     )
 
 
-def _closure_trigger_supported(trigger: str, haystack: str) -> bool:
+def _closure_trigger_supported(trigger: str, haystack: str, timeout_text: str = "") -> bool:
     """判断状态机转换 trigger 是否在 use_cases/events/timeout_rule 中有对应说明。"""
     trig = re.sub(r"\s+", "", str(trigger or "")).lower()
     hay = re.sub(r"\s+", "", str(haystack or "")).lower()
@@ -1217,9 +1234,30 @@ def _closure_trigger_supported(trigger: str, haystack: str) -> bool:
         return False
     if trig in hay:
         return True
-    for part in re.split(r"[，,。.;；、/（）()\s]+", str(trigger or "")):
-        p = re.sub(r"\s+", "", part).lower()
-        if len(p) >= 2 and p in hay:
+    # 若起点状态已声明 timeout_rule 且该转换明确为超时/自动取消/过期类触发，判定为已承接
+    tt = re.sub(r"\s+", "", str(timeout_text or "")).lower()
+    if tt and any(k in trig for k in ("超时", "过期", "失效", "自动取消", "timeout", "expire")):
+        if any(k in tt for k in ("超时", "分钟", "小时", "天", "秒", "自动取消", "取消", "释放", "降级", "中止", "ttl", "timeout")):
+            return True
+    # 拆分为子句（含中文“或/且/并”），防止单靠“/提交订单”之类弱短词绕过，同时允许真实“超时或取消”等双条件触发
+    raw_clauses = [
+        re.sub(r"\s+", "", p).lower()
+        for p in re.split(r"[，,。.;；、/（）()\s]+", str(trigger or ""))
+        if len(re.sub(r"\s+", "", p)) >= 2
+    ]
+    if len(raw_clauses) == 1:
+        sub_clauses = [
+            re.sub(r"\s+", "", p).lower()
+            for p in re.split(r"(?:或者|并且|以及|或|且)", raw_clauses[0])
+            if len(re.sub(r"\s+", "", p)) >= 3
+        ]
+        if len(sub_clauses) >= 2 and all(sc in hay for sc in sub_clauses):
+            return True
+    elif len(raw_clauses) >= 2:
+        matched_clauses = sum(1 for c in raw_clauses if len(c) >= 3 and c in hay)
+        if matched_clauses >= max(1, (len(raw_clauses) + 1) // 2) and all(
+            (c in hay or len(c) < 4) for c in raw_clauses
+        ):
             return True
     grams = {trig[i:i + 2] for i in range(len(trig) - 1) if trig[i:i + 2].strip()}
     if grams:
@@ -1273,7 +1311,7 @@ def check_business_closure(
         report.add(code, severity, location, message, hint)
 
     if tier in ("standard", "deep") and not flows:
-        if "CLOSURE-05" not in waived_map:
+        if "CLOSURE-05" not in waived_map and "FLOW-CLOSURE-01" not in waived_map:
             report.add(
                 "FLOW-CLOSURE-01",
                 "P0" if tier == "deep" else "P1",
@@ -1460,7 +1498,7 @@ def check_business_closure(
                 from_state = smap.get(str(tr.get("from") or ""), {})
                 timeout_text = str(from_state.get("timeout_rule") or "")
                 trigger_hay = uc_blob + "\n" + ev_text + "\n" + timeout_text
-                if not trig or not _closure_trigger_supported(trig, trigger_hay):
+                if not trig or not _closure_trigger_supported(trig, trigger_hay, timeout_text=timeout_text):
                     add_closure(
                         "CLOSURE-02",
                         sev02,
@@ -1658,7 +1696,7 @@ def check_business_closure(
         for rid in triggered_domains
     )
     matrix_waiver = any(
-        str(k) == "CLOSURE-05" or str(k).startswith("DOM-PAY-") or str(k) in ("DOM-OMS-01", "DOM-ERP-01")
+        str(k) in ("CLOSURE-05", "DOM-PAY-03")
         for k in waived_map
     ) or any(
         str(meta.get(k) or "").strip()

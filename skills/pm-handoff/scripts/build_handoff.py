@@ -78,6 +78,12 @@ def _compiled_artifacts_fingerprint_ok(project_root: Path, expected_sha: str) ->
         m = re.search(r"x-source-spec-sha256\s*:\s*['\"]?([0-9a-fA-F]{6,})", txt)
         if not m or not same_sha(m.group(1)):
             ok = False
+    if handoff_dir.is_dir():
+        for hhtml in sorted(handoff_dir.glob("*.html")):
+            txt = hhtml.read_text(encoding="utf-8", errors="ignore")
+            m = re.search(r"源规格指纹[：:]\s*(?:<code[^>]*>|`)?([0-9a-fA-F]{6,})", txt)
+            if m and not same_sha(m.group(1)):
+                ok = False
     js_bundle = proto_dir / "spec-bundle.js"
     if js_bundle.is_file():
         txt = js_bundle.read_text(encoding="utf-8", errors="ignore")
@@ -87,7 +93,12 @@ def _compiled_artifacts_fingerprint_ok(project_root: Path, expected_sha: str) ->
     index_html = proto_dir / "index.html"
     if index_html.is_file():
         txt = index_html.read_text(encoding="utf-8", errors="ignore")
-        if "__PM_OS_SPEC__" in txt:
+        has_injected_bundle = "window.__PM_OS_SPEC__ =" in txt or "PM_OS_SPEC_BUNDLE_START" in txt
+        if has_injected_bundle and not js_bundle.is_file():
+            m = re.search(r'"sourceSha256"\s*:\s*"([^"]*)"', txt)
+            if not m or not same_sha(m.group(1)):
+                ok = False
+        elif "__PM_OS_SPEC__" in txt:
             m = re.search(r'"sourceSha256"\s*:\s*"([^"]*)"', txt)
             if m and not same_sha(m.group(1)):
                 ok = False
@@ -98,7 +109,7 @@ def sync_handoff_diagrams(project_root: Path, out_path: Optional[Path] = None) -
     """显式同步 diagrams 到交接目录；该写副作用已从只读扫描函数移出。"""
     handoff_dir = project_root / "docs" / "06-handoff"
     src_diag_dir = project_root / "docs" / "02-prd" / "diagrams"
-    out_in_handoff = bool(out_path and out_path.parent == handoff_dir)
+    out_in_handoff = bool(out_path and out_path.resolve().parent == handoff_dir.resolve())
     has_prd = any(handoff_dir.glob("PRD*.md")) if handoff_dir.is_dir() else False
     if handoff_dir.is_dir() and src_diag_dir.is_dir() and (has_prd or out_in_handoff):
         dst_diag_dir = handoff_dir / "diagrams"
@@ -129,7 +140,11 @@ def _scan_project_checks(
     has_guard = guard_file.is_file() and not guard_placeholder
     if is_singlefile:
         html_txt = (proto_dir / "index.html").read_text(encoding="utf-8", errors="ignore")
-        single_guard_ok = ("STATE_MACHINES" in html_txt) or ("__PM_OS_SPEC__" in html_txt)
+        has_bundle_sm = (
+            ("window.__PM_OS_SPEC__ =" in html_txt and '"stateMachines"' in html_txt)
+            or (proto_dir / "spec-bundle.js").is_file()
+        )
+        single_guard_ok = ("STATE_MACHINES" in html_txt) or has_bundle_sm
         has_guard = single_guard_ok if spec_has_state_machines else True
     elif spec_has_state_machines:
         has_guard = has_guard and bool(spec_has_state_machines)
@@ -281,9 +296,14 @@ def build_handoff_markdown_with_status(spec: Dict[str, Any], spec_path: Path, pr
             f"`{_cell(', '.join(money_flds) or '-')}` | {ev_summary} |"
         )
 
+    entity_ids = {
+        str(ent.get("id"))
+        for ent in (spec.get("entities") or [])
+        if isinstance(ent, dict) and ent.get("id")
+    }
     unbound_events = [
         e for e in events
-        if not sm_entity_map.get(str(e.get("state_machine") or ""))
+        if sm_entity_map.get(str(e.get("state_machine") or "")) not in entity_ids
     ]
     if unbound_events:
         lines.extend([

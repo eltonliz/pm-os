@@ -7,8 +7,9 @@ description: 产品版本规划、MVP 切片、VCU 价值闭环单元拆解、RI
 
 > 核心目标：把宏大需求切成**每期都能独立上线、独立跑通正逆闭环、研发容量不超载、依赖风险提前暴露**的迭代计划，杜绝“前端做完后端没闭环”或“把逆向/监控全丢到 v2.0”的伪 MVP。
 
-## 1. 按需参考内置标准
+## 1. 启动检查与内置标准
 
+- **启动检查**：开工前先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage plan --brief` 与读取 `docs/99-memory/MEMORY.md`（若存在），确保切片与历史已拍板决策及避坑红线保持一致。
 - `references/sprint-planning-standards.yml`（迭代切分、容量护栏与里程碑规范）
 - `references/value-assessment-standards.yml`（价值评估与排序标尺）
 - `references/experiment-design-card.md`（可选的 A/B 实验设计卡片：假设、分流、MDE、样本量与 SRM 检核）
@@ -63,3 +64,4 @@ description: 产品版本规划、MVP 切片、VCU 价值闭环单元拆解、RI
 - [ ] P0 占比可控（不超过总工时的 65%，为联调/灰度/返工留出缓冲）。
 - [ ] 已列出明确的 `Out of Scope` 清单与所有跨团队/外部阻塞依赖。
 - [ ] PM 已确认 P0 范围与 Phase 1/Phase 2 边界。
+- [ ] 已将本轮 VCU 范围、Out of Scope 与拍板结论增量同步至 `docs/99-memory/MEMORY.md` 与 `docs/99-memory/daily/<YYYY-MM-DD>.md`。

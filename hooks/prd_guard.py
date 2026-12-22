@@ -27,7 +27,8 @@ from typing import Any, Dict, List, Optional
 EN_PLACEHOLDER_RE = re.compile(r"\b(TODO|TBD|FIXME)\b", re.IGNORECASE)
 ZH_PLACEHOLDERS = ("待补充", "待完善", "详见独立产物", "详见单独文件", "待定", "待确认", "暂定")
 META_NEGATION_RE = re.compile(
-    r"(?:严禁|禁止|不得|避免|不允许|清理|移除|不含|剔除|不要保留|请勿保留)[^。\n]{0,30}(?:TODO|TBD|FIXME|待补充|待完善|占位符)"
+    r"(?:严禁|禁止|不得|避免|不允许|清理|移除|不含|剔除|不要保留|请勿保留)[^。\n]{0,30}(?:TODO|TBD|FIXME|待补充|待完善|待定|待确认|暂定|占位符)",
+    re.IGNORECASE,
 )
 IGNORE_DIRS = {".git", "node_modules", "__pycache__", "dist", "build", ".next", ".venv", "venv"}
 
@@ -144,8 +145,11 @@ def inspect_prd(path: Path) -> List[str]:
     pm = _load_pitfall_mod()
     if pm is not None:
         proj = _guess_project_root(path)
-        for pf in pm.scan_text_against_pitfalls(scan_text, stage="prd", target_kind="prd_md", project_root=proj):
-            warnings.append(pf["message"])
+        try:
+            for pf in pm.scan_text_against_pitfalls(scan_text, stage="prd", target_kind="prd_md", project_root=proj):
+                warnings.append(pf["message"])
+        except Exception as exc:
+            warnings.append(f"避坑库解析异常（已跳过避坑扫描，不影响常规检查）：{exc}")
     return warnings
 
 
@@ -301,7 +305,7 @@ def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
             all_warns.append(f"{target.name}: " + "；".join(warns))
 
     had_p0 = any(
-        "[P0]" in w or re.search(r"(?<![A-Za-z0-9])P0(?![A-Za-z0-9])", w) for w in all_warns
+        "[P0]" in w or bool(re.search(r"共\s*[1-9]\d*\s*个\s*P0", w)) for w in all_warns
     )
     try:
         state_file.parent.mkdir(parents=True, exist_ok=True)
@@ -315,9 +319,12 @@ def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
     msg = "[PM-OS 质量护栏自动检测] 存在待修复项：" + " || ".join(all_warns) + "。（非阻塞提示）"
     pm = _load_pitfall_mod()
     if pm is not None:
-        brief = pm.format_brief(stage="prd", project_root=cwd_path, limit=5)
-        if brief:
-            msg += "\n" + brief
+        try:
+            brief = pm.format_brief(stage="prd", project_root=cwd_path, limit=5)
+            if brief:
+                msg += "\n" + brief
+        except Exception:
+            pass
     return {
         "injectSteps": [
             {
