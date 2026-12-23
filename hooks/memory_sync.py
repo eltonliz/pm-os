@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PM-OS 3.0 零依赖项目长久记忆自动快照同步器（非阻塞，仅使用 Python 标准库）
+PM-OS 3.7 零依赖项目长久记忆自动快照同步器（非阻塞，仅使用 Python 标准库）
 自动兼容：
   - Claude Code Stop / SessionEnd Hook（会话暂停或退出时自动扫描变动文件并写入当日日志）
   - Antigravity PostInvocation Hook（每轮执行完毕无感检测文件变更并增量记录）
@@ -253,7 +253,7 @@ def sync_memory(cwd: Path, trigger: str = "auto") -> Dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="PM-OS 3.4 项目长久记忆自动快照同步器")
+    parser = argparse.ArgumentParser(description="PM-OS 3.7 项目长久记忆自动快照同步器")
     parser.add_argument("--cwd", help="手动指定待同步的项目目录（不传则从 Hook stdin JSON 读取）")
     parser.add_argument("--trigger", default="cli", help="触发源标识")
     args = parser.parse_args()

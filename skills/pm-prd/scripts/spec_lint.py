@@ -28,6 +28,19 @@ SKILL_DIR = Path(__file__).resolve().parent.parent
 PLUGIN_ROOT = SKILL_DIR.parent.parent
 PITFALL_ENGINE_PATH = PLUGIN_ROOT / "scripts" / "pitfall_engine.py"
 ASSERTIONS_FILE = SKILL_DIR / "references" / "domain-assertions.yml"
+_ASSERTIONS_CACHE: Tuple[str, int, Dict[str, Any]] | None = None
+_ASCII_KW_RE_CACHE: Dict[str, re.Pattern[str]] = {}
+
+
+def _load_assertions_cached() -> Dict[str, Any]:
+    global _ASSERTIONS_CACHE
+    key_path = str(ASSERTIONS_FILE)
+    mtime_ns = ASSERTIONS_FILE.stat().st_mtime_ns
+    if _ASSERTIONS_CACHE is not None and _ASSERTIONS_CACHE[0] == key_path and _ASSERTIONS_CACHE[1] == mtime_ns:
+        return _ASSERTIONS_CACHE[2]
+    cfg = loads_yaml(ASSERTIONS_FILE.read_text(encoding="utf-8")) or {}
+    _ASSERTIONS_CACHE = (key_path, mtime_ns, cfg)
+    return cfg
 
 
 def _pitfall_engine_candidates() -> List[Path]:
@@ -750,8 +763,12 @@ def _match_keyword(kw: str, text: str) -> bool:
     kl = kw.lower().strip()
     if not kl:
         return False
-    if all(ord(ch) < 128 for ch in kl):
-        return bool(re.search(r"(?<![a-z0-9_])" + re.escape(kl) + r"(?![a-z0-9_])", text))
+    if kl.isascii():
+        pat = _ASCII_KW_RE_CACHE.get(kl)
+        if pat is None:
+            pat = re.compile(r"(?<![a-z0-9_])" + re.escape(kl) + r"(?![a-z0-9_])")
+            _ASCII_KW_RE_CACHE[kl] = pat
+        return bool(pat.search(text))
     return kl in text
 
 
@@ -827,7 +844,7 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> Tuple[L
     if not ASSERTIONS_FILE.exists():
         report.add("DOM-MISSING", "P0", "references", "找不到行业断言库，无法校验")
         return [], {}, []
-    cfg = loads_yaml(ASSERTIONS_FILE.read_text(encoding="utf-8")) or {}
+    cfg = _load_assertions_cached()
     assertions = cfg.get("assertions") or []
 
     signal_text = _build_domain_signal_text(spec)
@@ -1936,8 +1953,10 @@ def check_business_closure(
 
 def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
     report = LintReport()
+    report.parsed_spec = None  # type: ignore[attr-defined]
     try:
-        spec = loads_yaml(spec_path.read_text(encoding="utf-8"), strict=True)
+        raw_text = spec_path.read_text(encoding="utf-8")
+        spec = loads_yaml(raw_text, strict=True)
     except Exception as exc:
         report.add("SPEC-PARSE-01", "P0", str(spec_path), f"Spec YAML 解析失败：{exc}")
         report.stats["p0_errors"] = report.p0_count
@@ -1949,6 +1968,7 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
         report.stats["p0_errors"] = report.p0_count
         report.stats["p1_warnings"] = report.p1_count
         return report
+    report.parsed_spec = spec  # type: ignore[attr-defined]
 
     check_schema_structure(spec, report)
     if not isinstance(spec.get("meta"), dict):
@@ -2011,7 +2031,7 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
                     "使用 spec_to_prd.py 重新编译，改为 ![图名](./diagrams/xxx.svg) 直接内嵌纯矢量图。",
                 )
 
-    _scan_user_pitfalls(spec_path.read_text(encoding="utf-8", errors="ignore"), stage="prd", target_kind="spec_yaml", spec_path=spec_path, report=report)
+    _scan_user_pitfalls(raw_text, stage="prd", target_kind="spec_yaml", spec_path=spec_path, report=report)
     proto_cov = check_prototype_coverage(spec, proto_dir, report, spec_path=spec_path) if proto_dir is not None else None
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
 

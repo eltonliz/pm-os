@@ -1,14 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2563EB"/>
-      <stop offset="100%" stop-color="#4F46E5"/>
+    <linearGradient id="surface" x1="256" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
     </linearGradient>
+    <linearGradient id="pmBlue" x1="256" y1="204" x2="256" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="cursorCoral" x1="406" y1="130" x2="454" y2="182" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF7849"/>
+      <stop offset="100%" stop-color="#F97316"/>
+    </linearGradient>
+    <filter id="cardShadow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.10"/>
+    </filter>
+    <filter id="cursorShadow" x="380" y="106" width="104" height="108" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#EA580C" flood-opacity="0.22"/>
+    </filter>
   </defs>
-  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
-  <rect x="26" y="30" width="76" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.95"/>
-  <rect x="26" y="57" width="56" height="14" rx="7" fill="#BFDBFE"/>
-  <rect x="26" y="84" width="42" height="14" rx="7" fill="#93C5FD"/>
-  <circle cx="92" cy="84" r="14" fill="#34D399"/>
-  <path d="M86 84.5L90.2 88.7L98.5 80.2" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- 陶瓷白圆角矩形底座 -->
+  <g filter="url(#cardShadow)">
+    <rect x="24" y="24" width="464" height="464" rx="106" fill="url(#surface)" stroke="#E2E8F0" stroke-width="3"/>
+  </g>
+
+  <!-- 左上角 OS 窗口三圆点 -->
+  <circle cx="104" cy="104" r="13.5" fill="#C2CDD9"/>
+  <circle cx="144" cy="104" r="13.5" fill="#C2CDD9"/>
+  <circle cx="184" cy="104" r="13.5" fill="#C2CDD9"/>
+
+  <!-- PM 纯矢量字标 -->
+  <path
+    fill="url(#pmBlue)"
+    fill-rule="evenodd"
+    d="M 102 204 H 162 A 60 60 0 0 1 162 324 H 130 V 386 Q 130 392 124 392 H 102 Q 96 392 96 386 V 210 Q 96 204 102 204 Z M 130 235 H 159 A 29 29 0 0 1 159 293 H 130 Z"
+  />
+  <path
+    fill="url(#pmBlue)"
+    d="M 254 204 H 279 Q 284 204 286 209 L 332 332 L 378 209 Q 380 204 385 204 H 410 Q 416 204 416 210 V 386 Q 416 392 410 392 H 389 Q 383 392 383 386 V 283 L 344 387 Q 342 392 337 392 H 327 Q 322 392 320 387 L 281 283 V 386 Q 281 392 275 392 H 254 Q 248 392 248 386 V 210 Q 248 204 254 204 Z"
+  />
+
+  <!-- 右上角珊瑚橙交互光标 -->
+  <g filter="url(#cursorShadow)">
+    <path
+      d="M 410.5 132.1 L 449.5 150.0 Q 454.5 152.3 449.2 154.0 L 434.8 158.7 Q 431.4 159.8 430.1 163.2 L 424.2 177.8 Q 422.2 182.8 420.1 177.8 L 407.6 135.7 Q 405.8 130.0 410.5 132.1 Z"
+      fill="url(#cursorCoral)"
+      stroke="#FFFFFF"
+      stroke-width="7"
+      stroke-linejoin="round"
+      paint-order="stroke"
+    />
+  </g>
 </svg>

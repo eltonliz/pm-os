@@ -1548,6 +1548,7 @@ def main() -> int:
         print(f"❌ 找不到 Spec 文件: {spec_path}", file=sys.stderr)
         return 1
 
+    pre_parsed_spec = None
     if not args.skip_lint:
         lint_rep = spec_lint.lint_spec(spec_path)
         if lint_rep.p0_count > 0:
@@ -1556,10 +1557,11 @@ def main() -> int:
                 print(f"   🛑 [{fd['code']}] {fd['location']} — {fd['message']}", file=sys.stderr)
             print("💡 请先修复上述 P0 阻断项（或仅调试时加 --skip-lint）。", file=sys.stderr)
             return 1
+        pre_parsed_spec = getattr(lint_rep, "parsed_spec", None)
 
     raw_bytes = spec_path.read_bytes()
     source_sha256 = hashlib.sha256(raw_bytes).hexdigest()[:12]
-    spec = loads_yaml(raw_bytes.decode("utf-8"))
+    spec = pre_parsed_spec if isinstance(pre_parsed_spec, dict) else loads_yaml(raw_bytes.decode("utf-8"))
     if not isinstance(spec, dict):
         print(f"❌ Spec 根节点必须是映射对象 (dict): {spec_path}", file=sys.stderr)
         return 1
@@ -1592,10 +1594,22 @@ def main() -> int:
     if args.html:
         html_out = Path(args.html).resolve()
         if RENDER_PRD_SCRIPT.exists():
-            cmd = [sys.executable, str(RENDER_PRD_SCRIPT), str(md_out), "-o", str(html_out)]
-            if diag_dir.is_dir():
-                cmd.extend(["--diagrams-dir", str(diag_dir)])
-            subprocess.run(cmd, check=True)
+            handoff_scripts = str(RENDER_PRD_SCRIPT.parent)
+            try:
+                if handoff_scripts not in sys.path:
+                    sys.path.insert(0, handoff_scripts)
+                import render_prd as _render_prd_mod
+                _, toc_cnt = _render_prd_mod.render_prd_file(
+                    md_out,
+                    out_path=html_out,
+                    diagrams_dir=diag_dir if diag_dir.is_dir() else None,
+                )
+                print(f"✅ 已生成交互式 HTML PRD: {html_out}（共 {toc_cnt} 个目录节点）")
+            except Exception:
+                cmd = [sys.executable, str(RENDER_PRD_SCRIPT), str(md_out), "-o", str(html_out)]
+                if diag_dir.is_dir():
+                    cmd.extend(["--diagrams-dir", str(diag_dir)])
+                subprocess.run(cmd, check=True)
         else:
             print(f"⚠️ 未找到渲染器 {RENDER_PRD_SCRIPT}（需安装 pm-handoff 技能或完整插件），跳过 HTML 编译", file=sys.stderr)
 

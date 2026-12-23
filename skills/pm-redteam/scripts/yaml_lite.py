@@ -12,6 +12,8 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 _BLOCK_STYLES = ("|", "|-", "|+", ">", ">-", ">+")
+_INT_RE = re.compile(r"^-?\d+$")
+_FLOAT_RE = re.compile(r"^-?\d+\.\d+$")
 
 
 def _is_escaped(s: str, idx: int) -> bool:
@@ -32,6 +34,8 @@ def _can_open_sq(s: str, idx: int) -> bool:
 
 
 def _strip_inline_comment(s: str) -> str:
+    if "#" not in s:
+        return s.rstrip()
     in_sq = False
     in_dq = False
     i = 0
@@ -61,6 +65,10 @@ def _find_matching_quote(s: str) -> bool:
     quote = s[0]
     if quote not in ('"', "'") or s[-1] != quote:
         return False
+    if quote == "'" and "''" not in s[1:-1]:
+        return s.find("'", 1) == len(s) - 1
+    if quote == '"' and "\\" not in s[1:-1]:
+        return s.find('"', 1) == len(s) - 1
     i = 1
     while i < len(s):
         if s[i] == quote:
@@ -142,16 +150,17 @@ def _parse_scalar(raw: str) -> Any:
                 k, v = kv
                 obj[k] = _parse_scalar(v)
         return obj
-    if re.match(r"^-?\d+$", s):
-        try:
-            return int(s)
-        except Exception:
-            return s
-    if re.match(r"^-?\d+\.\d+$", s):
-        try:
-            return float(s)
-        except Exception:
-            return s
+    if s[0] in "-0123456789":
+        if _INT_RE.match(s):
+            try:
+                return int(s)
+            except Exception:
+                return s
+        if _FLOAT_RE.match(s):
+            try:
+                return float(s)
+            except Exception:
+                return s
     return s
 
 
@@ -194,6 +203,12 @@ def _split_flow(s: str) -> List[str]:
 
 
 def _split_key_val(text: str, allow_compact_colon: bool = False) -> Optional[Tuple[str, str]]:
+    colon = text.find(":")
+    if colon < 0:
+        return None
+    if colon > 0 and not any(c in text[:colon] for c in "'\"[{"):
+        if allow_compact_colon or colon + 1 == len(text) or text[colon + 1].isspace():
+            return text[:colon].strip(), text[colon + 1 :].strip()
     in_sq = False
     in_dq = False
     depth = 0

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PM-OS 3.0 无感 PRD & Spec-IR 质量护栏（非阻塞提醒，绝不卡死工作流）
+PM-OS 3.7 无感 PRD & Spec-IR 质量护栏（非阻塞提醒，绝不卡死工作流）
 自动兼容：
   - Claude Code PostToolUse（检测刚写入/编辑的 PRD Markdown 或 *.spec.yaml）
   - Antigravity PreInvocation（带防抖状态，仅在 PRD / Spec 刚变更且存在隐患时温和提醒一次）
@@ -30,7 +30,7 @@ META_NEGATION_RE = re.compile(
     r"(?:严禁|禁止|不得|避免|不允许|清理|移除|不含|剔除|不要保留|请勿保留)[^。\n]{0,30}(?:TODO|TBD|FIXME|待补充|待完善|待定|待确认|暂定|占位符)",
     re.IGNORECASE,
 )
-IGNORE_DIRS = {".git", "node_modules", "__pycache__", "dist", "build", ".next", ".venv", "venv"}
+IGNORE_DIRS = {".git", "node_modules", "__pycache__", "dist", "build", ".next", ".venv", "venv", "diagrams", "99-memory"}
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 SPEC_LINT_PATH = PLUGIN_ROOT / "skills" / "pm-prd" / "scripts" / "spec_lint.py"
@@ -298,9 +298,17 @@ def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
     if prev.get("last_sig") == sig and not prev.get("had_p0"):
         return {}
 
+    prev_file_cache = prev.get("file_cache") if isinstance(prev.get("file_cache"), dict) else {}
+    new_file_cache: Dict[str, Any] = {}
     all_warns: List[str] = []
-    for _, target in targets:
-        warns = inspect_target(target)
+    for mtime_ns, target in targets:
+        f_key = str(target)
+        cached = prev_file_cache.get(f_key)
+        if isinstance(cached, dict) and cached.get("mtime_ns") == mtime_ns and isinstance(cached.get("warns"), list):
+            warns = cached["warns"]
+        else:
+            warns = inspect_target(target)
+        new_file_cache[f_key] = {"mtime_ns": mtime_ns, "warns": warns}
         if warns:
             all_warns.append(f"{target.name}: " + "；".join(warns))
 
@@ -309,7 +317,10 @@ def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
     )
     try:
         state_file.parent.mkdir(parents=True, exist_ok=True)
-        state_file.write_text(json.dumps({"last_sig": sig, "had_p0": had_p0}), encoding="utf-8")
+        state_file.write_text(
+            json.dumps({"last_sig": sig, "had_p0": had_p0, "file_cache": new_file_cache}, ensure_ascii=False),
+            encoding="utf-8",
+        )
     except Exception:
         pass
 

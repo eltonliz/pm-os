@@ -83,6 +83,8 @@ jobs:
           for guide in ("README.md", "docs/ARCHITECTURE.md", "docs/USER-GUIDE.md"):
               assert f"PM-OS {ver_file}" in Path(guide).read_text(encoding="utf-8").splitlines()[0], guide
           assert ver_file == p_root["version"] == p_claude["version"] == p_mkt["plugins"][0]["version"], "Manifest / VERSION drift!"
+          major_minor_ver = ".".join(ver_file.split(".")[:2])
+          assert f"PM-OS {major_minor_ver}" in p_root.get("displayName", ""), f"plugin.json displayName drift: {p_root.get('displayName')}"
           assert p_root["name"] == p_claude["name"] == p_mkt["plugins"][0]["name"], "Manifest name drift!"
           assert (root / p_root["logo"]).exists(), f"Missing logo: {p_root['logo']}"
           for k in ("commands", "agents", "skills", "hooks", "mcpServers"):
@@ -292,6 +294,7 @@ jobs:
           python3 skills/pm-handoff/scripts/build_handoff.py --quick-prd skills/pm-prd/assets/prd-quick-template.md -o /tmp/quick-ho.md && test -s /tmp/quick-ho.md
           python3 skills/pm-domain-learn/scripts/doc_ingest.py docs/ -o /tmp/learn-rep.md && test -s /tmp/learn-rep.md
           rm -rf /tmp/pm-pit-test /tmp/learn-rep.md /tmp/sha-prd.md /tmp/sha-tests.json /tmp/quick-ho.md
+          python3 scripts/sync_shared.py --check
           python3 tests/run_regression.py
           python3 tests/test_release_343.py
           python3 tests/test_release_350.py

@@ -38,10 +38,17 @@ def _transition_key(tr: Dict[str, Any]) -> str:
     return f"{base} [{trig}]" if trig else base
 
 
+_ID_TOKEN_CACHE: Dict[str, re.Pattern[str]] = {}
+
+
 def _contains_id_token(text: str, entity_id: str) -> bool:
     if not entity_id:
         return False
-    return bool(re.search(r"(?<![A-Za-z0-9_])" + re.escape(entity_id) + r"(?![A-Za-z0-9_])", text))
+    pat = _ID_TOKEN_CACHE.get(entity_id)
+    if pat is None:
+        pat = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(entity_id) + r"(?![A-Za-z0-9_])")
+        _ID_TOKEN_CACHE[entity_id] = pat
+    return bool(pat.search(text))
 
 
 def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:

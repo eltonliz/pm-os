@@ -70,7 +70,7 @@ flowchart TD
 
 1. **新增行业知识库**：参照 `skills/pm-prd/references/domains/_TEMPLATE.yml` 新增 `.yml`，在 `DOMAIN-REGISTRY.yml` 注册，并运行 `domain_match.py` 验证命中。
 2. **新增可执行行业红线**：在 `skills/pm-prd/references/domain-assertions.yml` 追加规则，立即被 `spec_lint.py` 与 `hooks/prd_guard.py` 自动执行。
-3. **修改后同步本机环境**：运行 `bash install.sh --all`（可选加 `--auto-update`），或执行 `python3 scripts/pm_os_update.py --enable-auto` 开启 24h 自动跟版。
+3. **修改后同步本机环境**：运行 `python3 scripts/sync_shared.py` 同步 14 组跨技能共享文件，再用 `python3 scripts/pm_os_update.py --from-local`（或 `bash install.sh --all`，可选加 `--auto-update`）一键同步更新本机 Antigravity 插件、Claude Code 与各 IDE 技能目录。
 
 ## 3.7 工作流裁剪边界
 

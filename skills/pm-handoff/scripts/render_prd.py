@@ -401,42 +401,53 @@ def _load_embedded_diagrams(diagrams_dir: Path | None) -> str:
     )
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description="将 Markdown PRD 渲染为单文件交互式 HTML PRD")
-    ap.add_argument("input", help="输入 Markdown PRD 文件路径")
-    ap.add_argument("-o", "--output", default="", help="输出 HTML 文件路径（默认同目录同名 .html）")
-    ap.add_argument("--title", default="", help="自定义文档标题")
-    ap.add_argument("--diagrams-dir", default="", help="可选：diagram-design 图表目录（内联嵌入 SVG）")
-    args = ap.parse_args()
-
-    src = Path(args.input).resolve()
-    if not src.exists():
-        print(f"❌ 找不到文件: {src}", file=sys.stderr)
-        return 1
-
-    out_path = Path(args.output).resolve() if args.output else src.with_suffix(".html")
+def render_prd_file(
+    src: Path,
+    out_path: Path | None = None,
+    title: str = "",
+    diagrams_dir: Path | None = None,
+) -> Tuple[Path, int]:
+    src = src.resolve()
+    target_out = out_path.resolve() if out_path is not None else src.with_suffix(".html")
     diag_dir: Path | None = None
-    if args.diagrams_dir:
-        diag_dir = Path(args.diagrams_dir).resolve()
+    if diagrams_dir is not None:
+        diag_dir = diagrams_dir.resolve()
     elif (src.parent / "diagrams").is_dir():
         diag_dir = src.parent / "diagrams"
-    elif (out_path.parent.parent / "02-prd" / "diagrams").is_dir():
-        diag_dir = out_path.parent.parent / "02-prd" / "diagrams"
+    elif (target_out.parent.parent / "02-prd" / "diagrams").is_dir():
+        diag_dir = target_out.parent.parent / "02-prd" / "diagrams"
 
     # 一次渲染内从头编号，保证画廊与正文每次内联 SVG 的实例前缀全局唯一且输出可复现。
     global _SVG_INSTANCE_SEQ
     _SVG_INSTANCE_SEQ = 0
     diagrams_html = _load_embedded_diagrams(diag_dir)
-    body_html, toc = markdown_to_html(src.read_text(encoding="utf-8"), base_dir=src.parent, diagrams_dir=diag_dir)
-    doc_title = args.title or (toc[0][2] if toc else src.stem)
+    raw_bytes = src.read_bytes()
+    body_html, toc = markdown_to_html(raw_bytes.decode("utf-8"), base_dir=src.parent, diagrams_dir=diag_dir)
+    doc_title = title or (toc[0][2] if toc else src.stem)
     toc_html = "\n".join(f'<a class="toc-l{l}" href="#{hid}">{html.escape(t)}</a>' for l, hid, t in toc)
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    src_sha = hashlib.sha256(raw_bytes).hexdigest()
 
-    page = f"""<!DOCTYPE html>
+    page = _build_html_page(src.name, src_sha, doc_title, toc_html, now, diagrams_html, body_html)
+    target_out.parent.mkdir(parents=True, exist_ok=True)
+    target_out.write_text(page, encoding="utf-8")
+    return target_out, len(toc)
+
+
+def _build_html_page(
+    src_name: str,
+    src_sha: str,
+    doc_title: str,
+    toc_html: str,
+    now: str,
+    diagrams_html: str,
+    body_html: str,
+) -> str:
+    return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
-<meta name="pm-os-source-md" content="{hashlib.sha256(src.read_bytes()).hexdigest()}" />
+<meta name="pm-os-source-md" content="{src_sha}" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>{html.escape(doc_title)} — PM-OS HTML PRD</title>
 <style>
@@ -505,7 +516,7 @@ def main() -> int:
   </aside>
   <main>
     <div class="topbar">
-      <span>源文件：{html.escape(src.name)} ｜ 生成时间：{now}</span>
+      <span>源文件：{html.escape(src_name)} ｜ 生成时间：{now}</span>
       <div class="actions">
         <button class="btn" onclick="toggleTheme()">切换深浅色</button>
         <button class="btn" onclick="window.print()">打印 / 导出 PDF</button>
@@ -576,9 +587,24 @@ def main() -> int:
 </body>
 </html>
 """
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(page, encoding="utf-8")
-    print(f"✅ 已生成交互式 HTML PRD: {out_path}（共 {len(toc)} 个目录节点）")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="将 Markdown PRD 渲染为单文件交互式 HTML PRD")
+    ap.add_argument("input", help="输入 Markdown PRD 文件路径")
+    ap.add_argument("-o", "--output", default="", help="输出 HTML 文件路径（默认同目录同名 .html）")
+    ap.add_argument("--title", default="", help="自定义文档标题")
+    ap.add_argument("--diagrams-dir", default="", help="可选：diagram-design 图表目录（内联嵌入 SVG）")
+    args = ap.parse_args()
+
+    src = Path(args.input).resolve()
+    if not src.exists():
+        print(f"❌ 找不到文件: {src}", file=sys.stderr)
+        return 1
+    out_p = Path(args.output).resolve() if args.output else None
+    diag_p = Path(args.diagrams_dir).resolve() if args.diagrams_dir else None
+    final_out, toc_count = render_prd_file(src, out_path=out_p, title=args.title, diagrams_dir=diag_p)
+    print(f"✅ 已生成交互式 HTML PRD: {final_out}（共 {toc_count} 个目录节点）")
     return 0
 
 

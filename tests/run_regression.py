@@ -40,6 +40,12 @@ def test_manifests_and_docs() -> None:
     assert pj["version"] == ver, f"plugin.json version {pj['version']} != {ver}"
     assert cpj["version"] == ver, f".claude-plugin/plugin.json version {cpj['version']} != {ver}"
     assert mpj["plugins"][0]["version"] == ver, f"marketplace.json version != {ver}"
+    major_minor = ".".join(ver.split(".")[:2])
+    assert f"PM-OS {major_minor}" in pj.get("displayName", ""), f"plugin.json displayName {pj.get('displayName')!r} != PM-OS {major_minor}"
+
+    sync_mod = _load_module("sync_shared_regression", "scripts/sync_shared.py")
+    assert sync_mod.sync_all(ROOT, check_only=True) == [], "Shared mirror files out of sync"
+    assert sync_mod.check_version_parity(ROOT) == [], "Version parity check failed"
 
     for label, txt in [
         ("plugin.json", json.dumps(pj, ensure_ascii=False)),

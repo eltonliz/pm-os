@@ -21,7 +21,7 @@
 - **Antigravity / Cursor / Codex / Trae 等全端用户**：
   - 安装时加 `--auto-update` 参数：`curl -fsSL https://raw.githubusercontent.com/eltonliz/pm-os/main/install.sh | bash -s -- --auto-update`（Windows 加 `-AutoUpdate`）。
   - 或在任意对话输入 **`/pm-upgrade --enable-auto`**（随用随升；不开启则仅在有新版时提醒一行，绝不擅自改写配置）。
-  - 想立刻手动升级时，直接输入 **`/pm-upgrade`** 即可一键更新本机全部插件与 16 个 Skills。
+  - 想立刻手动升级时，直接输入 **`/pm-upgrade`** 即可一键更新本机全部插件与 16 个 Skills（本地二次开发源码可用 `python3 scripts/pm_os_update.py --from-local` 离线直刷本机全部环境）。
 
 > **零依赖提示**：全仓 11 大核心 Python 引擎（领域检索、Spec 图论/五层闭环/红线/双端原型门禁、纯中文 PRD 与 7 类 `.svg` 含核心业务闭环流程图编译、Brownfield 基线与范围锁/快照回滚、多格式文档学习、自动避坑、攻击测试、离线 HTML PRD 渲染、研发交接编译、跨端自升级）均内置纯标准库 `yaml_lite.py`，仅需系统 Python 3；双端单文件原型（B 端 `prototype-shell.html` / C 端 `mobile-shell.html`）与 React 栈构建后均可双击 `file://` 直接打开。
 

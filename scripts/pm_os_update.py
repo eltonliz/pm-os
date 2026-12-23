@@ -632,6 +632,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="PM-OS 版本检查与跨端自升级工具")
     ap.add_argument("--check", action="store_true", help="检查是否有新版本")
     ap.add_argument("--apply", action="store_true", help="下载并覆盖更新本机所有已安装目录（自动备份）")
+    ap.add_argument("--from-local", nargs="?", const=str(PLUGIN_ROOT), default="", help="直接从本地 PM-OS 源码目录同步更新本机全部插件与 IDE 技能目录（无需联网）")
     ap.add_argument("--rollback", action="store_true", help="回滚到升级前最近一次自动备份")
     ap.add_argument("--tag", default="", help="可选：锁定指定 GitHub 发布 Tag（如 v3.3.1）下载升级")
     ap.add_argument("--sha256", default="", help="可选：校验升级压缩包的预期 SHA256 摘要")
@@ -649,6 +650,24 @@ def main() -> int:
             return 0
         except Exception as exc:
             print(f"❌ 回滚失败：{exc}", file=sys.stderr)
+            return 1
+
+    if args.from_local:
+        try:
+            src_dir = Path(args.from_local).expanduser().resolve()
+            targets = apply_update_from_source(src_dir)
+            new_ver = read_local_version(src_dir)
+            st = load_state()
+            st["latest_version"] = new_ver
+            st["last_updated_ts"] = int(time.time())
+            save_state(st)
+            if not args.quiet:
+                print(f"🎉 已从本地源码同步 PM-OS v{new_ver}（共更新 {len(targets)} 处位置，可用 --rollback 回退）：")
+                for t in targets:
+                    print(f"   ✅ {t}")
+            return 0
+        except Exception as exc:
+            print(f"❌ 本地同步失败：{exc}", file=sys.stderr)
             return 1
 
     st = load_state()

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# PM-OS 3.4 一键安装脚本（macOS / Linux）
+# PM-OS 3.7 一键安装脚本（macOS / Linux）
 # 支持所有主流 AI IDE 从 GitHub 或本地源码安装 Skills（Claude Code 同步安装 Commands + Subagents）。
 # 如需完整 5 层原生插件（含 Hooks + MCP），请使用 /plugin install 或 agy plugin install。
 #
@@ -105,7 +105,7 @@ IDE_DIRS=(
 )
 
 if [ "$UNINSTALL" = true ]; then
-  echo "🧹 正在卸载 PM-OS 3.4 已安装的 Skills / Commands / Subagents..."
+  echo "🧹 正在卸载 PM-OS 已安装的 Skills / Commands / Subagents..."
   for i in "${!IDE_DIRS[@]}"; do
     dir="${IDE_DIRS[$i]}"
     label="${IDE_LABELS[$i]}"
@@ -223,8 +223,9 @@ install_to_dir() {
   echo "   ✅ ${label} → ${target_dir} (${#SKILL_LIST[@]} skills)"
 }
 
+PM_OS_VER="$(tr -d '[:space:]' < "$SRC_ROOT/VERSION" 2>/dev/null || echo "3.7")"
 echo ""
-echo "🚀 正在安装 PM-OS 3.4 跨端核心套件（${#SKILL_LIST[@]} Skills；Claude Code 同步 Commands + Subagents）..."
+echo "🚀 正在安装 PM-OS ${PM_OS_VER} 跨端核心套件（${#SKILL_LIST[@]} Skills；Claude Code 同步 Commands + Subagents）..."
 for i in "${!IDE_DIRS[@]}"; do
   install_to_dir "${IDE_LABELS[$i]}" "${IDE_DIRS[$i]}"
 done

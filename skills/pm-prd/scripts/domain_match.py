@@ -21,6 +21,8 @@ from yaml_lite import loads_yaml
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 DOMAINS_DIR = SKILL_DIR / "references" / "domains"
+_KW_BOUNDARY_CACHE: Dict[str, re.Pattern[str]] = {}
+_ASCII_WORD_RE = re.compile(r"[a-z0-9_]+")
 
 
 def _stem_en(w: str) -> str:
@@ -38,18 +40,21 @@ def _stem_en(w: str) -> str:
     return w
 
 
-def _match_kw(kw: str, ql: str) -> bool:
+def _match_kw(kw: str, ql: str, query_stems: set[str] | None = None) -> bool:
     kl = kw.lower().strip()
     if not kl:
         return False
-    if all(ord(ch) < 128 for ch in kl):
-        if re.search(r"(?<![a-z0-9_])" + re.escape(kl) + r"(?![a-z0-9_])", ql):
+    if kl.isascii():
+        pat = _KW_BOUNDARY_CACHE.get(kl)
+        if pat is None:
+            pat = re.compile(r"(?<![a-z0-9_])" + re.escape(kl) + r"(?![a-z0-9_])")
+            _KW_BOUNDARY_CACHE[kl] = pat
+        if pat.search(ql):
             return True
         target_stem = _stem_en(kl)
-        for word in re.findall(r"[a-z0-9_]+", ql):
-            if _stem_en(word) == target_stem:
-                return True
-        return False
+        if query_stems is not None:
+            return target_stem in query_stems
+        return any(_stem_en(word) == target_stem for word in _ASCII_WORD_RE.findall(ql))
     return kl in ql
 
 
@@ -136,20 +141,21 @@ def main() -> int:
 
     q = args.query.strip()
     ql = q.lower()
+    q_stems = {_stem_en(w) for w in _ASCII_WORD_RE.findall(ql)}
     top_n = max(0, args.top)
     scored: List[Dict[str, Any]] = []
 
     for cat in parse_registry():
         cat_status = cat.get("status", "active")
         cat_file = cat.get("knowledge_file", "")
-        cat_hits = [kw for kw in cat["keywords"] if _match_kw(kw, ql)]
+        cat_hits = [kw for kw in cat["keywords"] if _match_kw(kw, ql, q_stems)]
         sub_matches = []
         score = len(cat_hits) * 2
         matched_files: List[str] = []
 
         for sub in cat["sub_domains"]:
-            shits = [kw for kw in sub["keywords"] if _match_kw(kw, ql)]
-            if _match_kw(sub["name"], ql):
+            shits = [kw for kw in sub["keywords"] if _match_kw(kw, ql, q_stems)]
+            if _match_kw(sub["name"], ql, q_stems):
                 shits.append(sub["name"])
             if shits:
                 score += len(set(shits)) * 3
@@ -167,8 +173,8 @@ def main() -> int:
                         "files": files,
                     }
                 )
-        cat_direct_hit = bool(cat_hits) or _match_kw(cat["category_name"], ql) or _match_kw(cat["category_id"], ql)
-        if _match_kw(cat["category_name"], ql) or _match_kw(cat["category_id"], ql):
+        cat_direct_hit = bool(cat_hits) or _match_kw(cat["category_name"], ql, q_stems) or _match_kw(cat["category_id"], ql, q_stems)
+        if _match_kw(cat["category_name"], ql, q_stems) or _match_kw(cat["category_id"], ql, q_stems):
             score += 3
         if score > 0:
             # planned 子域命中时仍保留回退活跃父域 knowledge_file 的能力，不能因待建子域而丢失已有知识。

@@ -635,7 +635,11 @@ def _render_quick(card: Path, root: Path) -> None:
     html = root / "docs" / "06-handoff" / (card.stem + ".html")
     if html.is_symlink() or (html.exists() and 'name="pm-os-source-md"' not in html.read_text(encoding="utf-8")):
         raise ValueError(f"同名 HTML 非本工具生成，请先归档：{html}")
-    subprocess.run([sys.executable, str(_SELF_DIR / "render_prd.py"), str(card), "-o", str(html)], check=True)
+    try:
+        import render_prd as _rp_mod
+        _rp_mod.render_prd_file(card, out_path=html)
+    except Exception:
+        subprocess.run([sys.executable, str(_SELF_DIR / "render_prd.py"), str(card), "-o", str(html)], check=True)
 
 
 def main() -> int:
