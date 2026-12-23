@@ -331,6 +331,12 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
 
     b_meta = base.get("meta") if isinstance(base.get("meta"), dict) else {}
     t_meta = target.get("meta") if isinstance(target.get("meta"), dict) else {}
+    for key, label in (("waived_assertions", "豁免范围"), ("tier", "需求档位"),
+                       ("user_custom_features", "个性化需求"), ("excluded_standard_modules", "裁剪模块"),
+                       ("metrics", "目标与护栏指标")):
+        if b_meta.get(key) != t_meta.get(key):
+            severity = "HEAVY" if key in ("waived_assertions", "tier") else "STANDARD"
+            record("~", key, f"meta.{key}", f"{label}变更", severity)
     b_sys = _index_fallback(b_meta.get("systems"), ("id", "name"), "systems")
     t_sys = _index_fallback(t_meta.get("systems"), ("id", "name"), "systems")
     for sid in sorted(set(b_sys) | set(t_sys)):
@@ -399,6 +405,31 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
     affected_ucs: Set[str] = set()
     affected_ui_targets: Set[str] = set()
 
+    before = _index_by_id(b_meta.get("requirements") or [])
+    after = _index_by_id(t_meta.get("requirements") or [])
+    unknown_algorithms = []
+    for aid in sorted(b_algos.keys() | t_algos.keys()):
+        if b_algos.get(aid) == t_algos.get(aid):
+            continue
+        for algos, ucs in ((b_algos, b_ucs), (t_algos, t_ucs)):
+            if aid not in algos:
+                continue
+            refs = algos[aid].get("uc_refs") or []
+            if not refs or any(uid not in ucs for uid in refs):
+                unknown_algorithms.append(aid)
+            affected_ucs.update(refs)
+    for rid in sorted(before.keys() | after.keys()):
+        if before.get(rid) == after.get(rid):
+            continue
+        op = "+" if rid not in before else "-" if rid not in after else "~"
+        record(op, "requirement", rid, "必做需求或验收范围变更", "STANDARD")
+        for reqs in (before, after):
+            affected_ucs.update(reqs.get(rid, {}).get("uc_refs", []))
+    for uid in affected_ucs:
+        for ucs in (b_ucs, t_ucs):
+            if ucs.get(uid, {}).get("ui_target"):
+                affected_ui_targets.add(ucs[uid]["ui_target"])
+
     for ucid in sorted(set(b_ucs) | set(t_ucs)):
         if ucid not in b_ucs:
             affected_ucs.add(ucid)
@@ -415,18 +446,14 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
                 affected_ucs.add(ucid)
                 if t_ucs[ucid].get("ui_target"):
                     affected_ui_targets.add(str(t_ucs[ucid]["ui_target"]))
-                lvl = "LIGHT" if (
-                    b_ucs[ucid].get("steps") == t_ucs[ucid].get("steps")
-                    and b_ucs[ucid].get("exceptions") == t_ucs[ucid].get("exceptions")
-                    and b_ucs[ucid].get("rules") == t_ucs[ucid].get("rules")
-                    and b_ucs[ucid].get("role") == t_ucs[ucid].get("role")
-                    and b_ucs[ucid].get("role_refs") == t_ucs[ucid].get("role_refs")
-                    and b_ucs[ucid].get("events") == t_ucs[ucid].get("events")
-                    and b_ucs[ucid].get("input_fields") == t_ucs[ucid].get("input_fields")
-                    and b_ucs[ucid].get("preconditions") == t_ucs[ucid].get("preconditions")
-                    and b_ucs[ucid].get("postconditions") == t_ucs[ucid].get("postconditions")
-                    and b_ucs[ucid].get("priority") == t_ucs[ucid].get("priority")
-                ) else "STANDARD"
+                keys = set(b_ucs[ucid]) | set(t_ucs[ucid])
+                changed = {k for k in keys if b_ucs[ucid].get(k) != t_ucs[ucid].get(k)}
+                if changed & {"role", "role_refs", "permissions", "data_scope", "approval_separation"}:
+                    lvl = "HEAVY"
+                elif changed <= {"title", "description", "summary"}:
+                    lvl = "LIGHT"
+                else:
+                    lvl = "STANDARD"
                 record("~", "use_case", ucid, f"用例内容变更：{t_ucs[ucid].get('title')}", lvl)
 
     changed_evts = {c["id"] for c in changes if c["kind"] == "event"}
@@ -460,13 +487,32 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
             if uc.get("ui_target"):
                 affected_ui_targets.add(str(uc["ui_target"]))
 
+    # 无法把共享规则的变化可靠定位到单个需求时，保留人工复核。
+    shared = [k for k in sorted(base.keys() | target.keys())
+              if k not in ("meta", "use_cases") and base.get(k) != target.get(k)]
+    shared += ["meta." + k for k in sorted(b_meta.keys() | t_meta.keys())
+               if k not in ("requirements", "version") and b_meta.get(k) != t_meta.get(k)]
+    reusable, pending = [], []
+    for rid in sorted(before.keys() | after.keys()):
+        req = after.get(rid, {})
+        refs = req.get("uc_refs") or []
+        confirmed = all(str(req.get(k) or "").strip() for k in ("source", "confirmed_by"))
+        if (not shared and confirmed and before.get(rid) == req and refs
+                and all(uid in b_ucs and b_ucs[uid] == t_ucs.get(uid) for uid in refs)):
+            reusable.append(f"{rid} {req.get('title', '')}（{req['source']}，{req['confirmed_by']}）")
+        else:
+            pending.append(f"{rid} {(req or before.get(rid, {})).get('title', '')}" + ("（移除）" if not req else ""))
+    if shared and not changes:
+        record("~", "shared", ",".join(shared), "共享配置变更，需复核影响范围", "STANDARD")
     return {
+        "pm_review": {"reuse": reusable, "confirm": pending, "shared_changes": shared},
         "baseline_id": (base.get("meta") or {}).get("id", ""),
         "target_id": (target.get("meta") or {}).get("id", ""),
         "change_level": level,
         "total_changes": len(changes),
         "changes": changes,
         "blast_radius": {
+            "unmapped_algorithms": sorted(set(unknown_algorithms)),
             "affected_use_cases": sorted(affected_ucs),
             "affected_ui_targets": sorted(affected_ui_targets),
             "requires_redteam_rereview": level == "HEAVY",
@@ -481,22 +527,32 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
 def render_delta_markdown(diff: Dict[str, Any]) -> str:
     today = dt.date.today().isoformat()
     br = diff["blast_radius"]
+    missing = br.get("unmapped_algorithms", [])
+    fallback = "影响未确定" if missing else "无"
     lines = [
         f"# 需求变更 Delta 包（{diff['change_level']}）",
         "",
         f"> 生成日期：`{today}` ｜ 基线：`{diff['baseline_id']}` → 目标：`{diff['target_id']}` ｜ 变更项：`{diff['total_changes']}`",
         "",
+        "## PM 评审摘要",
+        "- 本轮变化：" + ("、".join(c["id"] + " " + c["detail"] for c in diff["changes"][:5]) or "无"),
+        "- 风险：" + ("需红队复审" if br["requires_redteam_rereview"] else "按影响范围复核") + "，共享变化：" + ("、".join(diff["pm_review"]["shared_changes"]) or "无"),
+        "- 待拍板：" + ("、".join(diff["pm_review"]["confirm"]) or "无"),
+        "- 沿用确认：" + ("、".join(diff["pm_review"]["reuse"]) or "无"),
+        "",
         "## 1. 变更定级与影响面评估",
         f"- **变更级别**：`{diff['change_level']}`",
         f"- **是否需触发红队重审**：{'是（涉及状态机/公式/权限/AI安全/核心逆向逻辑变更）' if br['requires_redteam_rereview'] else '否'}",
         f"- **是否涉及数据库迁移**：{'是（存在破坏性实体/字段/约束变更）' if br['requires_db_migration'] else '否'}",
-        f"- **受影响用例（回归范围）**：{', '.join(f'`{u}`' for u in br['affected_use_cases']) or '无'}",
-        f"- **受影响前端页面锚点**：{', '.join(f'`{t}`' for t in br['affected_ui_targets']) or '无'}",
+        f"- **受影响用例（回归范围）**：{', '.join(f'`{u}`' for u in br['affected_use_cases']) or fallback}",
+        f"- **受影响前端页面锚点**：{', '.join(f'`{t}`' for t in br['affected_ui_targets']) or fallback}",
         "",
         "## 2. 结构化 Delta 清单",
         "| 操作 | 类型 | 目标标识 | 变更详情 | 影响级别 |",
         "| :---: | :--- | :--- | :--- | :---: |",
     ]
+    if missing:
+        lines.insert(6, f"- 算法影响未确定，请补充 uc_refs 并核对回归范围　{'、'.join(missing)}")
     for c in diff["changes"]:
         detail = str(c["detail"]).replace("|", "\\|")
         lines.append(f"| `{c['op']}` | `{c['kind']}` | `{c['id']}` | {detail} | `{c['impact']}` |")

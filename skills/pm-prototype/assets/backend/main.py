@@ -227,7 +227,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title=f"{PROJECT_NAME} Backend",
     description="PM-OS 3.4 仿真原型后端模板（FastAPI + SQLite）",
-    version="3.4.2",
+    version="3.7.0",
     lifespan=lifespan,
 )
 
@@ -244,7 +244,7 @@ def health():
     return {
         "status": "ok",
         "service": BACKEND_KEY,
-        "version": "3.4.2",
+        "version": "3.7.0",
         "port": PORT,
         "db_path": str(DB_PATH),
     }

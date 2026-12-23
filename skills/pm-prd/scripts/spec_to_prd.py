@@ -201,6 +201,28 @@ def compile_markdown(
             out.append(f"- {item}")
         out.append("")
 
+    if meta.get("requirements"):
+        out.extend(["### 必做需求与验收范围", "| 编号 | 需求 | 来源 | 确认人 | 用例与页面 |", "|---|---|---|---|---|"])
+        targets = {u["id"]: u.get("ui_target") for u in spec["use_cases"]}
+        for req in meta["requirements"]:
+            links = "、".join(f"{uid} → {targets[uid]}" for uid in req["uc_refs"])
+            values = [req[k] for k in ("id", "title", "source", "confirmed_by")]
+            out.append("| " + " | ".join(_md_cell(v) for v in values + [links]) + " |")
+        out.append("")
+    if meta.get("excluded_standard_modules"):
+        out.append("本期排除模块　" + "、".join(map(str, meta["excluded_standard_modules"])))
+        out.append("")
+
+    if meta.get("waived_assertions"):
+        out.append("### 已申请的规则豁免")
+        for w in meta["waived_assertions"]:
+            if isinstance(w, dict):
+                out.append(f"- {_md_cell(w.get('id'))}（{_md_cell(w.get('scope'))}）"
+                           f" {_md_cell(w.get('reason'))}。补偿措施为{_md_cell(w.get('compensation'))}，"
+                           f"责任人 {_md_cell(w.get('owner'))}，批准记录 {_md_cell(w.get('approval'))}，"
+                           f"有效期至 {_md_cell(w.get('expires_on'))}。")
+        out.append("")
+
     accepted_risks = [r for r in (meta.get("accepted_risks") or []) if isinstance(r, dict)]
     if accepted_risks:
         out.append("### ⚠️ 业务风险提示与后续优化建议（已告知风险台账）")
@@ -1430,6 +1452,12 @@ def compile_test_cases(spec: Dict[str, Any], source_sha256: str = "") -> Dict[st
                 }
             )
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+    by_uc: Dict[str, List[str]] = {}
+    for req in meta.get("requirements", []):
+        for uid in req["uc_refs"]:
+            by_uc.setdefault(uid, []).append(req["id"])
+    for case in cases:
+        case["requirement_ids"] = by_uc.get(case["uc_id"], [])
     res: Dict[str, Any] = {
         "spec_id": meta.get("id", ""),
         "source_spec_sha256": source_sha256,
@@ -1439,10 +1467,64 @@ def compile_test_cases(spec: Dict[str, Any], source_sha256: str = "") -> Dict[st
     return res
 
 
+def feature_root(workspace: str, spec: Dict[str, Any]) -> Path:
+    """复用现有单项目目录约定，以规格 ID 和版本隔离同一项目内的交付。"""
+    meta = spec["meta"]
+    root = Path(workspace).resolve() / "pm-os-features"
+    for key in ("id", "version"):
+        value = str(meta.get(key) or "")
+        if (not re.fullmatch(r"[\w-][\w.+-]{0,99}", value) or value.endswith(".")
+                or re.fullmatch(r"CON|AUX|PRN|NUL|COM[1-9]|LPT[1-9]", value.split(".")[0], re.I)):
+            raise ValueError(f"meta.{key} 需要有效的目录名称，禁止空值、分隔符或相对路径")
+        root /= value
+    if root.resolve() != root:
+        raise ValueError("需求工作目录不得经过符号链接")
+    for rel in ("docs/02-prd/diagrams", "docs/03-redteam", "docs/05-demo", "docs/06-handoff/diagrams", "prototype/src"):
+        path = root / rel
+        if path.resolve() != path:
+            raise ValueError(f"工作目录不得指向其他位置 {rel}")
+    for folder in ("02-prd", "06-handoff"):
+        if any(f.is_symlink() for f in (root / "docs" / folder / "diagrams").glob("*.svg")):
+            raise ValueError("图表不得使用符号链接")
+    snapshot = root / "docs/02-prd/source.spec.yaml"
+    if snapshot.is_symlink():
+        raise ValueError("规格副本不得是符号链接")
+    if snapshot.exists():
+        saved = loads_yaml(snapshot.read_text(encoding="utf-8"), strict=True)["meta"]
+        if any(saved.get(k) != meta.get(k) for k in ("id", "version")):
+            raise ValueError("目录所属需求或版本不一致，请检查大小写")
+    return root
+
+
+def _workspace_outputs(args: argparse.Namespace, spec: Dict[str, Any]) -> Path:
+    root = feature_root(args.workspace, spec)
+    docs, proto = root / "docs", root / "prototype"
+    args.output = docs / "02-prd/PRD.md"
+    args.tests_out = docs / "03-redteam/test-cases.json"
+    args.html = docs / "06-handoff/PRD.html"
+    args.openapi_out = docs / "06-handoff/openapi.yaml"
+    if (proto / "package.json").is_file():
+        args.ts_out = proto / "src/spec-generated.ts"
+    elif (proto / "index.html").is_file():
+        args.inject_html = proto / "index.html"
+    for file in (args.output, args.tests_out, args.html, args.openapi_out, args.ts_out, args.inject_html):
+        if file and file.is_symlink():
+            raise ValueError(f"输出不能是符号链接 {file}")
+    if not RENDER_PRD_SCRIPT.is_file():
+        raise ValueError("工作区编译需要同时安装 pm-handoff")
+    for folder in ("02-prd", "03-redteam", "05-demo", "06-handoff"):
+        (docs / folder).mkdir(parents=True, exist_ok=True)
+    proto.mkdir(exist_ok=True)
+    snapshot = docs / "02-prd/source.spec.yaml"
+    print(f"本次需求目录 {root}")
+    return snapshot
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="将 Spec IR (*.spec.yaml) 确定性编译为 PRD / HTML / OpenAPI / TS Guard / 测试用例")
     ap.add_argument("spec", help="输入 *.spec.yaml 路径")
-    ap.add_argument("-o", "--output", required=True, help="输出 Markdown PRD 路径")
+    ap.add_argument("--workspace", help="项目根目录，按规格 ID 和版本隔离编译")
+    ap.add_argument("-o", "--output", help="输出 Markdown PRD 路径")
     ap.add_argument("--html", default="", help="可选：同步渲染交互式单文件 HTML PRD 路径")
     ap.add_argument("--openapi-out", default="", help="可选：同步编译 OpenAPI 3.0.3 契约 YAML 路径")
     ap.add_argument("--ts-out", default="", help="可选：同步生成 TypeScript 类型与状态机 Guard 文件路径")
@@ -1453,6 +1535,13 @@ def main() -> int:
     ap.add_argument("--preserve-custom-svg", action="store_true", help="仅保留手工 diagram-design 产出的无内置指纹 SVG，内置 7 图仍按最新 Spec 刷新")
     ap.add_argument("--skip-lint", action="store_true", help="跳过编译前 spec_lint P0 门禁校验（仅调试用）")
     args = ap.parse_args()
+
+    if args.workspace:
+        if any((args.output, args.html, args.tests_out, args.openapi_out, args.ts_out, args.js_out,
+                args.inject_html, args.diagrams_dir, args.skip_lint)):
+            ap.error("--workspace 自动管理所有产物，不能指定其他输出路径或跳过检查")
+    elif not args.output:
+        ap.error("请指定 --workspace 或 -o")
 
     spec_path = Path(args.spec).resolve()
     if not spec_path.exists():
@@ -1475,7 +1564,18 @@ def main() -> int:
         print(f"❌ Spec 根节点必须是映射对象 (dict): {spec_path}", file=sys.stderr)
         return 1
 
+    if args.workspace:
+        try:
+            snapshot = _workspace_outputs(args, spec)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            ap.error(str(exc))
     md_out = Path(args.output).resolve()
+    if not args.workspace and md_out.parent.name == "02-prd":
+        for prior in md_out.parent.glob("*.md"):
+            match = re.search(r"文档编号：`([^`]+)` ｜ 版本：`([^`]+)`", prior.read_text(encoding="utf-8"))
+            if match and match.groups() != (spec["meta"]["id"], str(spec["meta"].get("version", "v1.0"))):
+                print("当前目录已有其他需求或版本的 PRD，请使用 --workspace 隔离编译", file=sys.stderr)
+                return 1
     md_out.parent.mkdir(parents=True, exist_ok=True)
     diag_dir = Path(args.diagrams_dir).resolve() if args.diagrams_dir else (md_out.parent / "diagrams")
     md_out.write_text(
@@ -1536,6 +1636,8 @@ def main() -> int:
         test_path.write_text(json.dumps(compile_test_cases(spec, source_sha256=source_sha256), ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"✅ 已生成 QA/红队测试用例集: {test_path}")
 
+    if args.workspace and spec_path != snapshot:
+        snapshot.write_bytes(raw_bytes)
     return 0
 
 

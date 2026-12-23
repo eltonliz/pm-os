@@ -5,6 +5,12 @@ description: 模拟人工 QA 测试官与逐 UC 交互式 Demo 验收：Playwrig
 
 # PM Demo & QA — 自动化攻防预检、逐 UC 验收与反馈闭环
 
+变更先读 spec_diff.py 的 PM 评审摘要，已确认且未受影响的需求保留来源和确认人。使用工作区时，可在 build_handoff.py 的 `--template demo --workspace .` 后加 `--reuse-from v1.0`（替换为指定的全量实测版本）。逐条执行 pending，保留工具生成的 reused 与原证据，分列本轮实测、复用和未通过数量。复用失败时去掉参数全测，不得人工改成通过。当前版本仍需红队与 UX 复评。
+
+**3.7 多需求项目**　编译和交接从项目根目录传入 `--workspace .`，省略其他输出路径。以下文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+
+**3.5 范围与验收**　验收以模板生成的必测清单为准，覆盖所有 P0 和 meta.requirements 关联的其他用例。每个正常和异常分支按 case_id 独立记录结果。PM 可按 UC 汇总确认。
+
 > 核心铁律：**一行运行时真操作 > 一百条纸面打勾。绝不把控制台报错、按钮点不动、刷新丢数据的半成品丢给 PM 体验；先跑自动化预检 + 红队攻击套件清零低级 Bug，再引导 PM 逐条拍板。**
 
 ## 1. Stage 1：AI 自动化预检与红队套件实测（PM 介入前必跑）
@@ -51,3 +57,11 @@ description: 模拟人工 QA 测试官与逐 UC 交互式 Demo 验收：Playwrig
 ## 4. 输出与出口门禁
 
 输出 `docs/05-demo/Demo验收报告-v1.0.md`（结构参照 `assets/demo-report-template.md`，含自动化冒烟与探索性 QA 结果、截图证据路径 `docs/05-demo/screenshots/`、逐 UC 验收结论与缺陷修复记录）；所有 `P0` 反馈与阻塞 Bug 清零并将验收结论增量同步至 `docs/99-memory/MEMORY.md` 与 `docs/99-memory/daily/<YYYY-MM-DD>.md` 后，方可进入 `pm-handoff`。
+
+## 严格交接记录
+
+当期只保留一份 `docs/05-demo/Demo验收报告*.md`。独立写一行「交接结论：待确认」「交接结论：未通过」或「交接结论：通过」。验收反馈修复后先重测，报告定稿后在项目根目录运行 `python3 <技能集合目录>/pm-handoff/scripts/build_handoff.py <spec> --template demo`，保存至 `docs/05-demo/acceptance.json`。
+
+1. 保留版本指纹，按实际填写 `status`、未关闭问题数 `open_p0` 和真实体验评审结论 `ux_status`。
+2. 保留模板的场景、预期与执行方式，逐 case_id 填写 `status`、`actual` 和独立文件路径 `evidence`。浏览器实测用 browser，证据填相对 `docs/05-demo/` 的截图、录屏或日志路径。
+3. 状态使用 pending、failed、skipped、passed。未测或跳过不能填通过。原型、规格或报告变化时重新核对。仅在 UX 和全部必测项通过且无遗留 P0 时可写通过。

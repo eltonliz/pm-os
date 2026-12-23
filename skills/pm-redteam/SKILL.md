@@ -5,6 +5,8 @@ description: 独立视角红队对抗审查（Stage 3 做 Spec 与契约红队�
 
 # PM Redteam — 独立对抗审查与可执行攻击测试引擎
 
+**3.7 多需求项目**　编译和交接从项目根目录传入 `--workspace .`，省略其他输出路径。以下文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+
 > 核心纪律：**拒绝“自己写自己夸”，更拒绝“只写嘴炮建议”。Stage 3 先跑确定性图论/红线校验 → 并行拉起只读隔离 Spec & 契约红队（Breaker / Bypasser / Arch + 按需 AI/合规）实审 `*.spec.yaml`、PRD 与轻量 `openapi.yaml` 草案，生成 Pytest；Stage 4.5 再由 `ux-reviewer` 对 `docs/04-ux/` 与真实原型做体验实审，Playwright 在原型落地后生成并在 Stage 5 实跑。**
 
 ## 1. 确定性预检 + 4 视角攻防剧本
@@ -59,3 +61,9 @@ python3 <本Skill目录>/scripts/gen_attack_tests.py docs/02-prd/<需求名>.spe
 
 - 输出 `docs/03-redteam/红队评审报告-v1.0.md`。
 - 将所有 `P0` 问题逐条交由 PM 拍板；确认后回写 `*.spec.yaml`（或 PRD），重新运行 `spec_lint.py`、`spec_to_prd.py` 与 `gen_attack_tests.py` 验证 0 P0 阻断项并刷新攻击测试套件，并将本轮拍板结论增量同步至 `docs/99-memory/MEMORY.md` 与 `docs/99-memory/daily/<YYYY-MM-DD>.md`。
+
+## 严格交接记录
+
+当期仅保留一份 `docs/03-redteam/红队评审报告*.md`，历史版本另行归档。单独写一行「交接结论：待确认」「交接结论：未通过」或「交接结论：通过」。仅在应参加的角色完成评审、所有 P0 已关闭并复评后可写通过。
+
+在项目根目录运行 `python3 <技能集合目录>/pm-handoff/scripts/build_handoff.py <spec> --template redteam`，将输出保存至 `docs/03-redteam/review.json`。保留指纹，填写真实 `status`（pending、failed、skipped、passed）和未关闭的 `open_p0` 整数。规格或报告有变动时重新复核。

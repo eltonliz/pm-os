@@ -5,6 +5,10 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 
 # PM Workflow — Spec 驱动的端到端总控编排流水线
 
+**3.7 多需求项目**　编译和交接从项目根目录传入 `--workspace .`，省略其他输出路径。以下文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+
+**3.5 范围与验收**　Standard / Deep 在范围确认后维护 meta.requirements。依次核对需求、用例、页面、测试清单和验收证据。范围变更回写规格并重编，复核新旧关联用例。
+
 > 核心原则：**在用户当前任意工作目录开箱即用。用确定性脚本（`domain_match` → `spec_lint` → `spec_to_prd` → `gen_attack_tests` → `render_prd`）替代靠人工和提示词祈祷的质量控制，仅在「Stage 0 访谈建档 + 3 个核心阶段拍板点」暂停请 PM 决策。**
 
 ## 0. 启动检查与出口门禁（所有 Stage 强制挂载）
@@ -12,13 +16,22 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 - **启动检查**：每进入一个 Stage，先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage <当前阶段> --brief`，把项目级 `P0/P1` 避坑红线作为本轮前置约束；若读不到也不得静默跳过，需说明原因。
 - **出口门禁**：每个 Stage 通过后，除交付物门禁外还必须把本轮新增决策与关键变更增量同步到 `docs/99-memory/MEMORY.md`（≤200 行，新决策覆写旧决策）与 `docs/99-memory/daily/<YYYY-MM-DD>.md`，写清下一步动作后再进入下一 Stage。
 
+### 任务分流
+
+恢复记忆后先运行 `python3 <PM-OS插件根目录>/skills/pm-prd/scripts/route_task.py "任务描述" --days 1`。人日未知时省略参数，禁止套用示例估算。结合实际改动和风险红线决定入口。
+
+- Discover 或宽泛需求先访谈。Review 仅交付指定评审与风险，不生成交接包。
+- Quick 直接记录页面、前后文案或样式、风险边界和验收结果。需要正式交接时沿用 Quick 卡校验。涉及规则、接口、权限或跨页面联动时升档。
+- Standard / Deep 存量改版先跑 spec_diff.py。先展示 PM 评审摘要，只对变化、冲突、缺失和未决项提问。沿用项保留来源和确认人，当前明确指令优先。不得据此替代红队或体验复评。
+- Stage 5 已有明确全量基线版本时按 pm-demo-qa 的增量规则生成模板。没有基线时全量验收。
+
 ## 1. Stage 0：个性化需求访谈门禁（选择题优先 + 「其他」自由输入）
 
 > 铁律：**知识库是防呆护栏和积木库，不是死模板！** 始终遵守 **`P0 用户个性化定制` > `P1 行业知识库防呆红线` > `P2 竞品菜单参考`**。
 
 接到新需求时，**先判断是否需要 Stage 0 需求访谈**：
 - 若用户只给了宽泛想法（例如“我想做个 SCRM”、“做一个预约系统”），**严禁直接套知识库模板出长方案，也严禁开场直接问“北极星指标 / 30 天止损线 / 研发人力”**。
-- **必须调用原生选择题工具**（Antigravity 用 `ask_question`、Claude Code 用 `AskUserQuestion`——UI 会自动为每题附带编号与「其他」自由输入框，**不要在 `options` 中重复手写“其他”**；若宿主无原生提问工具，则用编号列表 + 末项 `其他（请直接输入你的想法）`）发起 **1 轮 3~4 道单选/多选题**：
+- 仅在上述宽泛需求场景，**必须调用原生选择题工具**（Antigravity 用 `ask_question`、Claude Code 用 `AskUserQuestion`——UI 会自动为每题附带编号与「其他」自由输入框，**不要在 `options` 中重复手写“其他”**；若宿主无原生提问工具，则用编号列表 + 末项 `其他（请直接输入你的想法）`）发起 **1 轮 3~4 道单选/多选题**：
   1. **【单选】定制模式**：
      - `行业底座 + 局部定制（推荐）`：复用成熟行业闭环骨架，按你的规则魔改/叠加特色模块
      - `垂直极简定制`：不要大而全的行业菜单，只围绕你说的核心场景做深做闭环
@@ -62,7 +75,7 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 3. **Stage 3：Spec & 契约红队评审（Breaker / Bypasser / Arch + 按需 AI/Compliance）+ 攻击面收敛**（`pm-redteam` → `docs/03-redteam/`）
    - *执行*：以 `docs/02-prd/*.spec.yaml`、`PRD*.md`、轻量 `docs/06-handoff/openapi.yaml` 为输入，并行拉起 `redteam-breaker` / `redteam-bypasser` / `arch-reviewer`；AI 需求追加 `ai-eval-reviewer`、强监管 B 端追加 `compliance-reviewer`。UX 体验评审不在 Stage 3 对未落地页面空评，移至 Stage 4.5 对真实 UX 与原型实审。
    - *攻击测试*：`gen_attack_tests.py` 在 Stage 3 先生成 Pytest 攻击套件至 `docs/03-redteam/`；Playwright E2E 在 Stage 4 原型落地后生成，并在 Stage 5 统一实跑。
-   - **★ 拍板点 ②**：请 PM 对 `P0` 漏洞逐条拍板 → 回写 `*.spec.yaml` 并重跑 `spec_lint.py` 冻结最终业务基线。
+   - **★ 拍板点 ②**：请 PM 对 `P0` 漏洞逐条拍板 → 回写 `*.spec.yaml` 并重跑 `spec_lint.py` 冻结最终业务基线。按 pm-redteam 要求保存当期 `docs/03-redteam/review.json`。
 4. **Stage 4：双端分流工程化原型施工（Pass 1 骨架与业务闭环 → Pass 2 独立视觉精修）**（`pm-ux` + `ui-ux-pro-max` + `pm-prototype` → `docs/04-ux/`、`prototype/`）
    - **Step 1 强制激活 `ui-ux-pro-max` 并冻结页面总账**：实际读取/执行 `ui-ux-pro-max` 落盘结构化 Design Token 规范块（严禁口头跳过）；基于 `meta.systems[].terminal` 自动分流 B 端桌面工作台 vs C 端移动端/小程序，冻结《页面总账》与 5+1 产品人话版「需求注释」。
    - **Step 2 搭建壳内外隔离全局框架**：B 端复用 `prototype-shell.html`，C 端复用 `mobile-shell.html`（手机壳内 100% 纯净业务界面；壳外顶栏平铺「功能树 / 流程图 / 需求注释」+「更多」，壳外左侧提供可折叠「功能树 / 页面地图」，点「流程图」在壳外全宽画布展示 7 类 SVG；C 端 `accepted_risks` 仅在壳外顶栏「更多 → 范围与边界」弹窗展示，绝不进入 392px 手机壳内）。
@@ -75,8 +88,9 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
    - **Step 5 多角色场景走查**：在原型落地后生成并运行 Playwright 攻击测试；打开 `prototype/index.html` 逐角色真点击验证所有 `P0` 用例，断言零控制台报错、零红字账实差异、零越权残留与 `F5` 刷新持久化（严禁填“已接入状态机”敷衍过关）。
    - **Step 6 `ui-ux-pro-max` 高保真打磨**：核查窄屏防换行、图表整数刻度、对比度与截断对齐，截图留证无瑕后再进拍板点。
    - **★ 拍板点 ③**：按 `LIGHT / STANDARD / HEAVY` 批量收敛反馈（`STANDARD+` 走 `pm-change` 生成 Delta 三方同步）。
+   - 反馈修复后复测，按 pm-demo-qa 写入当期 `docs/05-demo/acceptance.json`。规格或原型变更后不能沿用旧验收。
 6. **Stage 6：全量确定性编译 + HTML PRD 与洁净研发交接包**（`pm-handoff` → `docs/06-handoff/`）
-   - *过关门禁*：运行 `spec_to_prd.py`（自动先校验 lint 并写入源规格 SHA256 指纹）与 `build_handoff.py --strict`（Quick 档使用 `--quick-prd`）编译完整 Markdown/HTML PRD、OpenAPI 3.0.3、TS 状态机 Guard、适配单文件/React 栈的《研发交接说明》及防复发规则；**交接前必须清理 `scripts/` 下的过程一次性修补脚本（如 `apply_*.py`）、`docs/` 下多余脚本与无真实后端代码时的空壳 `prototype/backend/`**，确保仓库交付目录洁净。
+   - *过关门禁*：运行 `spec_to_prd.py`（自动先校验 lint 并写入源规格 SHA256 指纹）与 `build_handoff.py --strict`（Quick 档使用 `--quick-prd`）编译完整 Markdown/HTML PRD、OpenAPI 3.0.3、TS 状态机 Guard、适配单文件/React 栈的《研发交接说明》及防复发规则；仅处理本轮可确认归属的过程文件，其余差异报告给 PM。严格交接未通过时不得宣布完成。
 
 ### 上线后可延续：`pm-launch`（GTM 发布与 7/14/30 天复盘）
 

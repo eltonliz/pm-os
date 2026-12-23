@@ -1,10 +1,28 @@
-# PM-OS 3.4 — Spec-IR 驱动的五层一体 AI 产品经理工作流插件
+# PM-OS 3.7.0 — Spec-IR 驱动的五层一体 AI 产品经理工作流插件
 
 > **Spec-IR 脚本零第三方 Python 依赖（内置 `yaml_lite.py`），不绑定特定工作区。**  
 > 一套 **Spec-First 工程级五层工作流插件（13 个 Commands + 6 个独立只读评审 Subagent[4常驻+2按需] + 16 个工程级 Skills & 28 份行业知识库[15深度模型+13速查/C端护栏卡/24类活跃领域] + 3 个质量/记忆/自升级 Hooks + Playwright/Context7 MCP）**。
 > 适配 **Claude Code（完整 5 层原生）· Google Antigravity（原生插件）· OpenAI Codex / Cursor / Windsurf / Trae / CodeBuddy / WorkBuddy / Qoder（Skills 跨端）**。
 
 ---
+
+### 3.7.0 减少重复确认与重测
+
+明确的小改动走 Quick，已有材料可直接评审。规格差异报告首先列出变化、风险、待拍板项和可沿用的确认。仅修改异常提示时，可从同一需求的全量实测版本[生成增量验收清单](docs/USER-GUIDE.md#增量验收)。重复判断条件和冲突状态转换会阻断编译。
+
+### 3.6.0 多需求隔离与逐分支验收
+
+同一项目并行做多个需求时，编译与交接统一使用 `--workspace .`。规格 ID 和版本决定独立目录。每个必测正常路径和异常分支按测试编号核对结果与独立证据。旧版 UC 汇总记录需[重新生成验收清单](docs/USER-GUIDE.md#升级已有项目)。
+
+### 3.5.0 需求追溯与流程检查
+
+从已确认需求追到页面、测试编号和原型验收证据。流程中无法到达的节点、无法退出的循环、缺失的 P0 异常处理和被重新引入的已排除页面都会阻断编译。旧项目先按[迁移示例](docs/USER-GUIDE.md#升级已有项目)核对规格，再重新生成交付物。
+
+### 3.4.3 升级须知
+
+- 严格交接会核对当期规格、原型、红队与逐条 P0 验收记录。旧项目请按[迁移步骤](docs/USER-GUIDE.md#升级已有项目)补齐证据。普通导出保留为评审草稿。
+- Quick 需求卡需明确风险范围。角色授权、档位和豁免变更触发重新评审。退款示例按累计成功退款计算积分差额。
+- 范围检查只报告差异。恢复需指定快照和文件，并自动备份现状。提取基线时排除历史快照。
 
 ## 🏗️ 五层一体工作流架构
 
@@ -115,7 +133,7 @@ AI 会自动识别新项目/存量项目及普通软件/AI 产品形态、检索
 
 ---
 
-## 💎 PM-OS 3.4 核心硬实力
+## 💎 PM-OS 3.7 核心硬实力
 
 1. **Spec-IR 同源与严格门禁（告别 AI 写水词）**：`spec_to_prd.py` 编译前自动跑通 `spec_lint.py` 并为 PRD / OpenAPI / TS / JSON 写入源 Spec SHA256 指纹；React 栈直接 `import spec-generated.ts`，单文件 HTML 同步执行 `PROTO-DOM-01`（P0 标签配平）与 `PROTO-COV-01`（P0 锚点覆盖率），交付支持 `--strict` 阻断缺项与 Quick 档 `--quick-prd` 出口。
 2. **普通软件 & AI 产品双轨 PRD 模板**：除 Quick/Standard/Deep 三档外，内置 AI 产品专版 `prd-ai-template.md` 与 `ai_spec` 工程区块（模型路由降级、RAG 检索权限、Agent 工具确认、Token SLA 与数据飞轮），兼顾大厂跨团队治理与研发可编码细节。

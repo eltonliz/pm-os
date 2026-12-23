@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import html
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -435,6 +436,7 @@ def main() -> int:
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
+<meta name="pm-os-source-md" content="{hashlib.sha256(src.read_bytes()).hexdigest()}" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>{html.escape(doc_title)} — PM-OS HTML PRD</title>
 <style>

@@ -5,13 +5,19 @@ description: 一键将 Markdown PRD 渲染为精美交互式单文件 HTML PRD�
 
 # PM Handoff — 交付物门禁、一键 HTML PRD 与研发开干包
 
+变更先读 spec_diff.py 的 PM 评审摘要，已确认且未受影响的需求保留来源和确认人。使用工作区时，可在 build_handoff.py 的 `--template demo --workspace .` 后加 `--reuse-from v1.0`（替换为指定的全量实测版本）。逐条执行 pending，保留工具生成的 reused 与原证据，分列本轮实测、复用和未通过数量。复用失败时去掉参数全测，不得人工改成通过。当前版本仍需红队与 UX 复评。
+
+**3.7 多需求项目**　编译和交接从项目根目录传入 `--workspace .`，省略其他输出路径。以下文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+
+**3.5 范围与验收**　核对交接表中的需求编号、页面、测试编号与验收证据。必测项包括 P0 和所有已关联必做需求的用例。按 case_id 逐分支核对浏览器结果和独立证据。
+
 > 核心目标：不是把一堆零散文件打包甩给研发，而是交付一套**打开即看、契约零歧义、研发可直接拆 Task、测试可直接写用例**的完整交接包。
 
 ## 1. 交付前完整性核查与一键编译交接包
 
 开工前先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage handoff --brief` 并读取 `docs/99-memory/MEMORY.md`（若存在）；整理交付包前运行 `scripts/build_handoff.py`（自动校验齐套性、源 Spec 指纹与目录洁净，并从 `*.spec.yaml` 提取研发/测试速查表生成 `docs/06-handoff/研发交接说明-v1.0.md`）：
 ```bash
-# Standard / Deep 档（推荐 --strict，缺项或脏目录非零阻断）
+# Standard / Deep 档（正式交接必须 --strict，缺项或脏目录非零阻断）
 python3 <本Skill目录>/scripts/build_handoff.py docs/02-prd/<需求名>.spec.yaml \
   -o docs/06-handoff/研发交接说明-v1.0.md --project-root . --strict
 
@@ -19,7 +25,11 @@ python3 <本Skill目录>/scripts/build_handoff.py docs/02-prd/<需求名>.spec.y
 python3 <本Skill目录>/scripts/build_handoff.py --quick-prd docs/02-prd/PRD-<需求名>-v1.0.md \
   -o docs/06-handoff/研发交接说明-v1.0.md --project-root . --strict
 ```
-核查清单（缺项必须显式标注原因）：
+Standard / Deep 先执行 pm-prd 的编译命令，确认当期 Markdown、HTML、OpenAPI 和 `docs/03-redteam/test-cases.json` 均已生成。按 pm-redteam、pm-demo-qa 分别核对 `docs/03-redteam/review.json` 和 `docs/05-demo/acceptance.json`。过期或缺失时退回对应阶段。不得为放行填造结果。
+
+Quick 仅需低风险卡，含「风险范围：低风险」独立行、一级标题和至少一条 `- [ ]` 验收项。严格模式自动渲染同名 HTML。不带 `--strict` 只能另存评审草稿。
+
+Standard / Deep 核查清单
 - [ ] **单一事实源**：`docs/02-prd/<需求名>.spec.yaml`（已通过 `spec_lint.py` 0 P0 报错）
 - [ ] **可读与可分享 PRD**：Markdown PRD + 单文件交互式 HTML PRD（`docs/06-handoff/*.html`）
 - [ ] **接口与类型契约**：OpenAPI 3.0.3（`openapi.yaml`）与 TypeScript 状态机 Guard（`spec-generated.ts`）

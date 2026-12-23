@@ -6,6 +6,22 @@
 # ============================================
 
 meta:
+  requirements:
+    - id: "REQ-001"
+      title: "有依据地生成请款草稿并独立审批"
+      source: "示例业务访谈"
+      confirmed_by: "示例产品负责人"
+      uc_refs: [UC-001, UC-004]
+    - id: "REQ-002"
+      title: "维护制度文档与访问范围"
+      source: "示例业务访谈"
+      confirmed_by: "示例产品负责人"
+      uc_refs: [UC-002]
+    - id: "REQ-003"
+      title: "回归评测与租户配额管理"
+      source: "示例业务访谈"
+      confirmed_by: "示例产品负责人"
+      uc_refs: [UC-003]
   id: "SPEC-AI-ENT-ASSISTANT-001"
   title: "企业级供应链与财务智能助手（RAG + Agent）"
   version: "v1.0"
@@ -494,12 +510,18 @@ use_cases:
       - "查询 ENT_KB_DOC 版本与索引状态，索引重建失败时执行人工重试或回滚上一有效版本"
     exceptions:
       - category: "data"
+        error_code: "ERR_DOC_INVALID"
+        user_message: "请填写正文并设置可访问范围"
         scenario: "上传的文档版本缺少 ACL 或正文为空"
         handling: "阻止发布并提示管理员补全，不进入检索索引"
       - category: "concurrency"
+        error_code: "ERR_DOC_CONFLICT"
+        user_message: "文档已有新版本，请刷新后核对"
         scenario: "两名管理员同时发布同一文档的不同版本"
         handling: "基于 doc_id 与 version 乐观锁确保只有一个版本生效"
       - category: "permission"
+        error_code: "ERR_DOC_DENIED"
+        user_message: "无权下线该文档"
         scenario: "无知识库管理权限的用户尝试下线文档"
         handling: "权限校验拦截并记录安全审计日志"
     postconditions: ["ENT_KB_DOC 版本生效或下线，ACL 元数据完整", "检索索引在 SLA 内重建或清除"]
@@ -520,12 +542,18 @@ use_cases:
       - "创建或更新 ENT_TENANT_QUOTA：配置 daily_token_quota、max_steps 与 degraded 降级开关；发现异步索引补偿失败时执行重试与人工干预"
     exceptions:
       - category: "data"
+        error_code: "ERR_CASE_INVALID"
+        user_message: "请检查追踪编号并完成样本脱敏"
         scenario: "Badcase 样本缺少 trace_id 或脱敏后仍含敏感字段"
         handling: "阻断入池并提示补充脱敏，保留原记录待复核"
       - category: "concurrency"
+        error_code: "ERR_QUOTA_CONFLICT"
+        user_message: "配额已变更，请刷新后重新确认"
         scenario: "两名评测专员同时修改同一租户配额"
         handling: "基于 tenant_id 乐观锁，旧版本提交被拒绝并要求刷新"
       - category: "permission"
+        error_code: "ERR_TENANT_DENIED"
+        user_message: "无权访问该租户的评测或配额"
         scenario: "普通员工尝试读取其他租户 Badcase 或调整配额"
         handling: "强制租户隔离与角色权限校验，越权返回 403 并记审计"
     postconditions: ["ENT_BADCASE 归因状态与黄金集版本可追溯", "ENT_TENANT_QUOTA 新配额即时生效并记录操作人"]
@@ -546,12 +574,18 @@ use_cases:
       - "发现资料不齐时退回 ROLE_STAFF 补充，必要时转人工标准请款流程"
     exceptions:
       - category: "data"
+        error_code: "ERR_DRAFT_AMOUNT"
+        user_message: "请核对采购单与确认金额后重新生成草稿"
         scenario: "草稿金额与采购单或确认卡片金额不一致"
         handling: "阻断审批并要求重新生成草稿，保留原审计记录"
       - category: "concurrency"
+        error_code: "ERR_DRAFT_REVIEWED"
+        user_message: "草稿已被复核，请刷新查看结果"
         scenario: "两名复核人同时审批同一草稿"
         handling: "基于 draft_no 版本号乐观锁保证只产生一次审批结果"
       - category: "permission"
+        error_code: "ERR_DRAFT_SELF"
+        user_message: "请交由其他授权人员复核"
         scenario: "发起草稿的员工尝试自审自己的请款单"
         handling: "强制职责分离拦截，审批人必须是独立财务复核主管"
     postconditions: ["ENT_PAYMENT_DRAFT 状态与审批意见留痕", "审批结果通知发起员工与 AI 评测飞轮"]

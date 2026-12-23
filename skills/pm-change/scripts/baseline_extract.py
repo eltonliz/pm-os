@@ -24,7 +24,7 @@ else:
     sys.path.insert(0, str(_SELF_DIR.parent.parent / "pm-prd" / "scripts"))
 from yaml_lite import dumps_yaml, loads_yaml
 
-IGNORE_DIRS = {"node_modules", ".git", "dist", "build", "__pycache__", "venv", ".venv", ".next"}
+IGNORE_DIRS = {"pm-os-features", ".pm-os-snapshots", "node_modules", ".git", "dist", "build", "__pycache__", "venv", ".venv", ".next"}
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 
 
@@ -576,11 +576,10 @@ def _load_existing_spec(project_dir: Path) -> Dict[str, Any]:
     docs = project_dir / "docs" / "02-prd"
     if not docs.is_dir():
         return {}
-    candidates = sorted(
-        list(docs.glob("*.spec.yaml")) + list(docs.glob("*.spec.yml")),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
+    candidates = [p for p in docs.glob("*.spec.y*ml") if p.suffix in (".yaml", ".yml")
+                  and p.name not in ("baseline.spec.yaml", "baseline.spec.yml")]
+    if len(candidates) > 1:
+        raise ValueError("存在多份规格，请指定单一需求版本目录后提取基线")
     for fp in candidates:
         try:
             doc = loads_yaml(fp.read_text(encoding="utf-8"))
@@ -776,7 +775,14 @@ def main() -> int:
         print(f"❌ 项目目录不存在: {proj}", file=sys.stderr)
         return 1
 
-    baseline = extract_baseline(proj)
+    if (proj / "pm-os-features").is_dir():
+        print("请指定 pm-os-features/<规格ID>/<版本> 目录提取基线", file=sys.stderr)
+        return 1
+    try:
+        baseline = extract_baseline(proj)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     out = Path(args.output).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(dumps_yaml(baseline), encoding="utf-8")

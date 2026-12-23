@@ -23,7 +23,13 @@ meta:
       target_roles: ["ROLE_OPS", "ROLE_ADMIN"]
       description: "面向租户日常业务作业的主工作台"
   user_custom_features: # 可选：用户原创或个性化差异化核心功能，下游 PRD 与原型必须优先落地
-    - "<用户独创的业务流程或个性化特色能力>"
+    - "部分退款自动扣回积分"
+  requirements: # 每条已确认必做需求保留稳定编号，定制需求标题与上方一致
+    - id: "REQ-001"
+      title: "部分退款自动扣回积分"
+      source: "示例业务访谈"
+      confirmed_by: "示例产品负责人"
+      uc_refs: ["UC-001"]
   excluded_standard_modules: # 可选：用户明确裁掉的通用行业模块，下游严禁擅自加回
     - "<本期明确裁剪不做的通用标准模块>"
   background: "<一句话说明核心业务痛点与机会>"
@@ -53,9 +59,14 @@ meta:
       window: "实时 + T+1 日终对账"
   out_of_scope:
     - "<本期明确不做的功能边界，防止范围蔓延>"
-  waived_assertions: # 可选：人工兜底 SOP 显式豁免（必须写 id + reason，禁止无理由静默跳过）
-    - id: "CLOSURE-01" # 可为 CLOSURE-01~06 / DOM-* 断言 ID
-      reason: "该角色由线下人工承接，已确认本迭代不接入系统（附负责人与复盘日期）"
+  waived_assertions: [] # 行业 P0 不可豁免。其他豁免按以下格式填写，缺项或过期会阻断
+  #  - id: "CLOSURE-01"
+  #    reason: "该角色暂由线下承接"
+  #    scope: "本期客服回访"
+  #    owner: "实际责任人"
+  #    compensation: "每日人工核对回访清单"
+  #    approval: "真实批准记录编号"
+  #    expires_on: "YYYY-MM-DD"
   rollout: # 可选：灰度开关、存量数据兼容与一键回滚方案
     feature_flag: "refund_points_v2_enabled"
     legacy_migration: "上线前在途旧单沿用 v1 结算逻辑，新单按 10%→50%→100% 灰度切入 v2"
@@ -250,8 +261,8 @@ business_rules:
     severity: "P0"
   - id: "BR-002"
     title: "退款积分逆向扣回与负分兜底"
-    formula_or_constraint: "扣回积分 = ceil(原发放积分 × 退款金额分 / 原实付金额分)；余额不足时记负分并冻结积分兑换"
-    rounding_policy: "向上取整（ceil），防拆单多次部分退款套利" # 可选
+    formula_or_constraint: "本次扣回积分 = max(0, min(原发放积分, ceil(原发放积分 × 累计成功退款计分金额分 / 原计分金额分)) - 已扣回积分)；余额不足时记负分并冻结积分兑换"
+    rounding_policy: "累计目标向上取整，按差额扣回，累计不超过原发放量" # 可选
     severity: "P0"
 
 use_cases:
@@ -425,10 +436,11 @@ master_data: # 基础资料清单（SKU/SPU/条码/单位/仓区库位/供应商
 
 algorithms: # 核心业务算法公式（如建议采购量、库存可用量、拆合单路由、移动加权成本、毛利分摊）
   - id: "ALG-001"
+    uc_refs: ["UC-001"]
     name: "可退金额与积分逆向分摊算法"
-    inputs: ["实付金额分", "已退金额分", "不可退运费分", "已发积分"]
-    formula: "可退上限 = 实付 - 已退 - 运费；扣回积分 = ceil(已发积分 × 本次退款 / 实付)"
-    edge_cases: "积分余额不足时记负分并冻结后续兑换"
+    inputs: ["实付金额分", "已退金额分", "不可退运费分", "原发放积分", "原计分金额分", "累计成功退款计分金额分", "已扣回积分"]
+    formula: "可退上限 = 实付金额分 - 已退金额分 - 不可退运费分；本次扣回积分 = max(0, min(原发放积分, ceil(原发放积分 × 累计成功退款计分金额分 / 原计分金额分)) - 已扣回积分)"
+    edge_cases: "原计分金额为零时扣零分。沿用原订单的运费、优惠分摊口径，按退款单号去重，仅成功退款计入累计值。订单维度原子更新扣回流水和累计值，失败重试按差额补扣，积分不足按 BR-002 记负分并冻结兑换。实付 200 分钱发 2 积分，无运费和优惠，连续三次各退 40 分钱分别扣 1、0、1 积分。"
 
 accounting_rules: # 业财一体化规则（三单匹配容差、凭证模板与借贷分录）
   - scene: "售后全额退款"

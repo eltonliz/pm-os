@@ -80,6 +80,8 @@ jobs:
           p_root = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
           p_claude = json.loads((root / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
           p_mkt = json.loads((root / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+          for guide in ("README.md", "docs/ARCHITECTURE.md", "docs/USER-GUIDE.md"):
+              assert f"PM-OS {ver_file}" in Path(guide).read_text(encoding="utf-8").splitlines()[0], guide
           assert ver_file == p_root["version"] == p_claude["version"] == p_mkt["plugins"][0]["version"], "Manifest / VERSION drift!"
           assert p_root["name"] == p_claude["name"] == p_mkt["plugins"][0]["name"], "Manifest name drift!"
           assert (root / p_root["logo"]).exists(), f"Missing logo: {p_root['logo']}"
@@ -291,4 +293,8 @@ jobs:
           python3 skills/pm-domain-learn/scripts/doc_ingest.py docs/ -o /tmp/learn-rep.md && test -s /tmp/learn-rep.md
           rm -rf /tmp/pm-pit-test /tmp/learn-rep.md /tmp/sha-prd.md /tmp/sha-tests.json /tmp/quick-ho.md
           python3 tests/run_regression.py
+          python3 tests/test_release_343.py
+          python3 tests/test_release_350.py
+          python3 tests/test_release_360.py
+          python3 tests/test_release_370.py
           echo "All CLI, Spec Engine, Brownfield Diff, RedTeam & Hook regression tests passed!"

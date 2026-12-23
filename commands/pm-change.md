@@ -8,6 +8,8 @@ argument-hint: <变更内容或 Bug 现象描述>
 1. **改前快照**：运行 `<PM-OS插件根目录>/skills/pm-change/scripts/change_scope_guard.py snapshot --project-root . --label "<本次修改简述>"` 锁定后悔药快照，并先运行 `<PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --brief` 约束范围；
 2. 若为存量代码库且尚无基线，先运行 `<PM-OS插件根目录>/skills/pm-change/scripts/baseline_extract.py` 提取 `baseline.spec.yaml`；
 3. 运行 `<PM-OS插件根目录>/skills/pm-change/scripts/spec_diff.py` 精确计算变更定级（`LIGHT / STANDARD / HEAVY`）与受影响用例/页面锚点，生成结构化 Delta 变更包至 `docs/99-changes/`；
-4. 经 PM 确认后更新目标 `*.spec.yaml`，重新运行 `<PM-OS插件根目录>/skills/pm-prd/scripts/spec_lint.py` 与 `<PM-OS插件根目录>/skills/pm-prd/scripts/spec_to_prd.py` 三方同步更新 PRD、TS Guard 与原型；最后运行 `<PM-OS插件根目录>/skills/pm-change/scripts/change_scope_guard.py verify --project-root . --snapshot latest --allow "<变更白名单>" [--auto-restore-stray]` 校验无越界误伤与锚点丢失（退出码非 0 必须修复），并通过出口门禁增量同步 `docs/99-memory/MEMORY.md`。
+4. 经 PM 确认后更新目标 `*.spec.yaml`，重新运行 `<PM-OS插件根目录>/skills/pm-prd/scripts/spec_lint.py` 与 `<PM-OS插件根目录>/skills/pm-prd/scripts/spec_to_prd.py` 三方同步更新 PRD、TS Guard 与原型；最后运行 `<PM-OS插件根目录>/skills/pm-change/scripts/change_scope_guard.py verify --project-root . --snapshot <本次快照ID> --allow "<变更白名单>"` 校验无越界误伤与锚点丢失（有差异时先核实归属，严禁覆盖或删除并行工作），并通过出口门禁增量同步 `docs/99-memory/MEMORY.md`。
 
 变更/Bug 描述：$ARGUMENTS
+
+多需求项目按规格 ID 与版本隔离。编译、交接使用 `--workspace .` 代替显式输出路径，其他步骤在本轮需求版本目录内执行。逐 case_id 核对正常与异常分支验收结果。

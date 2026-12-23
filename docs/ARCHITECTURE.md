@@ -1,12 +1,12 @@
-# PM-OS 3.4 体系架构与团队扩展指南
+# PM-OS 3.7.0 体系架构与团队扩展指南
 
-> 本文档面向技术型产品经理、研发负责人与效能工程师，说明 PM-OS 3.4 的 **Spec-IR 确定性编译引擎**、**五层业务闭环门禁**、**双端壳内外隔离原型底座**、**五层插件架构**以及**二次定制扩展规范**。
+> 本文档面向技术型产品经理、研发负责人与效能工程师，说明 PM-OS 3.7 的 **Spec-IR 确定性编译引擎**、**五层业务闭环门禁**、**双端壳内外隔离原型底座**、**五层插件架构**以及**二次定制扩展规范**。
 
 ---
 
 ## 一、架构演进：从“提示词文档流”到“Spec-IR 确定性工程引擎”
 
-纯靠大模型自由发挥写 PRD 存在 4 个顽疾：水词泛滥、状态机死锁/孤岛与上下游闭环断裂肉眼难查、文档与原型/接口契约脱节、存量改版靠猜影响面。PM-OS 3.4 通过 7 项核心架构升级解决这些问题：
+纯靠大模型自由发挥写 PRD 存在 4 个顽疾：水词泛滥、状态机死锁/孤岛与上下游闭环断裂肉眼难查、文档与原型/接口契约脱节、存量改版靠猜影响面。PM-OS 3.7 通过 7 项核心架构升级解决这些问题：
 
 1. **单一事实源（Spec-IR `*.spec.yaml`）+ 五层闭环校验 + 源指纹同源**：`spec_to_prd.py` 编译前自动调用 `spec_lint.py` 拦截 P0 错误（含 `FLOW-CLOSURE-01/02` 业务流程断链、孤岛页与主数据归档/删除下游承接检查），并为 Markdown PRD、OpenAPI、TS（含 `GENERATED_FUNCTION_TREE`、`GENERATED_BUSINESS_FLOWS`）与 QA 用例注入源 Spec SHA256 指纹。
 2. **先访谈、后定制（P0 个性化 > P1 行业护栏 > P2 标杆参考）+ 7 类矢量图**：Stage 0 先以选择题（自动附带「其他」自由输入）确认场景痛点与定制模式，`diagram_svg.py` 确定性输出 **7 类纯中文 SVG 矢量图**（`DIAG-00` 核心业务闭环流程图排第一，带判断菱形与异常分支；修复泳道图糖葫芦与时序图列错位 Bug）。
@@ -14,7 +14,7 @@
 4. **Brownfield 存量逆向与结构化 Diff**：`baseline_extract.py` 自动扫描 OpenAPI/SQL/Prisma/TS/路由/`data-uc` 生成 `baseline.spec.yaml`，`spec_diff.py` 精确输出影响半径与 `LIGHT/STANDARD/HEAVY` 定级。
 5. **Stage 3 Spec/契约红队 + Stage 4.5 UX 体验评审（4 常驻 + 2 按需）+ 路由级攻击测试**：Stage 3 以 `*.spec.yaml`、PRD 与 Stage 2 轻量 `openapi.yaml` 草案做红队并先生成 Pytest 至 `docs/03-redteam/`；Stage 4 原型和 UX 蓝图落盘后，Stage 4.5 再拉起 `ux-reviewer` 实审真实页面。`gen_attack_tests.py` 自动先跳转 `[data-nav-id]` 目标页再执行 Playwright 连击/幂等攻击（Stage 4 原型后生成、Stage 5 统一实跑）。
 6. **三 Hooks 质量护栏 + 长久记忆 + 安全避坑 + 安全自升级**：`hooks/prd_guard.py` 写入自动校验并加载 `scripts/pitfall_engine.py`（默认项目级 `PITFALLS.yml` P1，写全局/P0 须用户显式确认）；`scripts/pm_os_update.py` 采用 `_safe_extract_tar`（防路径穿越/链接攻击）、支持 `--tag`/`--sha256` 校验、覆盖前自动备份与 `--rollback` 回滚；`hooks/memory_sync.py` 与 `hooks/update_check.py` 维持 24h 非阻塞同步。
-7. **需求体检留痕 + 范围锁加固 + Quick 出口 + 多格式学习诊断**：`meta.accepted_risks` 双端标注风险；`change_scope_guard.py` 过滤 `.env`/密钥文件、将丢失 `data-uc` 与越界自动恢复明确判非零状态、提供 `rollback --dry-run` 与 `prune` 清理；`build_handoff.py` 支持 `--strict` 非零阻断与 `--quick-prd` 无 Spec Quick 档出口；`doc_ingest.py` 零依赖解析多格式旧资料并产出 5 板块诊断报告。
+7. **需求体检留痕 + 范围锁加固 + Quick 出口 + 多格式学习诊断**：`meta.accepted_risks` 双端标注风险；`change_scope_guard.py` 过滤 `.env`/密钥文件、对丢失 `data-uc` 与越界改动只读报告并返回非零、提供 `rollback --dry-run` 与 `prune` 清理；`build_handoff.py` 支持 `--strict` 非零阻断与 `--quick-prd` 无 Spec Quick 档出口；`doc_ingest.py` 零依赖解析多格式旧资料并产出 5 板块诊断报告。
 
 ---
 
@@ -58,7 +58,7 @@ flowchart TD
 8. `skills/pm-handoff/scripts/build_handoff.py`：从 Spec-IR 自动核查交付物齐套性、`目录洁净`（拦截临时脚本与空 `backend/` 目录）并编译《研发与测试交接说明》。
 9. `scripts/pm_os_update.py`：零依赖 GitHub 版本比对与跨端自升级引擎（同步更新 Antigravity 插件、Claude Code Marketplace/Cache、`installed_plugins.json` 与 8 类 IDE Skills 目录）。
 10. `scripts/pitfall_engine.py`：自动避坑指南引擎，管理全局 `~/.pm-os/pitfalls.yml` 与项目 `PITFALLS.yml`，支持去重强化、阶段摘要注入与动态正则/文本门禁扫描。
-11. `skills/pm-change/scripts/change_scope_guard.py` & `skills/pm-domain-learn/scripts/doc_ingest.py`：改前快照与白名单防误伤校验（含一键回滚与 Spec/PRD/TS 同源校验）；零依赖解析 Word/Excel/PPT/XMind/PDF 并生成 5 板块《资料学习与缺陷诊断报告》。
+11. `skills/pm-change/scripts/change_scope_guard.py` & `skills/pm-domain-learn/scripts/doc_ingest.py`：改前快照与白名单防误伤校验（含指定文件恢复与 Spec/PRD/TS 同源校验）；零依赖解析 Word/Excel/PPT/XMind/PDF 并生成 5 板块《资料学习与缺陷诊断报告》。
 
 ### CI 质量防线与发版同步铁律
 - 每次提交自动执行：`bash -n install.sh`、真实临时目录安装卸载验证、PowerShell AST 语法校验、全仓 YAML 严格解析（含无 PyYAML 零依赖测试）、JSON 清单与共享文件（含 `react-kit/` 全组件）SHA256 一致性校验、13 Commands + 6 只读 Agent + 16 Skills 引用完整性校验、文档版本/计数一致性校验（`VERSION`、`README.md`、`docs/ARCHITECTURE.md`、`docs/USER-GUIDE.md`），以及全部核心引擎与 3 个 Hooks 回归测试。
@@ -71,3 +71,30 @@ flowchart TD
 1. **新增行业知识库**：参照 `skills/pm-prd/references/domains/_TEMPLATE.yml` 新增 `.yml`，在 `DOMAIN-REGISTRY.yml` 注册，并运行 `domain_match.py` 验证命中。
 2. **新增可执行行业红线**：在 `skills/pm-prd/references/domain-assertions.yml` 追加规则，立即被 `spec_lint.py` 与 `hooks/prd_guard.py` 自动执行。
 3. **修改后同步本机环境**：运行 `bash install.sh --all`（可选加 `--auto-update`），或执行 `python3 scripts/pm_os_update.py --enable-auto` 开启 24h 自动跟版。
+
+## 3.7 工作流裁剪边界
+
+route_task.py 给出入口建议，分档仍由 Quick 风险校验与规格检查约束。spec_diff.py 的 pm_review 汇总可沿用与待确认的需求，关联用例变化使原确认失效。spec_lint.py 检查判断节点缺项、条件重复、无条件旁路及同状态同触发同条件的目标冲突。自然语言是否穷尽或逻辑等价仍由评审人判断。
+
+增量验收由 build_handoff.py 生成并在严格交接时重算。仅比较同一需求下显式指定的全量基线，重新核对两阶段报告与原始证据。忽略版本号和异常提示后规格必须相同，原型只剔除可逐字重建的编译载荷，按 case_id 比对完整测试定义。复用行保存来源版本、实际结果、证据相对路径和内容摘要。历史版本必须保留。测试、依赖与构建目录不参与源码差异判断。
+
+## 3.7 多需求工作目录
+
+编译与交接共用 `feature_root`，以 `pm-os-features/<meta.id>/<meta.version>/` 作为单需求根目录。编译完成后保存源规格副本，交接时按字节核对原始规格。提取存量基线时指定版本目录，多份候选规格不再按修改时间猜测。旧路径保留给单需求。
+
+## 3.5 需求追溯和流程校验
+
+`meta.requirements[].uc_refs` 关联用例，页面从 `ui_target` 推导。PRD 展示来源和确认人，测试 JSON 通过 `requirement_ids` 反查需求。交接按 case_id 合并本轮测试编号、浏览器验收结论和证据路径。关联变更取两版引用的并集。
+
+流程校验沿 next 与 branches.to 正向检查可达性，反向检查是否存在出口。它不推断条件是否互斥或真实可满足。排除项按页面 ID 匹配，未结构化的业务语义由 PM 确认。
+
+## 3.4.3 交接结果的判定
+
+`build_handoff.py --strict` 使用相邻技能 pm-prd 的校验器和测试集编译器。缺少该技能时停止。规格指纹取文件 SHA256 的前 12 位。红队记录绑定规格与报告，验收记录另绑定原型前端源码。修改任一输入后应复查对应阶段。报告和验收记录各保留一个当期版本，历史版本按需求归档。
+
+1. `--template redteam` 和 `--template demo` 仅向标准输出写待填 JSON。交接工具不代替人作通过决定。
+2. 报告的独立结论行、JSON 状态、未关闭 P0 数必须一致。验收清单覆盖所有 P0 和必做需求关联用例的正常及异常分支，每个 case_id 绑定独立证据路径，拒绝重复、缺项、跳过和证据路径越界。核对测试集时重新编译预期 JSON。
+3. JS、TS、HTML、Vue 和样式等源文件参与原型指纹，测试目录和构建缓存除外。工具检查证据路径与非空文件，不判断截图内容或外部审批真伪。后端、模型评测及发布签核仍需独立验证。
+4. `verify` 没有写操作，旧参数 `--auto-restore-stray` 仅提示已停用。越界返回 1。恢复按明确快照 ID 和相对路径执行，先创建恢复前快照，保留新增文件。
+
+本地测试包括 `python3 tests/run_regression.py` 及 `python3 -m unittest discover -s tests -p "test_release_*.py"`。

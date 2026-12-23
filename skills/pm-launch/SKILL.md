@@ -9,7 +9,7 @@ description: 上线发布与运营复盘（GTM 发布协同清单、应用商店
 
 ## 0. 启动检查与输入
 
-- 开工读取 `docs/06-handoff/研发交接说明-*.md`、`docs/02-prd/*.spec.yaml`、`docs/05-demo/Demo验收报告-*.md`；缺失时明确列为发布阻断项，不得臆造。
+- 读取当期严格交接说明，草稿或过期结果不可用于发布。Standard / Deep 同时核对当期 Spec、红队和 Demo 记录。低风险 Quick 核对一页纸 PRD 和实际回归记录，若无原型则免 Demo。缺失应有证据时标明阻断项。
 - 先运行 `<PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --brief` 并读取 `docs/99-memory/MEMORY.md`；发布完成/复盘结论增量写回 `docs/99-memory/MEMORY.md` 与当日 `daily/<YYYY-MM-DD>.md`。
 - **范围边界**：本技能不重新设计需求，不代替 `pm-change` 改状态机。发现新需求先走意图裁判、范围锁与三方同步，再回到发布门禁。
 - 默认产出目录：`docs/07-launch/`；模板：`assets/launch-review-template.md`，结构化检查单：`references/launch-readiness-checklist.yml`。

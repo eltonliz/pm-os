@@ -1,4 +1,20 @@
 meta:
+  requirements:
+    - id: "REQ-001"
+      title: "退款同步扣回积分与逆分账"
+      source: "示例业务访谈"
+      confirmed_by: "示例产品负责人"
+      uc_refs: [UC-001, UC-002]
+    - id: "REQ-002"
+      title: "订单支付与积分发放"
+      source: "示例业务访谈"
+      confirmed_by: "示例产品负责人"
+      uc_refs: [UC-003]
+    - id: "REQ-003"
+      title: "异常退款补偿与大额独立审批"
+      source: "示例业务访谈"
+      confirmed_by: "示例产品负责人"
+      uc_refs: [UC-005, UC-006]
   id: "SPEC-ORD-REFUND-POINTS-001"
   title: "电商订单退款与积分/分账逆向联动系统"
   version: "v1.0"
@@ -443,11 +459,11 @@ decision_matrices:
 business_rules:
   - id: "BR-001"
     title: "实付积分发放规则"
-    formula_or_constraint: "发放积分 = floor(pay_amount_fen / 100)，剔除运费与平台满减券"
+    formula_or_constraint: "原计分金额分为剔除运费与券抵扣后的商品实付金额分，发放积分 = floor(原计分金额分 / 100)"
     severity: "P0"
   - id: "BR-002"
     title: "部分退款积分扣回与负分兜底规则"
-    formula_or_constraint: "扣回积分 = ceil(原发放积分 × 本次退款分 / 原实付分)；可用积分不足时记负分并冻结兑换，成长值跌破阈值先进入 7 天降级预警态"
+    formula_or_constraint: "本次扣回积分 = max(0, min(原发放积分, ceil(原发放积分 × 累计成功退款计分金额分 / 原计分金额分)) - 已扣回积分)；可用积分不足时记负分并冻结兑换，成长值跌破阈值先进入 7 天降级预警态"
     severity: "P0"
   - id: "BR-003"
     title: "资金与积分对账三数一致"
@@ -468,15 +484,23 @@ use_cases:
       - "渠道退款成功且仍有剩余实付金额时推进至 partial_refunded；渠道退款成功且累计已退满实付金额时推进至 refunded，并触发 EVT-002 完成积分扣回与 DM-001 逆分账"
     exceptions:
       - category: "data"
+        error_code: "ERR_REFUND_LIMIT"
+        user_message: "请输入大于零且不超过剩余可退金额的数值"
         scenario: "退款金额 <= 0 或大于剩余可退金额"
         handling: "后端拦截并返回明确人话错误提示，不写入退款单"
       - category: "concurrency"
+        error_code: "ERR_REFUND_REPEAT"
+        user_message: "退款已受理，请查看退款进度"
         scenario: "用户双击或双端并发提交退款 / 支付渠道重复回调"
         handling: "通过 refund_req_no 幂等键 + ENT_ORDER.version 乐观锁拦截重复操作"
       - category: "permission"
+        error_code: "ERR_ORDER_ACCESS"
+        user_message: "无权操作该订单"
         scenario: "篡改 order_id 试图操作他人订单（IDOR）"
         handling: "强制校验 order.user_id == session.user_id，越权直接拒绝并记审计日志"
       - category: "boundary"
+        error_code: "WARN_POINTS_DEBT"
+        user_message: "积分已扣回，补足欠分后可恢复兑换"
         scenario: "用户已花光积分导致余额不足以扣回"
         handling: "按 BR-002 记负分并冻结积分兑换，不阻断正常退款"
     postconditions: ["订单状态迁移并更新 refunded_amount_fen 与 ENT_REFUND_ORDER.refund_status", "写入负向 ENT_POINTS_LEDGER 流水并更新 ENT_MEMBER_ACCOUNT 成长值"]
@@ -496,12 +520,18 @@ use_cases:
       - "审批通过后自动核销 ENT_MERCHANT_DEBT 并更新对账状态"
     exceptions:
       - category: "data"
+        error_code: "ERR_SPLIT_PENDING"
+        user_message: "渠道流水尚未同步，请稍后重新核对"
         scenario: "关联渠道流水尚未入库导致对账缺失"
         handling: "标记为待拉取渠道账单，禁止强行平账"
       - category: "concurrency"
+        error_code: "ERR_SPLIT_RETRY"
+        user_message: "补偿正在处理，请刷新查看结果"
         scenario: "两名财务同时点击补偿重试"
         handling: "基于 biz_event_id 分布式锁确保仅执行一次扣回"
       - category: "permission"
+        error_code: "ERR_SPLIT_SELF"
+        user_message: "请交由其他授权复核人审批"
         scenario: "财务专员尝试自审超过 1 万元的调账单"
         handling: "强制拦截，要求不同操作员（ROLE_FINANCE_AUDITOR）复核"
     postconditions: ["差错单闭环并记录操作审计日志"]
@@ -522,12 +552,18 @@ use_cases:
       - "确认收货满 7 天售后期后订单进入 completed；剩余商品确认收货满 7 天售后期同样完成最终分账"
     exceptions:
       - category: "data"
+        error_code: "ERR_PAY_MISMATCH"
+        user_message: "支付金额核对失败，请联系客户服务"
         scenario: "支付回调金额与订单实付金额不一致"
         handling: "拒绝推进订单状态，保持 pending_pay 并记录风控异常供人工复核"
       - category: "concurrency"
+        error_code: "ERR_ORDER_REPEAT"
+        user_message: "订单已受理，请勿重复提交"
         scenario: "支付渠道重复回调或用户连点提交订单"
         handling: "基于 out_trade_no 幂等键拦截重复建单与重复支付回调"
       - category: "permission"
+        error_code: "ERR_ORDER_OWNER"
+        user_message: "无权访问该订单"
         scenario: "篡改 user_id 查看或操作他人订单"
         handling: "强制校验 order.user_id == session.user_id，越权直接拒绝并记审计日志"
     postconditions: ["ENT_ORDER 与 ENT_ORDER_ITEM 落库并进入平台交易主流程", "按 EVT-001 写入 ENT_POINTS_LEDGER 并更新 ENT_MEMBER_ACCOUNT"]
@@ -567,12 +603,18 @@ use_cases:
       - "渠道明确返回退款失败且此前无部分退款时回滚到 paid，渠道明确返回退款失败且已有部分退款时回滚到 partial_refunded"
     exceptions:
       - category: "data"
+        error_code: "ERR_CHANNEL_MISSING"
+        user_message: "缺少渠道流水，请先核实退款进度"
         scenario: "退款单关联的渠道流水缺失"
         handling: "标记待补单并转财务人工查单，不直接改状态"
       - category: "concurrency"
+        error_code: "ERR_TICKET_CLAIMED"
+        user_message: "工单已被领取，请刷新工单列表"
         scenario: "两名客服同时领取同一异常退款单"
         handling: "基于 refund_req_no 工单锁确保只有一人可操作"
       - category: "permission"
+        error_code: "ERR_ADJUST_DENIED"
+        user_message: "请将调账申请转交财务处理"
         scenario: "客服尝试直接执行资金调账"
         handling: "权限拦截并要求转交 ROLE_FINANCE_AUDITOR 审批"
     postconditions: ["异常退款单有跟踪结论并通知用户", "ENT_MERCHANT_DEBT 账单状态与核销结果可追溯"]
@@ -593,12 +635,18 @@ use_cases:
       - "驳回时记录审批意见并通知 ROLE_FINANCE_OP 补充材料"
     exceptions:
       - category: "data"
+        error_code: "ERR_DEBT_AMOUNT"
+        user_message: "凭证金额与账单不符，请核实后重提"
         scenario: "提交的调账凭证与欠款账单金额不一致"
         handling: "阻断审批并要求重新对账，不生成账务凭证"
       - category: "concurrency"
+        error_code: "ERR_APPROVAL_STALE"
+        user_message: "该调账单已处理，请刷新查看结果"
         scenario: "两名复核主管并发审批同一调账单"
         handling: "基于调账任务版本号乐观锁确保只产生一次审批结果"
       - category: "permission"
+        error_code: "ERR_APPROVAL_SELF"
+        user_message: "请交由独立复核人审批"
         scenario: "财务专员尝试自审大额调账单"
         handling: "强制三权分离拦截，审批人必须为 ROLE_FINANCE_AUDITOR 且非提交人"
     postconditions: ["大额调账审批留痕且 ENT_MERCHANT_DEBT 状态更新", "审批结果通知财务专员与客诉工单"]
@@ -831,10 +879,11 @@ metrics_catalog:
 
 algorithms:
   - id: "ALG-001"
+    uc_refs: ["UC-001", "UC-002"]
     name: "可退金额与积分逆向分摊算法"
-    inputs: ["实付金额分", "已退金额分", "不可退运费分", "已发积分"]
-    formula: "可退上限 = 实付金额分 - 已退金额分 - 不可退运费分；应扣回积分 = ceil(已发积分 × 本次退款金额分 / 原实付金额分)"
-    edge_cases: "积分余额不足时按 BR-002 记负分并冻结积分兑换"
+    inputs: ["实付金额分", "已退金额分", "不可退运费分", "原发放积分", "原计分金额分", "累计成功退款计分金额分", "已扣回积分"]
+    formula: "可退上限 = 实付金额分 - 已退金额分 - 不可退运费分；本次扣回积分 = max(0, min(原发放积分, ceil(原发放积分 × 累计成功退款计分金额分 / 原计分金额分)) - 已扣回积分)"
+    edge_cases: "原计分金额为零时扣零分。沿用原订单的运费、优惠分摊口径，按退款单号去重，仅成功退款计入累计值。订单维度原子更新扣回流水和累计值，失败重试按差额补扣，积分不足按 BR-002 记负分并冻结兑换。实付 200 分钱发 2 积分，无运费和优惠，连续三次各退 40 分钱分别扣 1、0、1 积分。"
 
 accounting_rules:
   - scene: "售后退款成功"

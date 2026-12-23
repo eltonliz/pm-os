@@ -12,6 +12,7 @@ PM-OS Spec Engine — 确定性 Spec IR 静态校验器（图论 + 引用完整�
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import re
 import sys
@@ -68,7 +69,7 @@ def _scan_user_pitfalls(text: str, stage: str, target_kind: str, spec_path: Path
 PLACEHOLDER_RE = re.compile(r"\b(?:TODO|TBD|FIXME)\b|待补充|待完善|详见独立产物|详见单独文件")
 MONEY_FIELD_RE = re.compile(r"(?:amount|price|fee|balance|cost|money|yuan|fen|金额|余额|费用|单价|实付|退款额)", re.IGNORECASE)
 FLOAT_TYPE_RE = re.compile(r"^(?:float|double|number|float32|float64)(?:\s*\(.*\))?$", re.IGNORECASE)
-IGNORE_PROTO_DIRS = {"node_modules", "dist", "build", ".git", ".next", "__pycache__"}
+IGNORE_PROTO_DIRS = {"node_modules", "tests", "test-results", "playwright-report", ".pm-os-snapshots", "dist", "build", ".git", ".next", "__pycache__"}
 
 
 def walk_strings(obj: Any, path: str = "") -> List[Tuple[str, str]]:
@@ -122,6 +123,30 @@ class LintReport:
     @property
     def p1_count(self) -> int:
         return sum(1 for f in self.findings if f["severity"] == "P1")
+
+
+WRITE_ACCESS = {"write", "write_high_risk", "mutate", "delete", "execute", "read_write"}
+RISK_TERM = re.compile(
+    r"退款|退费|支付|分账|清结算|结算|资金|提现|扣款|余额变动|积分|库存|出入库|多租户|跨租户|租户权限|"
+    r"(?:AI|智能体|Agent).{0,12}(?:写入|写操作|执行|代办|外发|删除)|高危写|"
+    r"(?<![a-z])(?:refund|payment|payout|settlement|inventory|stock|points|multi[_ -]?tenant|tenant_id|write_high_risk)(?![a-z])",
+    re.I,
+)
+
+
+def quick_risk(text: str) -> str:
+    # 只消除紧邻明确否定词的风险项，保留同一句中的其他操作。
+    for hit in RISK_TERM.finditer(text):
+        if not re.search(r"(?:不改|不做|不涉及|不调整|不修改|不含|排除)[：: ]*$", text[:hit.start()]):
+            return hit.group()
+    return ""
+
+
+def _write_tools(spec: Dict[str, Any]) -> List[Dict[str, Any]]:
+    ai = spec.get("ai_spec")
+    tools = ai.get("agent_tools") if isinstance(ai, dict) else None
+    return [t for t in (tools if isinstance(tools, list) else []) if isinstance(t, dict)
+            and str(t.get("access") or "").strip().lower() in WRITE_ACCESS]
 
 
 def check_schema_structure(spec: Dict[str, Any], report: LintReport) -> None:
@@ -230,6 +255,12 @@ def check_schema_structure(spec: Dict[str, Any], report: LintReport) -> None:
             report.add("SPEC-SCHEMA-11", "P0", f"use_cases[{idx}].role_refs", "用例 role_refs 必须为角色 ID 列表")
 
     tier = str(meta.get("tier") or "standard").lower()
+    if tier == "quick":
+        active = {k: v for k, v in spec.items() if k != "meta"}
+        active["meta"] = {k: meta.get(k) for k in ("title", "domains", "objective", "user_custom_features", "requirements")}
+        risk = "AI 写操作" if _write_tools(spec) else quick_risk(json.dumps(active, ensure_ascii=False))
+        if risk:
+            report.add("TIER-RISK-01", "P0", "meta.tier", f"涉及{risk}，至少按 Standard 建模和复审")
     if tier in ("standard", "deep"):
         missing_core = [
             sec for sec in ("entities", "use_cases", "business_rules")
@@ -342,6 +373,7 @@ def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
         adj: Dict[str, List[Dict[str, Any]]] = {sid: [] for sid in state_map}
         rev_adj: Dict[str, Set[str]] = {sid: set() for sid in state_map}
         transitions = sm.get("transitions") or []
+        destinations = {}
         for idx, tr in enumerate(transitions):
             if not isinstance(tr, dict):
                 continue
@@ -355,6 +387,10 @@ def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
                 continue
             if not str(tr.get("guard") or "").strip():
                 report.add("SM-GUARD-01", "P1", f"{loc}.transitions[{idx}]", f"转换 {src}→{dst} 缺少前置条件 guard")
+            trigger = str(tr.get("trigger") or "").strip()
+            guard = " ".join(str(tr.get("guard") or "").split())
+            if trigger and destinations.setdefault((src, trigger, guard), dst) != dst:
+                report.add("SM-CONFLICT", "P0", f"{loc}.transitions[{idx}]", f"{src} 相同触发和条件指向不同状态")
             adj[src].append(tr)
             rev_adj[dst].add(src)
 
@@ -449,13 +485,109 @@ def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
                     )
 
 
+def _check_scope(spec: Dict[str, Any], pages: Set[str], report: LintReport) -> None:
+    meta = spec["meta"]
+    for key in ("requirements", "user_custom_features", "excluded_standard_modules"):
+        if key in meta and not isinstance(meta[key], list):
+            report.add("REQ-FORMAT", "P0", f"meta.{key}", "必须使用列表")
+            return
+    ucs = {u["id"]: u for u in spec.get("use_cases") or [] if isinstance(u, dict) and isinstance(u.get("id"), str)}
+    for algo in spec.get("algorithms") or []:
+        if isinstance(algo, dict) and "uc_refs" in algo:
+            refs = algo["uc_refs"]
+            if not isinstance(refs, list) or not refs or any(not isinstance(r, str) or r not in ucs for r in refs):
+                report.add("REQ-REF", "P0", str(algo.get("id")), "算法 uc_refs 必须引用有效用例")
+    active = pages.copy()
+    for u in ucs.values():
+        active.update((str(u.get("page_id") or ""), str(u.get("ui_target") or "").split("#")[0]))
+    for flow in spec.get("business_flows") or []:
+        if isinstance(flow, dict):
+            active.update(str(s.get("page") or "") for s in flow.get("steps") or [] if isinstance(s, dict))
+    for pid in meta.get("excluded_standard_modules", []):
+        if str(pid).strip() and str(pid).strip() in active:
+            report.add("SCOPE-CONFLICT", "P0", "meta.excluded_standard_modules", f"已排除页面 {pid} 仍在页面总账、用例或流程中，请确认范围")
+    seen, titles = set(), set()
+    for i, req in enumerate(meta.get("requirements", [])):
+        loc = f"meta.requirements[{i}]"
+        if not isinstance(req, dict) or not all(isinstance(req.get(k), str) and req[k].strip()
+                                                for k in ("id", "title", "source", "confirmed_by")):
+            report.add("REQ-FORMAT", "P0", loc, "必做需求缺少编号、标题、来源或确认人")
+            continue
+        rid = req["id"].strip()
+        if rid in seen or not re.fullmatch(r"REQ-[A-Za-z0-9_-]+", rid):
+            report.add("REQ-ID", "P0", loc, f"需求编号重复或格式错误 {rid}")
+        seen.add(rid)
+        titles.add(req["title"].strip())
+        refs = req.get("uc_refs")
+        if not isinstance(refs, list) or not refs or not all(isinstance(r, str) for r in refs) or len(set(refs)) != len(refs):
+            report.add("REQ-REF", "P0", loc, f"{rid} 需要不重复的用例编号列表")
+            continue
+        for uid in refs:
+            uc = ucs.get(uid, {})
+            target = str(uc.get("ui_target") or "")
+            if not re.fullmatch(r"[^#\s]+#[^#\s]+", target) or target.split("#")[0] not in pages:
+                report.add("REQ-REF", "P0", loc, f"{rid} 引用的 {uid} 不存在或缺少已登记的页面锚点")
+    for title in meta.get("user_custom_features", []):
+        if str(title).strip() not in titles:
+            report.add("REQ-MISSING", "P0", "meta.user_custom_features", f"定制需求「{title}」尚未关联同名 requirements 与验收用例")
+
+
+def _check_paths(steps: List[dict], fid: str, report: LintReport) -> None:
+    nodes = {str(s.get("id") or "").strip(): s for s in steps}
+    starts = {k for k, s in nodes.items() if s.get("kind") == "start"}
+    if not starts or "" in nodes or len(nodes) != len(steps):
+        report.add("FLOW-NODES", "P0", fid, "流程须有 start 入口，步骤编号须非空且唯一")
+        return
+    edges = {k: set() for k in nodes}
+    reverse = {k: set() for k in nodes}
+    exits = set()
+    for key, step in nodes.items():
+        if not all(isinstance(step.get(field, []), list) for field in ("next", "branches")):
+            report.add("FLOW-NODES", "P0", f"{fid}.{key}", "next 和 branches 必须是列表")
+            continue
+        branches = step.get("branches", [])
+        if step.get("kind") == "decision":
+            conditions = [b.get("condition") if isinstance(b, dict) else None for b in branches]
+            labels = [" ".join(c.split()) if isinstance(c, str) else "" for c in conditions]
+            if len(labels) < 2 or "" in labels or step.get("next"):
+                report.add("FLOW-CONDITION", "P0", f"{fid}.{key}", "判断节点需至少两个有条件的分支，不能另设无条件 next")
+            if len(set(labels)) != len(labels):
+                report.add("FLOW-CONFLICT", "P0", f"{fid}.{key}", "同一判断节点的分支条件重复")
+        targets = list(step.get("next") or [])
+        targets.extend(b.get("to") if isinstance(b, dict) else None for b in step.get("branches") or [])
+        for dest in targets:
+            dst = str(dest or "").strip()
+            if dst in nodes:
+                edges[key].add(dst)
+                reverse[dst].add(key)
+            elif not dst:
+                report.add("FLOW-NODES", "P0", f"{fid}.{key}", "连线缺少目标")
+        if not targets and (step.get("kind") in ("end", "exception") or
+                            (step.get("kind") == "handoff" and str(step.get("owner") or "").strip())):
+            exits.add(key)
+
+    def reachable(seeds, graph):
+        visited, stack = set(seeds), list(seeds)
+        while stack:
+            for nxt in graph[stack.pop()] - visited:
+                visited.add(nxt)
+                stack.append(nxt)
+        return visited
+
+    reached = reachable(starts, edges)
+    for key in sorted(nodes.keys() - reached):
+        report.add("FLOW-UNREACHABLE", "P0", f"{fid}.{key}", "从入口无法到达该步骤")
+    for key in sorted(reached - reachable(exits, reverse)):
+        report.add("FLOW-NO-EXIT", "P0", f"{fid}.{key}", "无法结束，请补充终点、异常出口或有 owner 的人工接管")
+
+
 def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> None:
     raw_tier = str((spec.get("meta") or {}).get("tier") or "Standard")
     tier = raw_tier.lower()
     if tier not in ("quick", "standard", "deep"):
         report.add(
             "META-TIER-01",
-            "P1",
+            "P0",
             "meta.tier",
             f"meta.tier 值 '{raw_tier}' 不在合法枚举 Quick / Standard / Deep 内",
             "请设置为 Quick、Standard 或 Deep。",
@@ -471,6 +603,8 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
         for pg in (grp.get("pages") or [])
         if isinstance(pg, dict) and pg.get("id")
     }
+
+    _check_scope(spec, ledger_page_ids, report)
 
     # 0. 实体幂等键与字段一致性和父子关系校验
     ent_ids = {str(e.get("id")) for e in (spec.get("entities") or []) if isinstance(e, dict) and e.get("id")}
@@ -554,7 +688,7 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
         prio = str(uc.get("priority") or "P1").upper()
 
         role_ref = uc.get("role")
-        if role_ref and role_ref not in role_ids:
+        if role_ref and str(role_ref) not in role_ids:
             report.add("UC-REF-01", "P0", loc, f"用例引用了未定义角色：{role_ref}")
         for rr in uc.get("role_refs") or []:
             if rr and str(rr) not in role_ids:
@@ -567,8 +701,20 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
                 report.add("UC-REF-03", "P0", loc, f"用例引用了未定义事件：{ev}")
 
         if prio == "P0":
-            excs = uc.get("exceptions") or []
+            excs = uc["exceptions"] if isinstance(uc.get("exceptions"), list) else []
             cats = {str(e.get("category") or "").lower() for e in excs if isinstance(e, dict) and e.get("category")}
+            if tier != "quick":
+                if not isinstance(role_ref, str) or not role_ref.strip():
+                    report.add("UC-CONTENT", "P0", loc, "缺少执行角色 role")
+                for field in ("steps", "postconditions"):
+                    values = uc.get(field)
+                    if not isinstance(values, list) or not values or not all(isinstance(v, str) and v.strip() for v in values):
+                        report.add("UC-CONTENT", "P0", loc, f"{field} 须提供非空的操作或结果列表")
+                for i, ex in enumerate(excs):
+                    missing = [k for k in ("category", "scenario", "handling", "error_code", "user_message")
+                               if not isinstance(ex, dict) or not isinstance(ex.get(k), str) or not ex[k].strip()]
+                    if missing:
+                        report.add("UC-EXC-02", "P0", f"{loc}.exceptions[{i}]", f"异常缺少 {', '.join(missing)}")
             min_cats = 1 if tier == "quick" else 3
             if len(cats) < min_cats:
                 report.add(
@@ -587,6 +733,8 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
                     "补充 ui_target（例如 OrderDetailPage#btn-refund）。",
                 )
         uc_page_id = str(uc.get("page_id") or str(uc.get("ui_target") or "").split("#", 1)[0]).strip()
+        if uc.get("page_id") and "#" in str(uc.get("ui_target")) and str(uc["ui_target"]).split("#")[0] != uc_page_id:
+            report.add("UC-PAGE-01", "P0", loc, "page_id 与 ui_target 指向不同页面")
         if ledger_page_ids and uc_page_id and uc_page_id not in ledger_page_ids:
             report.add(
                 "UC-PAGE-01",
@@ -677,6 +825,7 @@ def _find_money_entities(entities: List[Dict[str, Any]]) -> List[Dict[str, Any]]
 
 def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> Tuple[List[str], Dict[str, str], List[str]]:
     if not ASSERTIONS_FILE.exists():
+        report.add("DOM-MISSING", "P0", "references", "找不到行业断言库，无法校验")
         return [], {}, []
     cfg = loads_yaml(ASSERTIONS_FILE.read_text(encoding="utf-8")) or {}
     assertions = cfg.get("assertions") or []
@@ -686,10 +835,14 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> Tuple[L
     declared_domains = {str(d).lower() for d in (meta.get("domains") or [])}
     product_type = str(meta.get("product_type") or "standard").lower()
     is_ai_product = product_type == "ai" or bool(spec.get("ai_spec")) or "ai_product" in declared_domains
-    waived_map: Dict[str, str] = {}
-    for w in (meta.get("waived_assertions") or []):
-        if isinstance(w, dict) and w.get("id") and str(w.get("reason") or "").strip():
-            waived_map[str(w["id"]).strip()] = str(w["reason"]).strip()
+    waived_map = _waiver_map(spec)
+    requested = meta.get("waived_assertions") or []
+    if not isinstance(requested, list) or len(waived_map) != len(requested):
+        report.add("WAIVER-01", "P0", "meta.waived_assertions", "豁免列表格式错误、内容缺失、编号重复或已过期")
+    known = {str(a["id"]) for a in assertions if isinstance(a, dict) and a.get("id")}
+    for rid in waived_map:
+        if rid not in known and not re.fullmatch(r"CLOSURE-0[1-6]|FLOW-CLOSURE-0[12]", rid):
+            report.add("WAIVER-01", "P0", "meta.waived_assertions", f"无法识别豁免编号 {rid}")
 
     triggered: List[str] = []
     triggered_reasons: Dict[str, str] = {}
@@ -700,6 +853,8 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> Tuple[L
             continue
         rid = str(rule["id"])
         sev = str(rule.get("severity") or "P0")
+        if rid in waived_map and sev == "P0":
+            report.add("WAIVER-02", "P0", "meta.waived_assertions", f"{rid} 为不可豁免的行业 P0 红线")
         kws = [str(k) for k in (rule.get("trigger_keywords") or [])]
         sec_kws = [str(k) for k in (rule.get("secondary_keywords") or [])]
         rule_domain = str(rule.get("domain", "")).lower()
@@ -720,7 +875,7 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> Tuple[L
         reason_parts: List[str] = []
         if matched_primary:
             reason_parts.append(f"命中词:{matched_primary[0]}")
-        elif is_ai_product and rid in ("DOM-AI-01", "DOM-AI-02", "DOM-AI-05"):
+        elif is_ai_product and (rid in ("DOM-AI-01", "DOM-AI-02", "DOM-AI-05") or (rid == "DOM-AI-04" and _write_tools(spec))):
             primary_hit = True
             reason_parts.append("AI产品上下文")
 
@@ -731,7 +886,7 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> Tuple[L
         if not (primary_hit and secondary_hit):
             continue
 
-        if rid in waived_map:
+        if rid in waived_map and sev != "P0":
             waived_used.append(f"{rid}({waived_map[rid]})")
             continue
 
@@ -869,16 +1024,12 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> Tuple[L
         elif ctype == "require_ai_tool_human_confirm":
             ai_spec = spec.get("ai_spec") if isinstance(spec.get("ai_spec"), dict) else {}
             tools = ai_spec.get("agent_tools") or []
-            write_tools = [
-                t for t in tools
-                if isinstance(t, dict)
-                and str(t.get("access") or "").lower() in ("write", "write_high_risk", "mutate", "delete", "execute", "read_write")
-            ]
+            write_tools = _write_tools(spec)
             if not tools:
                 report.add(rid, sev, "ai_spec.agent_tools", rule["description"], rule.get("fix_hint", ""))
             elif write_tools:
                 missing_confirm = any(t.get("require_human_confirm") is not True for t in write_tools)
-                missing_steps = any(not t.get("max_steps") for t in write_tools)
+                missing_steps = any(type(t.get("max_steps")) is not int or t["max_steps"] <= 0 for t in write_tools)
                 if missing_confirm or missing_steps:
                     report.add(rid, sev, "ai_spec.agent_tools", rule["description"], rule.get("fix_hint", ""))
 
@@ -1199,12 +1350,24 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
     return {"p0_total": len(p0_ucs), "covered": len(p0_ucs) - len(missing), "missing": missing, "coverage_pct": round(cov, 1), "dir_exists": True}
 
 
-def _closure_waiver_map(spec: Dict[str, Any]) -> Dict[str, str]:
+def _waiver_map(spec: Dict[str, Any]) -> Dict[str, str]:
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     waived: Dict[str, str] = {}
-    for w in meta.get("waived_assertions") or []:
-        if isinstance(w, dict) and w.get("id") and str(w.get("reason") or "").strip():
-            waived[str(w["id"]).strip()] = str(w["reason"]).strip()
+    requests = meta.get("waived_assertions") or []
+    if not isinstance(requests, list):
+        return waived
+    for w in requests:
+        if not isinstance(w, dict) or not all(
+            isinstance(w.get(k), str) and w[k].strip()
+            for k in ("id", "reason", "scope", "owner", "compensation", "approval")
+        ):
+            continue
+        try:
+            if dt.date.fromisoformat(str(w.get("expires_on"))) < dt.date.today():
+                continue
+        except ValueError:
+            continue
+        waived[w["id"].strip()] = w["reason"].strip()
     return waived
 
 
@@ -1299,7 +1462,7 @@ def check_business_closure(
     flows = [f for f in (spec.get("business_flows") or []) if isinstance(f, dict)]
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     tier = str(meta.get("tier") or "standard").strip().lower()
-    waived_map = _closure_waiver_map(spec)
+    waived_map = _waiver_map(spec)
     waived_used_here = report.stats.setdefault("waived_assertions", [])
 
     def add_closure(code: str, severity: str, location: str, message: str, hint: str = "") -> None:
@@ -1322,6 +1485,7 @@ def check_business_closure(
     for idx, fl in enumerate(flows):
         fid = str(fl.get("id") or f"FLOW-{idx + 1:03d}")
         steps = [s for s in (fl.get("steps") or []) if isinstance(s, dict)]
+        _check_paths(steps, fid, report)
         if len(steps) < 2:
             report.add(
                 "FLOW-CLOSURE-01",
@@ -1346,7 +1510,7 @@ def check_business_closure(
                     f"流程节点 {sid} 引用的页面 '{spage}' 不在 page_ledger 页面总账中，存在页面断链风险",
                     "将该页面补入 page_ledger 或修正 step.page 引用。",
                 )
-            for nxt in s.get("next") or []:
+            for nxt in (s["next"] if isinstance(s.get("next"), list) else []):
                 if str(nxt).strip() not in step_ids:
                     report.add(
                         "FLOW-CLOSURE-01",
@@ -1355,7 +1519,7 @@ def check_business_closure(
                         f"流程节点 {sid} 的下游目标 '{nxt}' 不存在，导致业务流程断链",
                         f"在 {fid}.steps 中补齐节点 '{nxt}' 或修正连线目标。",
                     )
-            for br in s.get("branches") or []:
+            for br in (s["branches"] if isinstance(s.get("branches"), list) else []):
                 if isinstance(br, dict):
                     has_branch_or_exc = True
                     bto = str(br.get("to") or "").strip()
@@ -1695,14 +1859,7 @@ def check_business_closure(
         str(rid).startswith("DOM-PAY-") or str(rid) in ("DOM-OMS-01", "DOM-ERP-01")
         for rid in triggered_domains
     )
-    matrix_waiver = any(
-        str(k) in ("CLOSURE-05", "DOM-PAY-03")
-        for k in waived_map
-    ) or any(
-        str(meta.get(k) or "").strip()
-        for k in ("decision_matrix_waiver", "matrix_waiver", "no_multi_state_matrix_reason")
-    )
-    if tier in ("standard", "deep") and risk_hit and not (spec.get("decision_matrices") or []) and not matrix_waiver:
+    if tier in ("standard", "deep") and risk_hit and not spec.get("decision_matrices"):
         add_closure(
             "CLOSURE-05",
             "P0",
@@ -1794,6 +1951,9 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
         return report
 
     check_schema_structure(spec, report)
+    if not isinstance(spec.get("meta"), dict):
+        report.stats["p0_errors"] = report.p0_count
+        return report
     check_placeholders_and_ids(spec, report)
     check_state_machines(spec, report)
     check_referential_integrity(spec, report)

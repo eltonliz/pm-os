@@ -153,13 +153,13 @@ def test_yaml_and_spec_negative_gates() -> None:
         mob_spec.write_text(
             "meta:\n  id: MOB-1\n  title: 轻记小程序\n  tier: Standard\n"
             "  systems:\n    - id: SYS_MP\n      name: 小程序\n      terminal: MINIPROGRAM\n"
-            "entities:\n  - id: ENT_NOTE\n    name: 记录\n"
-            "use_cases:\n  - id: UC-001\n    priority: P0\n    title: 记一笔\n    ui_target: home\n"
+            "roles:\n  - id: ROLE_USER\n    name: 用户\nentities:\n  - id: ENT_NOTE\n    name: 记录\n"
+            "use_cases:\n  - id: UC-001\n    priority: P0\n    title: 记一笔\n    role: ROLE_USER\n    postconditions: [记录已保存]\n    ui_target: home\n"
             "    steps:\n      - 创建 ENT_NOTE 记录并保存\n      - 查询 ENT_NOTE 列表并核对金额\n"
             "    exceptions:\n"
-            "      - category: data\n        scenario: 金额为空\n        user_message: 请输入金额\n        handling: 拦截\n"
-            "      - category: concurrency\n        scenario: 连点提交\n        user_message: 处理中\n        handling: 防重\n"
-            "      - category: permission\n        scenario: 未登录\n        user_message: 请先登录\n        handling: 拦截\n"
+            "      - category: data\n        error_code: ERR_DATA\n        scenario: 金额为空\n        user_message: 请输入金额\n        handling: 拦截\n"
+            "      - category: concurrency\n        error_code: ERR_CONCURRENCY\n        scenario: 连点提交\n        user_message: 处理中\n        handling: 防重\n"
+            "      - category: permission\n        error_code: ERR_PERMISSION\n        scenario: 未登录\n        user_message: 请先登录\n        handling: 拦截\n"
             "business_rules:\n  - id: BR-1\n    rule: 金额大于零\n"
             "page_ledger:\n"
             "  - l1: 首页\n    l2: 记账\n    pages:\n"
@@ -595,11 +595,11 @@ def test_p0_05_page_primary_key_and_same_source_bundle() -> None:
             "        default_state: 默认展示待处理退款\n        entry_from: []\n        uc_refs: [UC-001]\n"
             "use_cases:\n"
             "  - id: UC-001\n    title: 发起退款\n    priority: P0\n    role: ROLE_BUYER\n"
-            "    ui_target: refunds#btn-apply-refund\n    rules: [BR-1]\n"
+            "    ui_target: refunds#btn-apply-refund\n    steps: [提交退款申请]\n    postconditions: [退款申请已保存]\n    rules: [BR-1]\n"
             "    exceptions:\n"
-            "      - category: data\n        scenario: 金额为空\n        user_message: 请输入退款金额\n        handling: 拦截\n"
-            "      - category: concurrency\n        scenario: 连点提交\n        user_message: 处理中\n        handling: 防重\n"
-            "      - category: permission\n        scenario: 越权\n        user_message: 无权操作\n        handling: 拦截\n"
+            "      - category: data\n        error_code: ERR_DATA\n        scenario: 金额为空\n        user_message: 请输入退款金额\n        handling: 拦截\n"
+            "      - category: concurrency\n        error_code: ERR_CONCURRENCY\n        scenario: 连点提交\n        user_message: 处理中\n        handling: 防重\n"
+            "      - category: permission\n        error_code: ERR_PERMISSION\n        scenario: 越权\n        user_message: 无权操作\n        handling: 拦截\n"
             "business_rules:\n  - id: BR-1\n    formula_or_constraint: 退款金额不得超过可退余额\n"
             "business_flows:\n"
             "  - id: FLOW-PK-1\n    name: 退款主链\n    steps:\n"
@@ -1017,7 +1017,7 @@ def test_p0_08_spec_diff_full_blocks_and_baseline_extractors() -> None:
     expect_change(lambda t: t["meta"]["accepted_risks"][0].__setitem__("risk", "新风险"), "accepted_risk")
     expect_change(lambda t: t["business_rules"][0].__setitem__("rule", "新规则"), "business_rule", "HEAVY")
     expect_change(lambda t: t["state_machines"][0]["transitions"][0].__setitem__("side_effects", ["新副作用"]), "transition_side_effect", "HEAVY")
-    expect_change(lambda t: t["use_cases"][0].__setitem__("role_refs", ["R2"]), "use_case", "STANDARD")
+    expect_change(lambda t: t["use_cases"][0].__setitem__("role_refs", ["R2"]), "use_case", "HEAVY")
 
     # Non-dict cells must not crash the diff.
     bad_cells = copy.deepcopy(base)
@@ -1240,7 +1240,9 @@ def test_b2_01_closure_gates_and_waivers() -> None:
         r = lint_obj(s, "c01_missing")
         assert any(f["code"] == "CLOSURE-01" and f["location"] == "roles.ROLE_UNUSED" and f["severity"] == "P0" for f in r.findings), r.findings
         assert not any(f["code"] == "CLOSURE-01" and "ROLE_EXT" in f["location"] for f in r.findings), r.findings
-        s["meta"]["waived_assertions"] = [{"id": "CLOSURE-01", "reason": "线下人工承接，负责人已签字并约定下迭代接入"}]
+        approval = {"scope": "本期", "owner": "测试负责人", "approval": "TEST-1",
+                    "compensation": "人工复核", "expires_on": "2099-12-31"}
+        s["meta"]["waived_assertions"] = [{**approval, "id": "CLOSURE-01", "reason": "线下人工承接，负责人已签字并约定下迭代接入"}]
         r = lint_obj(s, "c01_waived")
         assert not any(f["code"] == "CLOSURE-01" for f in r.findings), r.findings
         assert any("CLOSURE-01(" in x for x in r.stats.get("waived_assertions", [])), r.stats
@@ -1337,7 +1339,11 @@ def test_b2_01_closure_gates_and_waivers() -> None:
         s["business_rules"][0]["rule"] = "退款申请需校验可退余额并幂等处理"
         r = lint_obj(s, "c05_matrix")
         assert any(f["code"] == "CLOSURE-05" and f["severity"] == "P0" and f["location"] == "decision_matrices" for f in r.findings), r.findings
-        s["meta"]["waived_assertions"] = [{"id": "CLOSURE-05", "reason": "单笔退款不存在多态叠加，已确认人工复核 SOP"}]
+        s["meta"]["matrix_waiver"] = "临时"
+        r = lint_obj(s, "c05_legacy_waiver")
+        assert any(f["code"] == "CLOSURE-05" and f["location"] == "decision_matrices" for f in r.findings), r.findings
+        del s["meta"]["matrix_waiver"]
+        s["meta"]["waived_assertions"] = [{**approval, "id": "CLOSURE-05", "reason": "单笔退款不存在多态叠加，已确认人工复核 SOP"}]
         r = lint_obj(s, "c05_matrix_waived")
         assert not any(f["code"] == "CLOSURE-05" for f in r.findings), r.findings
 
@@ -1722,7 +1728,7 @@ def test_b3_03_change_scope_guard_anchor_restore_sync_and_memory() -> None:
         assert mod._is_sensitive_file(".ssh/id_rsa")
         assert not mod._is_sensitive_file("src/App.tsx")
 
-        # Auto-restore must re-collect files before anchor loss is judged.
+        # Legacy verification must also leave concurrent edits untouched.
         (proj / "docs" / "02-prd").mkdir(parents=True)
         prd = proj / "docs" / "02-prd" / "PRD.md"
         prd.write_text("# PRD\n<a data-nav-id=\"orders\">订单</a>\n", encoding="utf-8")
@@ -1732,9 +1738,9 @@ def test_b3_03_change_scope_guard_anchor_restore_sync_and_memory() -> None:
         r = mod.verify_scope(
             proj, "latest", allow_patterns=["docs/02-prd/PRD.md"], auto_restore_stray=True
         )
-        assert r["restored"], "stray added file was not restored"
+        assert not r["restored"] and r["stray_added"] == ["docs/02-prd/stray.md"]
         assert not r["lost_nav_anchors"], "anchors still judged against stale pre-restore file set"
-        assert not (proj / "docs" / "02-prd" / "stray.md").exists()
+        assert (proj / "docs" / "02-prd" / "stray.md").read_text() == "stray\n"
 
     with tempfile.TemporaryDirectory(prefix="pm-os-scope-sync-") as td:
         proj = Path(td)
@@ -1771,13 +1777,13 @@ def test_b3_03_change_scope_guard_anchor_restore_sync_and_memory() -> None:
         prd = proj / "docs" / "02-prd" / "PRD.md"
         mem.write_text("旧记忆\n", encoding="utf-8")
         prd.write_text("旧PRD\n", encoding="utf-8")
-        mod.create_snapshot(proj, "rollback-base")
+        snap = mod.create_snapshot(proj, "rollback-base")
         mem.write_text("新记忆必须保留\n", encoding="utf-8")
         prd.write_text("新PRD应回滚\n", encoding="utf-8")
-        mod.rollback_snapshot(proj, "latest")
+        mod.rollback_snapshot(proj, snap["id"], dry_run=False, restore=["docs/02-prd/PRD.md"])
         assert mem.read_text(encoding="utf-8") == "新记忆必须保留\n"
         assert prd.read_text(encoding="utf-8") == "旧PRD\n"
-    print("  [PASS] B3-03 narrowed nav anchors + auto-restore re-scan + 5-target sync + memory rollback exclusion")
+    print("  [PASS] B3-03 narrowed nav anchors + read-only verification + 5-target sync + memory rollback exclusion")
 
 
 def test_b3_04_doc_ingest_formats_and_domain_match() -> None:
@@ -2065,7 +2071,7 @@ def test_b4_02_commands_terms_templates_and_docs_consistency() -> None:
         assert "pitfall_engine.py" in tx and "--brief" in tx and "MEMORY.md" in tx, rel
     for rel in ("README.md", "docs/ARCHITECTURE.md", "docs/USER-GUIDE.md", "skills/pm-run/SKILL.md"):
         tx = read(rel)
-        assert "PM-OS 3.4" in tx
+        assert "PM-OS " + read("VERSION").strip().rsplit(".", 1)[0] in tx, rel
         assert "PM-OS 3.3" not in tx and "PM-OS 3.1" not in tx
     assert "PM-OS 3.0" not in read("skills/pm-run/SKILL.md")
     ug = read("docs/USER-GUIDE.md")
@@ -2102,7 +2108,7 @@ def test_b5_01_ci_guardrails_exit_codes_and_prototype_static_handlers() -> None:
     assert 'grep -q "PPIT-001"' in ci and 'grep -q "PIT-001"' not in ci
     assert "python3 tests/run_regression.py" in ci
 
-    # CLI contract: restoring a stray file is successful cleanup but still returns 2 (needs human review).
+    # CLI contract: deprecated auto-restore reports out-of-scope changes without writing.
     guard = ROOT / "skills" / "pm-change" / "scripts" / "change_scope_guard.py"
     with tempfile.TemporaryDirectory(prefix="pm-os-b5-scope-cli-") as td:
         proj = Path(td)
@@ -2119,8 +2125,9 @@ def test_b5_01_ci_guardrails_exit_codes_and_prototype_static_handlers() -> None:
              "--allow", "src/keep.txt", "--auto-restore-stray"],
             capture_output=True, text=True,
         )
-        assert r2.returncode == 2, (r2.returncode, r2.stdout, r2.stderr)
-        assert not (proj / "stray.txt").exists()
+        assert r2.returncode == 1, (r2.returncode, r2.stdout, r2.stderr)
+        assert (proj / "stray.txt").read_text() == "stray\n"
+        (proj / "stray.txt").unlink()
         r3 = subprocess.run(
             [sys.executable, str(guard), "verify", "--project-root", str(proj),
              "--allow", "src/keep.txt", "--auto-restore-stray"],

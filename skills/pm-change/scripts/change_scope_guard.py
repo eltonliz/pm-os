@@ -3,14 +3,14 @@
 PM-OS 外科手术范围锁与版本快照引擎（Change Scope Guard & Rollback）
 解决痛点：
   1. 改 A 时禁止误伤/删除 B、C 或无关页面路由/用例锚点；
-  2. 支持改前一键快照、改后白名单校验（可选自动恢复被误改文件）与一键回滚后悔药；
+  2. 支持改前一键快照、改后白名单校验（只读）与指定文件恢复；
   3. 校验 Spec-IR 与主 PRD / 原型 TS 契约的时间戳同源同步。
 
 用法：
   python3 change_scope_guard.py snapshot --project-root . --label "新增客户微信字段"
-  python3 change_scope_guard.py verify   --project-root . --snapshot latest --allow "docs/02-prd/*,prototype/src/pages/Customers*" [--auto-restore-stray]
+  python3 change_scope_guard.py verify   --project-root . --snapshot <snapshot_id> --allow "docs/02-prd/*,prototype/src/pages/Customers*"
   python3 change_scope_guard.py list     --project-root .
-  python3 change_scope_guard.py rollback --project-root . --snapshot <snapshot_id>
+  python3 change_scope_guard.py rollback --project-root . --snapshot <snapshot_id> --restore <relative_path>
 """
 from __future__ import annotations
 
@@ -36,7 +36,10 @@ UC_ANCHOR_RE = re.compile(r"""data-uc(?:-action)?=\{?['"]([A-Za-z0-9_-]+)['"]"""
 
 
 def _snap_root(project_root: Path) -> Path:
-    return project_root / ".pm-os-snapshots"
+    path = project_root / ".pm-os-snapshots"
+    if path.is_symlink():
+        raise ValueError("快照目录不能使用符号链接")
+    return path
 
 
 def _is_sensitive_file(name: str) -> bool:
@@ -54,7 +57,7 @@ def _is_sensitive_file(name: str) -> bool:
 def _iter_project_files(project_root: Path) -> List[Path]:
     out: List[Path] = []
     for p in sorted(project_root.rglob("*")):
-        if not p.is_file():
+        if p.is_symlink() or not p.is_file():
             continue
         rel = p.relative_to(project_root)
         if any(part in IGNORE_DIRS for part in rel.parts):
@@ -137,12 +140,12 @@ def _extract_anchors(project_root: Path, rel_paths: List[str]) -> Dict[str, List
 def create_snapshot(project_root: Path, label: str = "manual") -> Dict[str, Any]:
     sroot = _snap_root(project_root)
     sroot.mkdir(parents=True, exist_ok=True)
-    ts = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:18]
+    ts = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     slug = re.sub(r"[^A-Za-z0-9\u4e00-\u9fa5_-]+", "-", label).strip("-")[:28] or "snap"
     snap_id = f"{ts}-{slug}"
     snap_dir = sroot / snap_id
     files_dir = snap_dir / "files"
-    files_dir.mkdir(parents=True, exist_ok=True)
+    files_dir.mkdir(parents=True, exist_ok=False)
 
     file_hashes: Dict[str, str] = {}
     file_mtimes: Dict[str, float] = {}
@@ -172,13 +175,15 @@ def _resolve_snapshot_dir(project_root: Path, snap_id: str) -> Path:
     sroot = _snap_root(project_root)
     if not sroot.is_dir():
         raise FileNotFoundError("未找到任何版本快照目录 .pm-os-snapshots/")
-    snaps = sorted([d for d in sroot.iterdir() if d.is_dir() and (d / "meta.json").is_file()])
+    snaps = sorted([d for d in sroot.iterdir() if not d.is_symlink() and d.is_dir() and (d / "meta.json").is_file()])
     if not snaps:
         raise FileNotFoundError("未找到可用版本快照")
     if snap_id == "latest":
+        if len(snaps) > 1:
+            raise ValueError("存在多份快照，请用 --snapshot 指定本次任务的快照 ID")
         return snaps[-1]
     target = sroot / snap_id
-    if not target.is_dir():
+    if target not in snaps or target.is_symlink():
         raise FileNotFoundError(f"找不到快照：{snap_id}")
     return target
 
@@ -187,7 +192,7 @@ def _matches_allow(rel_posix: str, allow_patterns: List[str]) -> bool:
     if any(rel_posix.startswith(pref) for pref in ALWAYS_ALLOWED_PREFIXES):
         return True
     for pat in allow_patterns:
-        p = pat.strip().lstrip("./")
+        p = pat.strip().removeprefix("./")
         if not p:
             continue
         if p.endswith("/") and rel_posix.startswith(p):
@@ -206,7 +211,6 @@ def verify_scope(
     snap_dir = _resolve_snapshot_dir(project_root, snap_id)
     meta = json.loads((snap_dir / "meta.json").read_text(encoding="utf-8"))
     old_hashes: Dict[str, str] = meta.get("hashes") or {}
-    snap_files_dir = snap_dir / "files"
 
     cur_files = {fp.relative_to(project_root).as_posix(): fp for fp in _iter_project_files(project_root)}
     modified: List[str] = []
@@ -226,35 +230,7 @@ def verify_scope(
     stray_added = [r for r in added if not _matches_allow(r, allow_patterns)]
     stray_deleted = [r for r in deleted if not _matches_allow(r, allow_patterns)]
 
-    restored: List[str] = []
-    if auto_restore_stray:
-        for rel in stray_modified + stray_deleted:
-            src = snap_files_dir / rel
-            dst = project_root / rel
-            if src.is_file():
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
-                restored.append(rel)
-        for rel in stray_added:
-            dst = project_root / rel
-            if dst.is_file():
-                dst.unlink()
-                restored.append(rel)
-        if restored:
-            # 恢复后必须重新采集当前文件集合，否则后面锚点比对仍使用已被恢复前的旧快照。
-            cur_files = {fp.relative_to(project_root).as_posix(): fp for fp in _iter_project_files(project_root)}
-            modified = []
-            added = []
-            deleted = []
-            for rel, old_h in old_hashes.items():
-                if rel not in cur_files:
-                    deleted.append(rel)
-                elif _sha256(cur_files[rel]) != old_h:
-                    modified.append(rel)
-            for rel in cur_files:
-                if rel not in old_hashes:
-                    added.append(rel)
-
+    # 旧调用方可能仍传 auto_restore_stray。无法判定并行修改的归属，校验始终只读。
     # Check Spec -> PRD / TS / prototype HTML / OpenAPI / handoff HTML compile sync
     sync_warnings: List[str] = []
     changed_all = set(modified + added)
@@ -336,7 +312,7 @@ def verify_scope(
         "stray_modified": stray_modified,
         "stray_added": stray_added,
         "stray_deleted": stray_deleted,
-        "restored": restored,
+        "restored": [],
         "sync_warnings": sync_warnings,
         "lost_nav_anchors": lost_navs,
         "lost_uc_anchors": lost_ucs,
@@ -346,54 +322,48 @@ def verify_scope(
 def rollback_snapshot(
     project_root: Path,
     snap_id: str,
-    dry_run: bool = False,
+    dry_run: bool = True,
     include_docs: bool = False,
+    restore: List[str] | None = None,
 ) -> Dict[str, Any]:
+    project_root = project_root.resolve()
+    if not dry_run and (snap_id == "latest" or not restore):
+        raise ValueError("恢复需指定快照 ID 与 --restore 相对路径，新增文件始终保留")
     snap_dir = _resolve_snapshot_dir(project_root, snap_id)
     meta = json.loads((snap_dir / "meta.json").read_text(encoding="utf-8"))
-    snap_files_dir = snap_dir / "files"
-    old_hashes: Dict[str, str] = meta.get("hashes") or {}
-
-    cur_files = {fp.relative_to(project_root).as_posix(): fp for fp in _iter_project_files(project_root)}
-    would_remove: List[str] = []
-    would_restore: List[str] = []
-
-    for rel, fp in cur_files.items():
-        if rel not in old_hashes and not any(rel.startswith(pref) for pref in ALWAYS_ALLOWED_PREFIXES):
-            if not include_docs and rel.startswith("docs/"):
-                continue
-            would_remove.append(rel)
-            if not dry_run:
-                fp.unlink()
-
-    for rel in old_hashes:
+    files = snap_dir / "files"
+    hashes = meta["hashes"]
+    selected = list(dict.fromkeys(restore)) if restore else list(hashes)
+    changed: List[str] = []
+    for rel in selected:
         if not include_docs and rel.startswith("docs/99-memory/"):
+            if restore:
+                raise ValueError("恢复项目记忆还需 --include-docs")
             continue
-        src = snap_files_dir / rel
-        dst = project_root / rel
-        if src.is_file():
-            if not dst.is_file() or _sha256(dst) != _sha256(src):
-                would_restore.append(rel)
-            if not dry_run:
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
-
-    return {
-        "snapshot_id": meta["id"],
-        "label": meta.get("label", ""),
-        "dry_run": dry_run,
-        "restored": len(would_restore),
-        "removed": len(would_remove),
-        "would_restore": would_restore,
-        "would_remove": would_remove,
-    }
+        src, dst = files / rel, project_root / rel
+        if (rel not in hashes or _is_sensitive_file(rel) or Path(rel).is_absolute()
+                or ".." in Path(rel).parts or any(part in IGNORE_DIRS for part in Path(rel).parts)
+                or src.resolve() != src.absolute() or dst.resolve() != dst.absolute()
+                or not src.is_file() or _sha256(src) != hashes[rel] or (dst.exists() and not dst.is_file())):
+            raise ValueError(f"无法安全恢复该路径或快照已变动：{rel}")
+        if not dst.exists() or _sha256(dst) != hashes[rel]:
+            changed.append(rel)
+    backup = ""
+    if changed and not dry_run:
+        backup = create_snapshot(project_root, "before-restore")["id"]
+        for rel in changed:
+            dst = project_root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(files / rel, dst)
+    return {"snapshot_id": meta["id"], "dry_run": dry_run, "backup": backup,
+            "restored": len(changed), "would_restore": changed, "removed": 0, "would_remove": []}
 
 
 def prune_snapshots(project_root: Path, keep: int = 5) -> Dict[str, Any]:
     sroot = _snap_root(project_root)
     if not sroot.is_dir():
         return {"kept": 0, "pruned": 0}
-    snaps = sorted(d for d in sroot.iterdir() if d.is_dir() and (d / "meta.json").is_file())
+    snaps = sorted(d for d in sroot.iterdir() if not d.is_symlink() and d.is_dir() and (d / "meta.json").is_file())
     keep_n = max(1, keep)
     to_remove = snaps[:-keep_n] if len(snaps) > keep_n else []
     for d in to_remove:
@@ -429,17 +399,18 @@ def main() -> int:
     p_ver.add_argument("--project-root", default=".")
     p_ver.add_argument("--snapshot", default="latest")
     p_ver.add_argument("--allow", required=True, help="逗号分隔的允许修改相对路径或通配符")
-    p_ver.add_argument("--auto-restore-stray", action="store_true", help="自动恢复误改/误删的无关文件")
+    p_ver.add_argument("--auto-restore-stray", action="store_true", help="兼容旧命令，仅报告差异，不再写文件")
     p_ver.add_argument("--json", action="store_true")
 
     p_ls = sub.add_parser("list", help="查看所有历史快照")
     p_ls.add_argument("--project-root", default=".")
 
-    p_rb = sub.add_parser("rollback", help="一键回退到指定快照")
+    p_rb = sub.add_parser("rollback", help="预览或按文件恢复指定快照")
     p_rb.add_argument("--project-root", default=".")
-    p_rb.add_argument("--snapshot", default="latest")
-    p_rb.add_argument("--dry-run", action="store_true", help="仅预演将恢复与删除的文件清单，不修改磁盘")
-    p_rb.add_argument("--include-docs", action="store_true", help="同时清理快照之后在 docs/ 下新建的文档")
+    p_rb.add_argument("--snapshot", required=True)
+    p_rb.add_argument("--restore", action="append", help="确认恢复的相对路径，可重复指定")
+    p_rb.add_argument("--dry-run", action="store_true", help="预览变更，不修改磁盘")
+    p_rb.add_argument("--include-docs", action="store_true", help="允许恢复指定的项目记忆文件")
 
     p_pr = sub.add_parser("prune", help="清理多余历史快照防止仓库膨胀")
     p_pr.add_argument("--project-root", default=".")
@@ -468,24 +439,25 @@ def main() -> int:
         return 0
 
     if args.cmd == "rollback":
-        res = rollback_snapshot(proj, args.snapshot, dry_run=args.dry_run, include_docs=args.include_docs)
-        if args.dry_run:
-            print(f"🔍 [dry-run] 若回滚至 {res['snapshot_id']}：将恢复 {res['restored']} 份 {res['would_restore']}，清理 {res['removed']} 份 {res['would_remove']}")
-        else:
-            print(f"⏪ 已回滚至快照 {res['snapshot_id']}（{res['label']}）：恢复 {res['restored']} 文件，清理新增 {res['removed']} 文件")
+        try:
+            res = rollback_snapshot(proj, args.snapshot, dry_run=args.dry_run,
+                                    include_docs=args.include_docs, restore=args.restore)
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"恢复失败：{exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(res, ensure_ascii=False))
         return 0
 
     if args.cmd == "verify":
         allow = [x.strip() for x in args.allow.split(",") if x.strip()]
         res = verify_scope(proj, args.snapshot, allow_patterns=allow, auto_restore_stray=args.auto_restore_stray)
-        auto_fixed_only = bool(res["had_stray"] and res["restored"] and not res["sync_warnings"] and not res["lost_nav_anchors"] and not res["lost_uc_anchors"])
+        if args.auto_restore_stray:
+            print("--auto-restore-stray 已停用，仅报告差异", file=sys.stderr)
         if args.json:
             print(json.dumps(res, ensure_ascii=False, indent=2))
         else:
             if res["ok"]:
                 print(f"✅ 变更范围锁通过：改动严格限定在白名单内（允许改动 {len(res['allowed_modified'])} 个文件）")
-            elif auto_fixed_only:
-                print(f"🛡️ 检测到越界改动（已自动恢复 {len(res['restored'])} 个无关文件：{res['restored']}），请复核本次修改范围！")
             else:
                 print(
                     f"⚠️ 检测到范围越界/锚点丢失/同步缺失：误改={res['stray_modified']} 误增={res['stray_added']} "
@@ -493,10 +465,14 @@ def main() -> int:
                 )
         if res["ok"]:
             return 0
-        return 2 if auto_fixed_only else 1
+        return 1
 
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"快照操作失败：{exc}", file=sys.stderr)
+        raise SystemExit(1)
