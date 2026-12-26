@@ -5,13 +5,15 @@ description: 模拟人工 QA 测试官与逐 UC 交互式 Demo 验收：Playwrig
 
 # PM Demo & QA — 自动化攻防预检、逐 UC 验收与反馈闭环
 
-变更先读 spec_diff.py 的 PM 评审摘要，已确认且未受影响的需求保留来源和确认人。使用工作区时，可在 build_handoff.py 的 `--template demo --workspace .` 后加 `--reuse-from v1.0`（替换为指定的全量实测版本）。逐条执行 pending，保留工具生成的 reused 与原证据，分列本轮实测、复用和未通过数量。复用失败时去掉参数全测，不得人工改成通过。当前版本仍需红队与 UX 复评。
+变更先读 spec_diff.py 的 PM 评审摘要，已确认且未受影响的需求保留来源和确认人。使用工作区时，可在 build_handoff.py 的 `--template demo --workspace .` 后加 `--reuse-from v1.0`（替换为指定的全量实测版本）。逐条执行 pending，保留工具生成的 reused 与原证据，分列本轮实测、复用和未通过数量。复用失败时去掉参数全测，不得人工改成通过。当前版本仍需红队与 UX 复评。保留模板的 evidence_policy。首次严格交接保存 docs/05-demo/evidence.lock.json，后续交接及复用需逐条核对。旧版无指纹、记录或证据变更时保留历史目录，另起新版本全测，禁止手动补签。
 
-**3.7 多需求项目**　编译和交接从项目根目录传入 `--workspace .`，省略其他输出路径。以下文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+**多需求项目**　Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
 
 **3.5 范围与验收**　验收以模板生成的必测清单为准，覆盖所有 P0 和 meta.requirements 关联的其他用例。每个正常和异常分支按 case_id 独立记录结果。PM 可按 UC 汇总确认。
 
 > 核心铁律：**一行运行时真操作 > 一百条纸面打勾。绝不把控制台报错、按钮点不动、刷新丢数据的半成品丢给 PM 体验；先跑自动化预检 + 红队攻击套件清零低级 Bug，再引导 PM 逐条拍板。**
+
+无可用浏览器工具时报告缺失项，保持 pending 或 skipped，仅可交付评审草稿。不得将静态检查作为实测。
 
 ## 1. Stage 1：AI 自动化预检与红队套件实测（PM 介入前必跑）
 
@@ -60,8 +62,16 @@ description: 模拟人工 QA 测试官与逐 UC 交互式 Demo 验收：Playwrig
 
 ## 严格交接记录
 
-当期只保留一份 `docs/05-demo/Demo验收报告*.md`。独立写一行「交接结论：待确认」「交接结论：未通过」或「交接结论：通过」。验收反馈修复后先重测，报告定稿后在项目根目录运行 `python3 <技能集合目录>/pm-handoff/scripts/build_handoff.py <spec> --template demo`，保存至 `docs/05-demo/acceptance.json`。
+当期只保留一份 `docs/05-demo/Demo验收报告*.md`。独立写一行「交接结论：待确认」「交接结论：未通过」或「交接结论：通过」。验收反馈修复后先重测，报告定稿后在项目根目录按模式运行。多需求用 `python3 "<技能集合目录>/pm-handoff/scripts/build_handoff.py" "$SPEC" --workspace . --template demo`，单需求改用 `--project-root .` 替换 `--workspace .`，保存至 `docs/05-demo/acceptance.json`。
 
 1. 保留版本指纹，按实际填写 `status`、未关闭问题数 `open_p0` 和真实体验评审结论 `ux_status`。
 2. 保留模板的场景、预期与执行方式，逐 case_id 填写 `status`、`actual` 和独立文件路径 `evidence`。浏览器实测用 browser，证据填相对 `docs/05-demo/` 的截图、录屏或日志路径。
 3. 状态使用 pending、failed、skipped、passed。未测或跳过不能填通过。原型、规格或报告变化时重新核对。仅在 UX 和全部必测项通过且无遗留 P0 时可写通过。
+
+## 独立评审回传
+
+从当期 `--template redteam` 或 `--template demo` 输出的 `members` 取出各成员对象。红队至少需破坏者、绕过者和架构官，AI 与强监管按规格追加评审员。涉及额外合规风险时设置 `meta.requires_compliance: true`。原型需 UX 评审员。所有角色必须能追溯到本轮独立回复，没有真实回传仅出草稿。
+
+协调人核对原回复，保留模板的成员、需求、版本、阶段及指纹，填写真实 `message_id`（宿主消息或可定位的评审记录编号）、`summary`、`status` 与 `issues`。将每人完整对象原样另存到本阶段报告旁的 `receipts/<成员ID>.json`，并保留在 `review.json` 或 `acceptance.json` 的 `members`。两处必须一致。仅在独立复评确认后写 `passed`。不能自编编号或把单会话扮演当作独立回复。
+
+`issues` 无问题时填空数组。每条记录包含 `id`、`severity`（P0/P1/P2）、`summary`、`owner`、`decision`、`status`、`fix`、`recheck`、`residual`。修复后由原评审员核对，`status` 为 `fixed` 且 `recheck` 为 `passed`。仅 P1/P2 可明确接受风险，此时两项都填 `accepted`，写清 `approved_by`、缓解措施和剩余影响。未复审或尚有 P0 均阻断。更改规格后按新版本重编并重新评审。

@@ -309,9 +309,14 @@
     { item: '示例范围边界', desc: '本期聚焦核心主链路闭环，其余扩展能力规划在后续版本迭代。' },
   ];
 
+  // PM_OS_INLINE_DIAGRAMS
   // PM_OS_SPEC_BUNDLE_START
   window.__PM_OS_SPEC__ = window.__PM_OS_SPEC__ || null;
   // PM_OS_SPEC_BUNDLE_END
+  for (const diagram of FLOW_DIAGRAMS) {
+    const image = window.__PM_OS_SPEC__?.diagramImages?.[diagram.id];
+    if (image?.startsWith('data:image/svg+xml;base64,')) diagram.src = image;
+  }
 
   let ACCEPTED_RISKS = [];
   (function applyCompiledSpecBundle() {

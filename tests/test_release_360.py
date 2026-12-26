@@ -27,9 +27,11 @@ class Delivery(unittest.TestCase):
             (work / "docs" / folder / (name + ".md")).write_text("交接结论：通过")
         args = [base.HANDOFF, spec, "--workspace", self.root]
         red = json.loads(self.cli(*args, "--template", "redteam"))
+        base.simulate_members(work / "docs/03-redteam", red)
         red.update(status="passed", open_p0=0)
         (work / "docs/03-redteam/review.json").write_text(json.dumps(red))
         qa = json.loads(self.cli(*args, "--template", "demo"))
+        base.simulate_members(work / "docs/05-demo", qa)
         qa.update(status="passed", ux_status="passed", open_p0=0)
         demo = work / "docs/05-demo"
         for row in qa["cases"]:

@@ -51,6 +51,72 @@ def _contains_id_token(text: str, entity_id: str) -> bool:
     return bool(pat.search(text))
 
 
+def impact_list(base, target, affected, entities, roles, shared):
+    """从两份规格提取变更和关联项。删除、改名也要保留旧侧回归入口。"""
+    def fields(doc):
+        return {str(ent["id"]) + "." + f["name"]: f for ent in doc.get("entities") or []
+                if isinstance(ent, dict) and ent.get("id") for f in ent.get("fields") or []
+                if isinstance(f, dict) and isinstance(f.get("name"), str)}
+
+    def pages(doc):
+        return {p["id"]: p for group in doc.get("page_ledger") or [] if isinstance(group, dict)
+                for p in group.get("pages") or [] if isinstance(p, dict) and p.get("id")}
+
+    def delta(a, b):
+        return {k for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
+
+    changed_fields = delta(fields(base), fields(target))
+    changed_entities = set(entities) | {k.split(".")[0] for k in changed_fields}
+    changed_pages = delta(pages(base), pages(target))
+    touched = set(affected)
+    docs = (base, target)
+    for doc in docs:
+        for pid, page in pages(doc).items():
+            if pid in changed_pages:
+                touched.update(page.get("uc_refs") or [])
+        for uid, uc in _index_by_id(doc.get("use_cases") or []).items():
+            text = json.dumps(uc, ensure_ascii=False)
+            if any(_contains_id_token(text, eid) for eid in changed_entities):
+                touched.add(uid)
+
+    out = dict(fields=changed_fields, pages=changed_pages, roles=set(roles), interfaces=set(), tests=set(),
+               verify=set())
+    prd = _SELF_DIR.parent.parent / "pm-prd/scripts"
+    if str(prd) not in sys.path:
+        sys.path.insert(0, str(prd))
+    for doc in docs:
+        for pid, page in pages(doc).items():
+            if touched.intersection(page.get("uc_refs") or []):
+                out["pages"].add(pid)
+        involved = set(changed_entities)
+        for uid, uc in _index_by_id(doc.get("use_cases") or []).items():
+            if uid not in touched:
+                continue
+            if uc.get("ui_target"):
+                out["pages"].add(str(uc["ui_target"]).split("#")[0])
+            if uc.get("role"):
+                out["roles"].add(str(uc["role"]))
+            out["roles"].update(uc.get("role_refs") or [])
+            text = json.dumps(uc, ensure_ascii=False)
+            for eid in _index_by_id(doc.get("entities") or []):
+                if _contains_id_token(text, eid):
+                    involved.add(eid)
+        try:
+            from spec_to_prd import compile_openapi, compile_test_cases
+            out["tests"].update(c["case_id"] for c in compile_test_cases(doc)["cases"] if c["uc_id"] in touched)
+            slugs = {"/api/v1/" + eid.removeprefix("ENT_").lower().replace("_", "-") for eid in involved}
+            for path in compile_openapi(doc)["paths"]:
+                if any(path == slug or path.startswith(slug + "/") for slug in slugs):
+                    out["interfaces"].add(path)
+        except (ImportError, TypeError, ValueError, KeyError, AttributeError):
+            out["verify"].add("缺少编译器或规格不完整，人工核对接口与测试清单")
+    if shared and not touched:
+        out["verify"].add("共享变更未定位到具体用例，需确认回归范围")
+    if touched and not out["interfaces"]:
+        out["verify"].add("用例未定位到生成接口，需核对实际契约")
+    return {key: sorted(values) for key, values in out.items()}
+
+
 def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
     changes: List[Dict[str, Any]] = []
     severity_rank = {"LIGHT": 1, "STANDARD": 2, "HEAVY": 3}
@@ -512,6 +578,7 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
     if shared and not changes:
         record("~", "shared", ",".join(shared), "共享配置变更，需复核影响范围", "STANDARD")
     return {
+        "impact": impact_list(base, target, affected_ucs, changed_ents, changed_roles, shared),
         "pm_review": {"reuse": reusable, "confirm": pending, "shared_changes": shared},
         "baseline_id": (base.get("meta") or {}).get("id", ""),
         "target_id": (target.get("meta") or {}).get("id", ""),
@@ -546,6 +613,13 @@ def render_delta_markdown(diff: Dict[str, Any]) -> str:
         "- 风险：" + ("需红队复审" if br["requires_redteam_rereview"] else "按影响范围复核") + "，共享变化：" + ("、".join(diff["pm_review"]["shared_changes"]) or "无"),
         "- 待拍板：" + ("、".join(diff["pm_review"]["confirm"]) or "无"),
         "- 沿用确认：" + ("、".join(diff["pm_review"]["reuse"]) or "无"),
+        "",
+        "## 影响清单",
+        "接口为规格编译后的关联候选，测试含变更前后的分支。删除项需核对旧入口是否关闭。",
+        *[f"- {label}　" + ("、".join(diff["impact"][key]) or "未定位到") for key, label in (
+            ("pages", "页面"), ("fields", "变更字段"), ("interfaces", "关联接口"),
+            ("roles", "角色"), ("tests", "测试编号"))],
+        *["- 待核对　" + msg for msg in diff["impact"]["verify"]],
         "",
         "## 1. 变更定级与影响面评估",
         f"- **变更级别**：`{diff['change_level']}`",

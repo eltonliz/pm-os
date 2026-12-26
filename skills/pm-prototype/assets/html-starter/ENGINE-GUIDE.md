@@ -2,12 +2,14 @@
 
 > 目标：直接产出**双击即用、零 CORS 白屏、真数据联动、壳内外严格隔离**的 `prototype/index.html`：B 端桌面工作台复用 `prototype-shell.html`，C 端小程序/H5 复用 `mobile-shell.html`（内置壳外左侧「功能树」+ 顶栏「功能树 / 流程图 / 需求注释 / 更多」+ 壳外全宽流程图弹层 + 产品人话版「需求注释」抽屉）。
 
+使用移动端模板时，将 index.html 放进当前版本的 prototype 目录并重新执行工作区编译，或单需求编译时传入 `--inject-html prototype/index.html`。内置七张 SVG 随规格嵌入 HTML。若需展示自定义图，移除模板中的 `// PM_OS_INLINE_DIAGRAMS` 标记后重编，并随附 diagrams 目录。
+
 ## 1. 已内置的 6 大企业级引擎
 
 1. **企业级桌面骨架**：
    - `64px` 固定顶栏：品牌徽标、Omnibox 万能搜索（同时匹配三级菜单与单据编号直达，支持 `↑/↓/Enter/Esc`）、组织/仓店 Scope 隔离切换器、待办角标、右侧 PRD 抽屉开关、RBAC 角色切换器、一键重置演示数据。
    - `248px` 左侧 3 级可折叠菜单树（`MENU_TREE`）+ 角色可见页数徽章 + 移动端抽屉适配。
-   - 多页签工作区 + `L1 > L2 > L3` 面包屑 + `Chart.js` 切换页自动销毁重绘（`destroyCharts()`）。
+   - 多页签工作区 + `L1 > L2 > L3` 面包屑 + 离线状态条形图，使用当前角色可见数据重绘。桌面模板内嵌 Tailwind 3.4.17 编译样式和 Lucide 0.460.0 图标子集。新增样式请补到本地 style，新增图标补到 iconPaths，禁止依赖外部 CDN。。
 2. **统一高密度表格引擎（`renderDataTable`）**：
    - 自带吸顶表头（`sticky`）、关键词搜索、状态筛选、表头排序、分页、空态一键重置筛选、批量勾选与逐条回报、按当前角色权限自动脱敏的 UTF-8 BOM `exportCSV()`。
 3. **统一表单与防呆引擎**：

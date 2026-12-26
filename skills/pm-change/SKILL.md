@@ -7,7 +7,7 @@ description: 存量需求变更管理（Brownfield 基线提取 + 结构化 Spec
 
 变更先读 spec_diff.py 的 PM 评审摘要，已确认且未受影响的需求保留来源和确认人。使用工作区时，可在 build_handoff.py 的 `--template demo --workspace .` 后加 `--reuse-from v1.0`（替换为指定的全量实测版本）。逐条执行 pending，保留工具生成的 reused 与原证据，分列本轮实测、复用和未通过数量。复用失败时去掉参数全测，不得人工改成通过。当前版本仍需红队与 UX 复评。
 
-**3.7 多需求项目**　编译和交接从项目根目录传入 `--workspace .`，省略其他输出路径。以下文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+**多需求项目**　Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
 
 **3.5 范围与验收**　变更需求关联或算法公式时，核对两版 uc_refs 对应的页面和用例。算法影响未确定时先核实范围，不能按无影响处理。
 
@@ -77,3 +77,5 @@ python3 <本Skill目录>/scripts/change_scope_guard.py verify \
 记录本轮 snapshot 输出的 ID。verify 只读，发现越界先核对归属，不得自动撤销并行编辑。需要恢复时先运行 `change_scope_guard.py rollback --snapshot <id> --dry-run`，确认文件后使用 `rollback --snapshot <id> --restore <相对路径>`。每个文件单独指定，系统先备份现状并保留新增文件。
 
 通用型返工默认以 **项目级 `--scope project --severity P1`** 调用 `pitfall_engine.py --add` 写入本项目 `docs/99-memory/PITFALLS.yml`；**只有经用户明确确认后**才可加 `--scope global --confirm-global` 写入全局避坑库，严禁擅自写入全局。
+
+对照差异报告的 `impact`，逐项核对新旧页面、变更字段、关联接口、角色和测试编号。接口来自编译契约，删除项需单独验证旧入口。`verify` 未清空时补问无法定位的实际影响，禁止据此缩减回归范围。

@@ -140,6 +140,11 @@ class LintReport:
 
 WRITE_ACCESS = {"write", "write_high_risk", "mutate", "delete", "execute", "read_write"}
 RISK_TERM = re.compile(
+    r"转[账帐]|钱包|转款|划[账帐拨]|汇款|打款|收款|到账|入账|充值|扣减|扣除|代付|余额|"
+    r"转给|将钱|扣钱|提取现金|收银|放款|还款|销账|调账|银行卡|资金|"
+    r"(?<![a-z])(?:transfer|remittance|wallet|withdrawal|deposit|balance|chargeback)s?(?![a-z])|"
+    r"权限|授权|核销|优惠券|红包|删除|写入|接口|状态机|审批|数据迁移|批量|规则|逻辑|校验|金额|流程|跨页|修改数据|"
+    r"(?<![a-z])(?:permissions?|authorization|approval|coupon|redemption|state[_ -]?machines?|rbac)(?![a-z])|"
     r"退款|退费|支付|分账|清结算|结算|资金|提现|扣款|余额变动|积分|库存|出入库|多租户|跨租户|租户权限|"
     r"(?:AI|智能体|Agent).{0,12}(?:写入|写操作|执行|代办|外发|删除)|高危写|"
     r"(?<![a-z])(?:refund|payment|payout|settlement|inventory|stock|points|multi[_ -]?tenant|tenant_id|write_high_risk)(?![a-z])",
@@ -147,10 +152,18 @@ RISK_TERM = re.compile(
 )
 
 
+def quick_display(text: str) -> bool:
+    """只有单个已知展示属性可以走快速路径，未知操作一律回到标准流程。"""
+    return not re.search(r"全部|所有|新增|增加|同时|批量|支持|允许|开启|关闭|启用|禁用|自动", text) and bool(
+        re.fullmatch(r"(?:只|仅)?(?:修改|调整|改|更改|修正|改一下|改一个)"
+                     r"[^，。；、和及并同\n]{0,32}(?:按钮文案|提示文案|错别字|字号|间距|标题文案|列名|标签文案|按钮颜色)"
+                     r"(?:为「[^」]+」)?[。]?", text.strip()))
+
+
 def quick_risk(text: str) -> str:
     # 只消除紧邻明确否定词的风险项，保留同一句中的其他操作。
     for hit in RISK_TERM.finditer(text):
-        if not re.search(r"(?:不改|不做|不涉及|不调整|不修改|不含|排除)[：: ]*$", text[:hit.start()]):
+        if not re.search(r"(?:不改|不做|不涉及|不调整|不修改|不含|排除|明确不做)[：: ]*$", text[:hit.start()]):
             return hit.group()
     return ""
 
@@ -269,9 +282,14 @@ def check_schema_structure(spec: Dict[str, Any], report: LintReport) -> None:
 
     tier = str(meta.get("tier") or "standard").lower()
     if tier == "quick":
-        active = {k: v for k, v in spec.items() if k != "meta"}
+        active = {k: v for k, v in spec.items() if k != "meta" and v}
         active["meta"] = {k: meta.get(k) for k in ("title", "domains", "objective", "user_custom_features", "requirements")}
         risk = "AI 写操作" if _write_tools(spec) else quick_risk(json.dumps(active, ensure_ascii=False))
+        days = meta.get("estimated_days")
+        if days is not None and (type(days) not in (int, float) or not 0 < days <= 3):
+            report.add("TIER-DAYS-01", "P0", "meta.estimated_days", "Quick 需要大于 0 且不超过 3 人日")
+        if days is None or not quick_display(str(meta.get("title", ""))):
+            report.add("TIER-SCOPE-01", "P1", "meta", "人日或单点展示改动未确认，不能据此直接快速交接")
         if risk:
             report.add("TIER-RISK-01", "P0", "meta.tier", f"涉及{risk}，至少按 Standard 建模和复审")
     if tier in ("standard", "deep"):

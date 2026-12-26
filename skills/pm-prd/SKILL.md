@@ -5,7 +5,7 @@ description: 专业 PRD 撰写与 Spec-IR 确定性业务建模引擎，自带 2
 
 # PM PRD — Spec-IR 确定性建模与可编码级 PRD 引擎
 
-**3.7 多需求项目**　编译和交接从项目根目录传入 `--workspace .`，省略其他输出路径。以下文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+**多需求项目**　Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
 
 **3.5 范围与验收**　Standard / Deep 在 meta.requirements 记录 id、title、source、confirmed_by、uc_refs。每条 user_custom_features 与一条同名需求关联。excluded_standard_modules 填写页面 ID。算法写明 uc_refs。流程从 start 到终点、异常出口或有 owner 的人工接管。P0 用例填写 role、steps、postconditions，每条异常填写 category、scenario、handling、error_code、user_message。
 
@@ -57,7 +57,7 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
    ```
    自动校验状态机孤岛/死锁/中间态超时兜底、`FLOW-CLOSURE-01/02` 上下游流程闭环与主数据归档承接、正逆事件配对、二维决策矩阵完整性、实体主键/幂等键字段真实存在性，以及 `references/domain-assertions.yml` 45 条行业红线（覆盖 24 类活跃领域），直至 **0 P0 阻断错误**。
    行业 P0 断言不可豁免。其他可豁免项应在 `meta.waived_assertions` 填写编号、原因、范围、责任人、补偿措施、批准记录和有效期，字段见 `assets/spec-schema.yaml`。未批准或已过期时不得跳过检查。
-4. **一键确定性编译（Markdown PRD + HTML + OpenAPI + TS Guard + 测试集）**：
+4. **编译模式二选一**。多需求运行 `python3 "<本Skill目录>/scripts/spec_to_prd.py" "$SPEC" --workspace .`，原型落地后用相同命令重编。仅单需求采用下面的显式路径和分阶段参数。
    ```bash
    python3 <本Skill目录>/scripts/spec_to_prd.py docs/02-prd/<需求名>.spec.yaml \
      -o docs/02-prd/PRD-<需求名>-v1.0.md \
@@ -85,3 +85,5 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
 - **普通软件 Standard / Deep 档**：优先走 Spec-IR 编译；手工补充或查阅章节结构时参考 `assets/prd-standard-template.md`、`assets/prd-deep-template.md`。
 - **AI 产品专版（LLM / RAG / Agent / Copilot）**：套用 `assets/prd-ai-template.md`（并配合 `meta.product_type: "ai"` + `ai_spec` 走 Spec-IR 编译，自动触发 `DOM-AI-01~05` 评测门禁与安全护栏校验）。
 - **通用规范库**：`references/doc-standards.yml`、`references/metrics-standards.yml`、`references/uml-standards.yml`、`references/domain-assertions.yml`。
+
+Quick 仅限单点展示。标题按“订单页 · 改按钮文案”填写，单列“风险范围：低风险”和“预计人日：1”（按实际填写，大于 0 且不超过 3），明确修改前后和可验证的检查项，清除全部占位符。转账、权限、核销等业务变化走 Standard。

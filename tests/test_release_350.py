@@ -82,7 +82,7 @@ class Traceability(unittest.TestCase):
         # 复用退款项目的完整交接流程，避免沿用上一次校验的 AI 规格。
         self.spec.write_bytes(base.ORDER.read_bytes())
         base.Workflow.test_strict(self)
-        text = self.out.read_text()
+        text = next((self.ho / "history").glob("*.md")).read_text()
         for word in ("REQ-001", "TC-UC-001-HAPPY", "order-detail#btn-refund-submit", "result.txt"):
             self.assertIn(word, text)
 

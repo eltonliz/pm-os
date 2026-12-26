@@ -560,7 +560,15 @@ def _build_html_page(
         el.prepend(tip);
       }});
     }}
-    if (document.querySelector('.mermaid')) loadMermaid();
+    // Offline by default. The compiled SVG gallery remains available without a CDN.
+    if (document.querySelector('.mermaid') && !document.querySelector('#diag-gallery svg')) {{
+      const button = document.createElement('button');
+      button.className = 'btn';
+      button.textContent = '联网渲染 Mermaid';
+      button.title = '从 jsDelivr 或 unpkg 加载渲染工具';
+      button.onclick = () => {{ button.disabled = true; loadMermaid(); }};
+      document.querySelector('.topbar .actions').prepend(button);
+    }}
   </script>
   <script>
     function showDiag(idx) {{

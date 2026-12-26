@@ -1,4 +1,4 @@
-# PM-OS 3.7.0 体系架构与团队扩展指南
+# PM-OS 3.7.1 体系架构与团队扩展指南
 
 > 本文档面向技术型产品经理、研发负责人与效能工程师，说明 PM-OS 3.7 的 **Spec-IR 确定性编译引擎**、**五层业务闭环门禁**、**双端壳内外隔离原型底座**、**五层插件架构**以及**二次定制扩展规范**。
 
@@ -72,6 +72,12 @@ flowchart TD
 2. **新增可执行行业红线**：在 `skills/pm-prd/references/domain-assertions.yml` 追加规则，立即被 `spec_lint.py` 与 `hooks/prd_guard.py` 自动执行。
 3. **修改后同步本机环境**：运行 `python3 scripts/sync_shared.py` 同步 14 组跨技能共享文件，再用 `python3 scripts/pm_os_update.py --from-local`（或 `bash install.sh --all`，可选加 `--auto-update`）一键同步更新本机 Antigravity 插件、Claude Code 与各 IDE 技能目录。
 
+## 3.7.1 验收证据与分流
+
+任务入口、Quick 卡和 Quick 规格共用 quick_risk。仅评审已有材料时不自动启动实施。低风险卡须明确列出实际改动，否定词只作用于紧邻风险项。
+
+新 Demo 模板带有 evidence_policy。严格交接通过各项检查后，在 docs/05-demo/evidence.lock.json 独占创建当期验收记录与每条实测证据的 SHA-256 清单。后续交接与历史复用均比对内容，读取历史时不补写指纹。旧版、清单缺失或不匹配时停止复用。归档原记录、清单和证据，在新版本重新全测。指纹用于发现文件漂移，不能证明截图真实性或抵御对记录和清单的同时篡改。
+
 ## 3.7 工作流裁剪边界
 
 route_task.py 给出入口建议，分档仍由 Quick 风险校验与规格检查约束。spec_diff.py 的 pm_review 汇总可沿用与待确认的需求，关联用例变化使原确认失效。spec_lint.py 检查判断节点缺项、条件重复、无条件旁路及同状态同触发同条件的目标冲突。自然语言是否穷尽或逻辑等价仍由评审人判断。
@@ -98,3 +104,7 @@ route_task.py 给出入口建议，分档仍由 Quick 风险校验与规格检�
 4. `verify` 没有写操作，旧参数 `--auto-restore-stray` 仅提示已停用。越界返回 1。恢复按明确快照 ID 和相对路径执行，先创建恢复前快照，保留新增文件。
 
 本地测试包括 `python3 tests/run_regression.py` 及 `python3 -m unittest discover -s tests -p "test_release_*.py"`。
+
+## 3.7.1 工作流校验
+
+`route_task.py --known` 读取已确认的访谈字段，`spec_diff.py` 对新旧两侧计算影响清单。`build_handoff.py --resume` 从当期工作区只读推导状态。`review_records.py` 检查分角色回传与问题复评。严格验收与草稿共用证据核对逻辑。正式件只在严格通过时写入，复验失败归档工具标记的正式件。接口契约按同版本编译器完整比对，独立回传依赖宿主对真实来源的核实。

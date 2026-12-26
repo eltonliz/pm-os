@@ -4,7 +4,7 @@
 version: "3.4.0"
 
 stage0_questionnaire:
-  count: "3~4 道单选/多选题（禁止开场拷问北极星指标 / 止损线 / 研发人力）"
+  count: "只问未确认项，信息完整则跳过，全无信息时可问 3~4 道单选/多选题（禁止开场拷问北极星指标 / 止损线 / 研发人力）"
   interface: "Antigravity 用 ask_question，Claude Code 用 AskUserQuestion；原生选项自动附带「其他」自由输入，禁止在 options 中重复手写其他"
   flow: "先问定制模式、痛点、核心玩法与业务边界；指标由 AI 反推建议值后带到拍板点 ① 确认"
 

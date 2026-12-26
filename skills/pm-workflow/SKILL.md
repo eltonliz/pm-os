@@ -5,7 +5,7 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 
 # PM Workflow — Spec 驱动的端到端总控编排流水线
 
-**3.7 多需求项目**　编译和交接从项目根目录传入 `--workspace .`，省略其他输出路径。以下文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+**多需求项目**　Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
 
 **3.5 范围与验收**　Standard / Deep 在范围确认后维护 meta.requirements。依次核对需求、用例、页面、测试清单和验收证据。范围变更回写规格并重编，复核新旧关联用例。
 
@@ -18,7 +18,7 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 
 ### 任务分流
 
-恢复记忆后先运行 `python3 <PM-OS插件根目录>/skills/pm-prd/scripts/route_task.py "任务描述" --days 1`。人日未知时省略参数，禁止套用示例估算。结合实际改动和风险红线决定入口。
+恢复记忆后先运行 `python3 "<PM-OS插件根目录>/skills/pm-prd/scripts/route_task.py" "$TASK"`。任务描述按单个参数传递。仅已知工期时追加 `--days` 和实际人日。结合实际改动和风险红线决定入口。
 
 - Discover 或宽泛需求先访谈。Review 仅交付指定评审与风险，不生成交接包。
 - Quick 直接记录页面、前后文案或样式、风险边界和验收结果。需要正式交接时沿用 Quick 卡校验。涉及规则、接口、权限或跨页面联动时升档。
@@ -31,7 +31,7 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 
 接到新需求时，**先判断是否需要 Stage 0 需求访谈**：
 - 若用户只给了宽泛想法（例如“我想做个 SCRM”、“做一个预约系统”），**严禁直接套知识库模板出长方案，也严禁开场直接问“北极星指标 / 30 天止损线 / 研发人力”**。
-- 仅在上述宽泛需求场景，**必须调用原生选择题工具**（Antigravity 用 `ask_question`、Claude Code 用 `AskUserQuestion`——UI 会自动为每题附带编号与「其他」自由输入框，**不要在 `options` 中重复手写“其他”**；若宿主无原生提问工具，则用编号列表 + 末项 `其他（请直接输入你的想法）`）发起 **1 轮 3~4 道单选/多选题**：
+- 仅在上述宽泛需求场景，**必须调用原生选择题工具**（Antigravity 用 `ask_question`、Claude Code 用 `AskUserQuestion`——UI 会自动为每题附带编号与「其他」自由输入框，**不要在 `options` 中重复手写“其他”**；若宿主无原生提问工具，则用编号列表 + 末项 `其他（请直接输入你的想法）`）发起 **1 轮 最多 4 道单选/多选题（仅问缺失项，已确认则跳过）**：
   1. **【单选】定制模式**：
      - `行业底座 + 局部定制（推荐）`：复用成熟行业闭环骨架，按你的规则魔改/叠加特色模块
      - `垂直极简定制`：不要大而全的行业菜单，只围绕你说的核心场景做深做闭环
@@ -48,13 +48,13 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 
 | 档位 | 适用场景 | 串联路径与强制产物 |
 | :--- | :--- | :--- |
-| **Quick（快闪档）** | ≤ 3 人日单点优化、小工具、急单 | `pm-prd`(Quick 一页纸) → 可选 `pm-prototype`（单文件 HTML）→ `pm-handoff` |
+| **Quick（快闪档）** | ≤ 3 人日、已明确范围的低风险展示调整 | `pm-prd`(Quick 一页纸) → 可选 `pm-prototype`（单文件 HTML）→ `pm-handoff` |
 | **Standard（常规迭代，默认）** | 存量产品常规迭代与多角色需求 | `探索规划` → `Spec-IR + spec_lint + PRD + 轻量 OpenAPI 草案` → `Stage 3 Spec & 契约红队 + Pytest` → `Stage 4 UX 蓝图 + 双端单文件原型(Pass 1→Pass 2)` → `Stage 4.5 UX 独立体验评审` → `Stage 5 真浏览器 + Playwright 实测` → `Stage 6 全量重编 OpenAPI/HTML/交接包` |
 | **Deep（复杂系统 0-1）** | 电商/支付清结算/ERP/OMS/会员/多租户 | Standard 全链路 + 生命周期 7 环 / 二维逆向决策矩阵 / 三数一致对账 / 分域增量企业级原型（默认单文件迷你内核；仅 `--with-backend` 时启用真实前后端联调） |
 
 - **风险强制升档红线**：凡涉及**资金/分账/积分/库存/多租户权限/AI 高危工具写操作**的需求，无论预估人日多少，**严禁落入 Quick 档**，强制至少使用 `Standard` 档跑通 `Spec-IR + spec_lint.py` 与红队审查。
-- **存量项目优先提基线**：若当前目录已有源码/SQL/OpenAPI，先跑 `../pm-change/scripts/baseline_extract.py . -o docs/00-discover/baseline.spec.yaml` 生成基线。
-- **行业底座仅作护栏与积木**：执行 `../pm-prd/scripts/domain_match.py "<业务关键词>"` 提取对应领域的**防呆红线（资损/并发/越权）与可选参考模块**，严禁反向覆盖用户在 Stage 0 确定的个性化需求或强塞被裁掉的模块。
+- **存量项目优先提基线**：若当前目录已有源码/SQL/OpenAPI，先跑 `python3 "<技能集合目录>/pm-change/scripts/baseline_extract.py" . -o docs/00-discover/baseline.spec.yaml` 生成基线。
+- **行业底座仅作护栏与积木**：执行 `python3 "<技能集合目录>/pm-prd/scripts/domain_match.py" "<业务关键词>"` 提取对应领域的**防呆红线（资损/并发/越权）与可选参考模块**，严禁反向覆盖用户在 Stage 0 确定的个性化需求或强塞被裁掉的模块。
 
 ## 2. 六阶段流水线、硬过关门禁与「Stage 0 + 3 个拍板点」
 
@@ -70,7 +70,7 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 2. **Stage 2：冻结业务基线（完整 Spec-IR + 五层闭环 + 七类纯中文 SVG 视图）**（`pm-prd` → `docs/02-prd/`）
    - *黄金第一步（冻结业务基线）*：先写紧凑完整的 `*.spec.yaml`（**必须补齐 `business_flows` 核心业务闭环流程[覆盖 L1 入口承接 / L2 跨角色待办回流 / L3 逆向与部分履约 / L4 主数据归档停用传播 / L5 外部回调补偿]、主数据、单据主子表、算法公式、财务三单/分录口径、量化 SLA 与真回滚**）→ 跑 `spec_lint.py` 清零 P0 错误（含 `FLOW-CLOSURE-01/02` 闭环门禁）→ 运行 `spec_to_prd.py` 编译含**全部 7 类纯中文 `.svg` 矢量图（核心业务闭环流程图 `DIAG-00` 排第一 + 功能树 / 泳道图 / 时序图 / 架构图 / ER 图 / 状态机图）**的完整 PRD。
    - *超大型复杂 B 端系统分治规则*：若目标系统超过 30 个页面或多个独立业务域（如全盘 ERP/HIS），**禁止一把梭塞进单份 Spec 与单文件原型**，须先在 Stage 1 冻结顶层系统边界与共享主数据基线，再按业务域切片独立跑通 Stage 2~6。
-   - *轻量 OpenAPI 契约草案先行*：Stage 2 编译 Markdown PRD 时同步运行 `spec_to_prd.py ... --openapi-out docs/06-handoff/openapi.yaml` 产出轻量 `openapi.yaml` 契约草案，供 Stage 3 的 `arch-reviewer` 与 `redteam-bypasser` 按真实字段、路径与错误码实审；Stage 6 验收定型后再全量重编 HTML/TS/测试集。
+   - *轻量 OpenAPI 契约草案先行*：多需求使用 `spec_to_prd.py "$SPEC" --workspace .`。单需求 Stage 2 编译 Markdown PRD 时同步运行 `spec_to_prd.py ... --openapi-out docs/06-handoff/openapi.yaml` 产出轻量 `openapi.yaml` 契约草案，供 Stage 3 的 `arch-reviewer` 与 `redteam-bypasser` 按真实字段、路径与错误码实审；Stage 6 验收定型后再全量重编 HTML/TS/测试集。
    - *过关门禁*：`spec_lint.py` 退出码 `0`（0 个 P0 错误），七类图齐全并直接嵌入 Markdown，`docs/06-handoff/openapi.yaml` 轻量草案已生成，标题承诺与上下游承接无缺口。
 3. **Stage 3：Spec & 契约红队评审（Breaker / Bypasser / Arch + 按需 AI/Compliance）+ 攻击面收敛**（`pm-redteam` → `docs/03-redteam/`）
    - *执行*：以 `docs/02-prd/*.spec.yaml`、`PRD*.md`、轻量 `docs/06-handoff/openapi.yaml` 为输入，并行拉起 `redteam-breaker` / `redteam-bypasser` / `arch-reviewer`；AI 需求追加 `ai-eval-reviewer`、强监管 B 端追加 `compliance-reviewer`。UX 体验评审不在 Stage 3 对未落地页面空评，移至 Stage 4.5 对真实 UX 与原型实审。
@@ -105,3 +105,9 @@ description: PM-OS 端到端全链路总控编排官：一句话想法自动按 
 - **开场恢复**：若当前目录存在 `docs/99-memory/MEMORY.md`，新会话开场必须优先读取它，3 秒恢复项目档位、已拍板决策与 `Next Action`；若无，可按 `assets/memory-template.md` 初始化。
 - **阶段自动保存**：每通过一个 Stage 出口门禁、每完成一次拍板点确认或 `pm-change` 同步，自动静默更新 `docs/99-memory/MEMORY.md`（严控 ≤ 200 行，新决策覆写旧决策）并向 `docs/99-memory/daily/<YYYY-MM-DD>.md` 追加当日增量摘要（同日追加、跨日新建）。
 - **退出兜底与显式收尾**：Claude Code / Antigravity 原生通过 `hooks/memory_sync.py` 在退出/暂停时自动记录变动产物快照；用户说“今天先到这/保存记忆”或运行 `/pm-save` 时，执行结构化去重提炼并写清下次开干第一步。严禁将 API Key、密码、Token 等敏感凭据写入记忆文件。
+
+## 访谈与恢复
+
+先从本次输入和当前需求的已确认记录提取 `scenario`（角色与痛点）、`scope`（必做与排除项）、`boundary`（对接和风险边界）、`mode`（定制模式）。冲突项暂留空。把确认项组成 JSON 对象，用 `route_task.py "$TASK" --known "$KNOWN"`，只问返回的 `questions`，一轮最多四问。没有缺口就直接确认范围。若用户仅要评审，对现有材料给出结论和待核项即止。
+
+用户要继续时，先按需求和版本定位规格。没有规格则从该需求上次未确认的问题继续。已有工作区则在项目根目录只读运行 `python3 "$SKILLS/pm-handoff/scripts/build_handoff.py" "$SPEC" --workspace . --resume`，其中 SKILLS 是技能集合绝对路径。先展示 `completed`、`pending` 和 `next`，只处理第一个未完成阶段。依次识别编译、契约评审、原型、体验复评、逐分支验收和正式交接。上游变化时重查下游，不自动补签，不靠记忆中的“已完成”跳过检查。

@@ -1,6 +1,6 @@
-# <img src="./assets/logo.svg" width="32" align="absmiddle" alt="PM-OS" /> PM-OS 3.7.0 — Spec-IR 驱动的 AI 产品经理工作流插件
+# <img src="./assets/logo.svg" width="32" align="absmiddle" alt="PM-OS" /> PM-OS 3.7.1 — Spec-IR 驱动的 AI 产品经理工作流插件
 
-![Version](https://img.shields.io/badge/version-v3.7.0-2563EB)
+![Version](https://img.shields.io/badge/version-v3.7.1-2563EB)
 ![Python Deps](https://img.shields.io/badge/python%20deps-Zero%20Deps-10B981)
 ![Platforms](https://img.shields.io/badge/platforms-Claude%20Code%20%C2%B7%20Antigravity%20%C2%B7%20Cursor%20%C2%B7%20Codex-0F172A)
 ![License](https://img.shields.io/badge/license-MIT-64748B)
@@ -10,8 +10,10 @@
 [10 秒安装](#-10-秒快速安装) · [五层架构](#️-五层一体架构) · [快速上手](#-快速上手) · [核心能力](#-pm-os-37-核心能力) · [完整文档](#-完整文档)
 
 > [!TIP]
-> **v3.7.0 更新亮点：减少重复确认与重测**
-> 明确的小改动走 Quick 档，已有材料可直接进入评审。规格差异报告优先呈现变更、风险、待拍板项与可沿用的确认。仅修改异常提示时，可从同一需求的全量实测版本[生成增量验收清单](docs/USER-GUIDE.md#增量验收)。重复判断条件和冲突状态转换会在编译期自动阻断。
+> **v3.7.1 更新亮点：按需访谈、变更追踪与严格交接**
+> 只问未确认的问题，按需求版本从上次中断处继续。变更列出页面、字段、接口、角色和测试，严格交接核对独立评审回传、问题复审与生成契约。详见[继续工作与交接](docs/USER-GUIDE.md#继续工作与交接)。
+>
+> Quick 卡与任务入口共用风险判断，权限、核销和状态机变更会被拦截。严格交接保存逐分支证据指纹，未定稿或证据已变更的历史记录不能复用。规格差异报告优先呈现变更、风险、待拍板项与可沿用的确认。仅修改异常提示时，可从同一需求的全量实测版本[生成增量验收清单](docs/USER-GUIDE.md#增量验收)。重复判断条件和冲突状态转换会在编译期自动阻断。
 
 ---
 
@@ -86,7 +88,7 @@ AI 会自动完成需求访谈、行业库防呆检索、Spec-IR 建模编译与
 
 | 命令 / 自然语言 | 核心能力 | 核心产物 |
 | :--- | :--- | :--- |
-| `/pm-brainstorm` / “帮我脑暴” | 3~4 问选择题澄清 + 证据分级 OST + 4 视角对抗脑暴 | `docs/00-discover/` |
+| `/pm-brainstorm` / “帮我脑暴” | 按缺口提问选择题澄清 + 证据分级 OST + 4 视角对抗脑暴 | `docs/00-discover/` |
 | `/pm-prd` / “写份 PRD” | 检索 28 份行业库 + 区分普通/AI PRD + 编译 PRD / OpenAPI / TS / 测试 | `docs/02-prd/` |
 | `/pm-redteam` / “拉红队挑刺” | Stage 3 Spec & 契约红队 + Stage 4.5 UX 评审 + 生成攻击测试 | `docs/03-redteam/` |
 | `/pm-prototype` / “做成能点的原型” | 默认单文件 HTML / React+Tailwind，直连 `spec-generated.ts` 与纯中文需求注释 | `prototype/` |

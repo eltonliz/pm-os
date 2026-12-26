@@ -5,7 +5,7 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 
 # PM Prototype — 企业级迷你内核与开箱即用仿真原型
 
-**3.7 多需求项目**　编译和交接从项目根目录传入 `--workspace .`，省略其他输出路径。以下文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+**多需求项目**　Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
 
 > 核心铁律：**原型不是“贴满测试浮标的框架展板”，而是双击即可打开、数据真实联动、业务人员一眼能用的高保真迷你产品内核。**
 
@@ -16,7 +16,7 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 
 ## 1. 技术栈选型（默认单文件零构建，可选 React / Vue / 全栈）
 
-1. **优先直连 Spec-IR 状态机**：若存在 `*.spec.yaml`，先执行 `../pm-prd/scripts/spec_to_prd.py <spec> -o docs/02-prd/PRD-<需求名>-v1.0.md --ts-out prototype/src/spec-generated.ts --js-out prototype/spec-bundle.js`（默认单文件 HTML 也可用 `--inject-html prototype/index.html` 注入 `window.__PM_OS_SPEC__` 同源载荷），将提取的 `STATE_MACHINES` 与规则条款同步注入原型（严禁手写与 PRD 脱节的假状态）。
+1. **优先直连 Spec-IR 状态机**：多需求时先在版本目录落地原型，再从项目根目录执行 `python3 "<技能集合目录>/pm-prd/scripts/spec_to_prd.py" "$SPEC" --workspace .`。仅单需求存在 `*.spec.yaml` 时执行 `../pm-prd/scripts/spec_to_prd.py <spec> -o docs/02-prd/PRD-<需求名>-v1.0.md --ts-out prototype/src/spec-generated.ts --js-out prototype/spec-bundle.js`（默认单文件 HTML 也可用 `--inject-html prototype/index.html` 注入 `window.__PM_OS_SPEC__` 同源载荷），将提取的 `STATE_MACHINES` 与规则条款同步注入原型（严禁手写与 PRD 脱节的假状态）。
 2. **默认推荐栈：`html-singlefile`（零构建单文件双端骨架，首选）**：
    - **B 端桌面工作台**：基于 `assets/html-starter/prototype-shell.html`（及规范 `assets/html-starter/ENGINE-GUIDE.md`）生成 `prototype/index.html`——`64px` 顶栏（Omnibox、多端切换器、Scope 隔离、待办角标、**「流程图」大画布入口**、**「需求注释」抽屉开关**、RBAC 角色切换）+ `248px` 左侧 3 级菜单树 + 多页签面包屑 + 高密度表格 + 单据双向溯源。
    - **C 端小程序 / H5 / App**：基于 `assets/html-starter/mobile-shell.html` 生成 `prototype/index.html`——**壳内外严格隔离**：手机壳（392px）内 100% 只放终端用户真实界面（严禁塞入业务蓝图、重置演示数据或拍板风险提示）；壳外顶栏平铺 **`功能树` / `流程图` / `需求注释`** + `更多`（导出文档、范围边界、重置数据），**C 端 `accepted_risks` 统一只在壳外顶栏「更多 → 范围与边界」弹窗展示**，壳外左侧默认提供可折叠 **「功能树 / 页面地图」** 一键直达全量页面，点「流程图」在**壳外全宽可缩放画布**展示 7 类 SVG（默认首显 `00-DIAG-00-核心业务闭环流程图.svg`）。

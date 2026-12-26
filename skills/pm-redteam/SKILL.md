@@ -5,7 +5,7 @@ description: 独立视角红队对抗审查（Stage 3 做 Spec 与契约红队�
 
 # PM Redteam — 独立对抗审查与可执行攻击测试引擎
 
-**3.7 多需求项目**　编译和交接从项目根目录传入 `--workspace .`，省略其他输出路径。以下文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+**多需求项目**　Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
 
 > 核心纪律：**拒绝“自己写自己夸”，更拒绝“只写嘴炮建议”。Stage 3 先跑确定性图论/红线校验 → 并行拉起只读隔离 Spec & 契约红队（Breaker / Bypasser / Arch + 按需 AI/合规）实审 `*.spec.yaml`、PRD 与轻量 `openapi.yaml` 草案，生成 Pytest；Stage 4.5 再由 `ux-reviewer` 对 `docs/04-ux/` 与真实原型做体验实审，Playwright 在原型落地后生成并在 Stage 5 实跑。**
 
@@ -13,7 +13,7 @@ description: 独立视角红队对抗审查（Stage 3 做 Spec 与契约红队�
 
 1. **启动检查与静态/契约取证**：开工前先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage redteam --brief` 读取本项目避坑红线；若存在 `*.spec.yaml`，运行 `../pm-prd/scripts/spec_lint.py` 暴露状态机死锁/孤岛、中间态无超时、行业红线违例；Stage 3 必须同时读取 Stage 2 已产出的轻量 `docs/06-handoff/openapi.yaml` 草案核对路径/请求字段/响应码（不再等到原型完成后才第一次看到契约）。
 2. **行业盲区核对**：按需查阅 `references/expert-checklists.yml`（30 专家 × 21 常见盲区）补充垂直行业攻击面。
-3. **Stage 3 · Spec & 契约红队**（只读隔离：并行调用 `redteam-breaker` / `redteam-bypasser` / `arch-reviewer`，若为 AI 需求再按需拉起 `ai-eval-reviewer`，若命中金融/医疗/政务/跨境/业财税票/教培预收款/隐私数据等强监管领域再按需拉起 `compliance-reviewer`；单会话环境分节严格隔离角色输出）：
+3. **Stage 3 · Spec & 契约红队**（只读隔离：并行调用 `redteam-breaker` / `redteam-bypasser` / `arch-reviewer`，若为 AI 需求再按需拉起 `ai-eval-reviewer`，若命中金融/医疗/政务/跨境/业财税票/教培预收款/隐私数据等强监管领域再按需拉起 `compliance-reviewer`；单会话环境仅提供初筛，标注未独立评审，不得代签通过）：
    - **`Red-Breaker`（破坏者剧本）**：
      - 并发双点/双端同时提交（同单重复退款、同时扣减同一库存/优惠券）。
      - 异步回调乱序或重复到达（如“取消订单”与“支付成功回调”同时到达）。
@@ -66,4 +66,12 @@ python3 <本Skill目录>/scripts/gen_attack_tests.py docs/02-prd/<需求名>.spe
 
 当期仅保留一份 `docs/03-redteam/红队评审报告*.md`，历史版本另行归档。单独写一行「交接结论：待确认」「交接结论：未通过」或「交接结论：通过」。仅在应参加的角色完成评审、所有 P0 已关闭并复评后可写通过。
 
-在项目根目录运行 `python3 <技能集合目录>/pm-handoff/scripts/build_handoff.py <spec> --template redteam`，将输出保存至 `docs/03-redteam/review.json`。保留指纹，填写真实 `status`（pending、failed、skipped、passed）和未关闭的 `open_p0` 整数。规格或报告有变动时重新复核。
+在项目根目录按模式运行。多需求用 `python3 "<技能集合目录>/pm-handoff/scripts/build_handoff.py" "$SPEC" --workspace . --template redteam`，单需求改用 `--project-root .` 替换 `--workspace .`，将输出保存至 `docs/03-redteam/review.json`。保留指纹，填写真实 `status`（pending、failed、skipped、passed）和未关闭的 `open_p0` 整数。规格或报告有变动时重新复核。
+
+## 独立评审回传
+
+从当期 `--template redteam` 或 `--template demo` 输出的 `members` 取出各成员对象。红队至少需破坏者、绕过者和架构官，AI 与强监管按规格追加评审员。涉及额外合规风险时设置 `meta.requires_compliance: true`。原型需 UX 评审员。所有角色必须能追溯到本轮独立回复，没有真实回传仅出草稿。
+
+协调人核对原回复，保留模板的成员、需求、版本、阶段及指纹，填写真实 `message_id`（宿主消息或可定位的评审记录编号）、`summary`、`status` 与 `issues`。将每人完整对象原样另存到本阶段报告旁的 `receipts/<成员ID>.json`，并保留在 `review.json` 或 `acceptance.json` 的 `members`。两处必须一致。仅在独立复评确认后写 `passed`。不能自编编号或把单会话扮演当作独立回复。
+
+`issues` 无问题时填空数组。每条记录包含 `id`、`severity`（P0/P1/P2）、`summary`、`owner`、`decision`、`status`、`fix`、`recheck`、`residual`。修复后由原评审员核对，`status` 为 `fixed` 且 `recheck` 为 `passed`。仅 P1/P2 可明确接受风险，此时两项都填 `accepted`，写清 `approved_by`、缓解措施和剩余影响。未复审或尚有 P0 均阻断。更改规格后按新版本重编并重新评审。

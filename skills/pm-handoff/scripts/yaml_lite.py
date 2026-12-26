@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """
 PM-OS 零依赖 YAML 解析与序列化兼容层（仅使用 Python 标准库）
-当运行环境已安装 PyYAML 时自动优先使用 yaml.safe_load / safe_dump；
-当环境为纯净系统 Python（如 macOS 默认 python3 无 PyYAML）时，自动回退至纯标准库解析器，
-保证 pm-os 全套脚本 100% 零第三方依赖运行。
+统一使用内置的 PM-OS YAML 子集，避免宿主是否安装 PyYAML 改变类型、缩进和契约内容。
+不支持锚点、别名等完整 YAML 特性。交付规格应使用仓库模板支持的语法。
 """
 from __future__ import annotations
 
@@ -465,20 +464,6 @@ def _validate_strict_tabs_and_dups(text: str) -> None:
 def loads_yaml(text: str, strict: bool = False) -> Any:
     if strict:
         _validate_strict_tabs_and_dups(text)
-    try:
-        import yaml  # type: ignore
-    except ImportError:
-        yaml = None  # type: ignore
-    if yaml is not None:
-        val = yaml.safe_load(text)
-        if strict:
-            raw_lines = text.splitlines()
-            tokens = _tokenize_lines(text)
-            if tokens:
-                _, next_idx = _parse_node(tokens, 0, raw_lines, strict=True)
-                if next_idx < len(tokens):
-                    raise ValueError(f"第 {tokens[next_idx][3] + 1} 行存在意外的缩进或未消费内容: {tokens[next_idx][1]}")
-        return val
 
     raw_lines = text.splitlines()
     tokens = _tokenize_lines(text)
@@ -551,10 +536,4 @@ def _dump_lines(obj: Any, indent: int = 0) -> List[str]:
 
 
 def dumps_yaml(obj: Any) -> str:
-    try:
-        import yaml  # type: ignore
-    except ImportError:
-        yaml = None  # type: ignore
-    if yaml is not None:
-        return yaml.safe_dump(obj, allow_unicode=True, sort_keys=False, width=10**9)
     return "\n".join(_dump_lines(obj, 0)) + "\n"

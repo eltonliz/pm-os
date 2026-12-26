@@ -11,7 +11,7 @@ description: 启动 PM-OS 3.7 端到端全链路产品工作流（/pm-run 快捷
 
 1. **开场恢复记忆**：若当前项目存在 `docs/99-memory/MEMORY.md`，优先读取恢复上下文。
 2. **Stage 0 交互式选择题访谈（严禁直接套知识库模板）**：
-   - 若用户输入较宽泛（如“我想做 SCRM”），**必须先调用宿主原生单选/多选题工具**（Antigravity 用 `ask_question`、Claude Code 用 `AskUserQuestion`，自动带「其他」自由输入，勿在 `options` 中重复手写“其他”）发起 **3~4 道选择题**，问清：
+   - 若用户输入较宽泛（如“我想做 SCRM”），**必须先调用宿主原生单选/多选题工具**（Antigravity 用 `ask_question`、Claude Code 用 `AskUserQuestion`，自动带「其他」自由输入，勿在 `options` 中重复手写“其他”）发起 **最多 4 道选择题**，问清：
      1. 定制模式（行业底座+局部定制 / 垂直极简定制 / 先看行业标杆再勾选）
      2. 最想解决的具体场景痛点（动态生成赛道真实痛点，支持多选与「其他」自由输入）
      3. 本期最想做的核心功能与个性化玩法（支持多选与「其他」自由输入）
@@ -20,3 +20,5 @@ description: 启动 PM-OS 3.7 端到端全链路产品工作流（/pm-run 快捷
 3. **三层优先级推进**：严格按 **`P0 用户个性化定制` > `P1 行业知识库防呆护栏` > `P2 竞品标杆参考`** 推进 Stage 1 ~ Stage 6（含 **Stage 4.5 UX 与原型独立体验评审**），所有拍板点同样优先以选择题呈现。
 4. **启动/出口门禁**：开工先按总控要求执行 `pitfall_engine.py --project-root . --brief`；每个 Stage 出口增量同步 `docs/99-memory/MEMORY.md`（≤200 行）与当日 `daily/YYYY-MM-DD.md`。
 5. **上线后可选延展**：研发交接完成后若涉及发布、灰度、客服 SOP、7/14/30 天复盘或功能下线迁移，继续激活同级 `pm-launch` 技能，产出至 `docs/07-launch/`；它不改变 Stage 1~6 的质量门禁。
+
+先按 pm-workflow 识别 Review 与 Quick。恢复当前需求时先核对 `--resume` 结果，已确认内容不重复追问。

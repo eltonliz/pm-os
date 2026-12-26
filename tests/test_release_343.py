@@ -25,6 +25,15 @@ HANDOFF = SKILLS / "pm-handoff/scripts/build_handoff.py"
 GUARD = SKILLS / "pm-change/scripts/change_scope_guard.py"
 
 
+def simulate_members(folder, data):
+    """只为隔离测试写入模拟成员回传。"""
+    inbox = folder / "receipts"
+    inbox.mkdir(exist_ok=True)
+    for name, item in data["members"].items():
+        item.update(message_id=f"sample-{name}", summary="模拟独立评审结果", status="passed")
+        (inbox / (name + ".json")).write_text(json.dumps(item))
+
+
 class Workflow(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -109,7 +118,7 @@ class Workflow(unittest.TestCase):
                      "# 本期不改退款，但增加库存扣减\n风险范围：低风险"):
             card.write_text(text + "\n- [ ] 已检查")
             self.cli(*args, code=1)
-        card.write_text("# 改列名\n风险范围：低风险\n本期不改退款。\n- [ ] 显示客户名称")
+        card.write_text("# 改列名\n风险范围：低风险\n预计人日：1\n本期不改退款。\n- [ ] 显示客户名称")
         html = self.ho / "PRD-quick.html"
         html.write_text("手工文件")
         self.cli(*args, code=1)
@@ -117,7 +126,7 @@ class Workflow(unittest.TestCase):
         html.unlink()
         self.cli(*args)
         self.assertIn("客户名称", (self.ho / "PRD-quick.html").read_text())
-        card.write_text("# 改按钮\n风险范围：低风险\n- [ ] 显示保存按钮")
+        card.write_text("# 改按钮文案\n风险范围：低风险\n预计人日：1\n- [ ] 显示保存按钮")
         self.cli(*args)
         self.assertIn("保存按钮", (self.ho / "PRD-quick.html").read_text())
 
@@ -142,6 +151,8 @@ class Workflow(unittest.TestCase):
         proof.write_text("模拟浏览器记录")
         rt = json.loads(self.cli(HANDOFF, self.spec, "--template", "redteam"))
         qa = json.loads(self.cli(HANDOFF, self.spec, "--template", "demo"))
+        simulate_members(self.rt, rt)
+        simulate_members(self.qa, qa)
         rt.update(status="passed", open_p0=0, report=red.name)
         qa.update(status="passed", open_p0=0, report=demo.name, ux_status="passed")
         for case in qa["cases"]:
@@ -190,7 +201,8 @@ class Workflow(unittest.TestCase):
         self.cli(*args)
         md.unlink()
         self.cli(*args, code=1)
-        self.assertEqual(good, self.out.read_bytes())
+        self.assertFalse(self.out.exists())
+        self.assertIn(good, [f.read_bytes() for f in (self.ho / "history").glob("*.md")])
 
     def test_points(self):
         for src in (ORDER, PRD / "assets/spec-schema.yaml"):

@@ -300,4 +300,5 @@ jobs:
           python3 tests/test_release_350.py
           python3 tests/test_release_360.py
           python3 tests/test_release_370.py
+          python3 tests/test_release_371.py
           echo "All CLI, Spec Engine, Brownfield Diff, RedTeam & Hook regression tests passed!"

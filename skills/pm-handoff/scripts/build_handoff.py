@@ -34,7 +34,7 @@ if str(_SELF_DIR) not in sys.path:
     sys.path.insert(0, str(_SELF_DIR))
 if not (_SELF_DIR / "yaml_lite.py").is_file() and _PRD_SCRIPTS.exists() and str(_PRD_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_PRD_SCRIPTS))
-from yaml_lite import loads_yaml
+from yaml_lite import loads_yaml, dumps_yaml
 
 
 def _spec_sha256(spec_path: Optional[Path]) -> str:
@@ -72,6 +72,8 @@ def _required_cases(spec: Dict[str, Any]) -> List[dict]:
 
 
 def _template(root: Path, spec: Dict[str, Any], sha: str, stage: str) -> Dict[str, Any]:
+    import review_records
+
     folder = _report_dir(root, stage)
     pattern = "红队评审报告*.md" if stage == "redteam" else "Demo验收报告*.md"
     reports = [p for p in folder.glob(pattern) if p.is_file() and not p.is_symlink()]
@@ -82,10 +84,12 @@ def _template(root: Path, spec: Dict[str, Any], sha: str, stage: str) -> Dict[st
             "report": doc.name, "report_sha256": hashlib.sha256(doc.read_bytes()).hexdigest(),
             "open_p0": None, "status": "pending"}
     if stage == "demo":
+        data["evidence_policy"] = "sha256-v1"
         data["prototype_sha256"] = _prototype_sha(root / "prototype")
         data["ux_status"] = "pending"
         data["cases"] = [dict(c, status="pending", method="browser", actual="", evidence="")
                          for c in _required_cases(spec)]
+    data["members"] = review_records.templates(spec, stage, data)
     return data
 
 
@@ -112,6 +116,40 @@ def _proof_exists(folder: Path, value: str) -> bool:
         return False
 
 
+def _evidence_manifest(folder: Path, record: dict) -> dict:
+    """只对已核验的当期记录生成独立证据清单，历史复用项由原版本校验。"""
+    if record.get("evidence_policy") != "sha256-v1":
+        raise ValueError("旧版验收记录缺少证据指纹，请重新生成 Demo 模板并实测")
+    hashes = {}
+    for row in record["cases"]:
+        if row["status"] == "reused":
+            continue
+        if row["status"] != "passed" or not _proof_exists(folder, row["evidence"]):
+            raise ValueError(f"{row['case_id']} 未通过或缺少证据")
+        digest = hashlib.sha256()
+        with (folder / row["evidence"]).open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        hashes[row["case_id"]] = digest.hexdigest()
+    payload = json.dumps(record, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return {"acceptance_sha256": hashlib.sha256(payload).hexdigest(), "cases": hashes}
+
+
+def _check_evidence(folder: Path, record: dict, *, finalize: bool = False) -> dict:
+    lock = folder / "evidence.lock.json"
+    if folder.resolve() != folder.absolute() or lock.is_symlink():
+        raise ValueError("验收目录与证据清单不得为链接")
+    manifest = _evidence_manifest(folder, record)
+    if finalize and not lock.exists():
+        # 只有本轮严格交接成功后才可创建，禁止读取旧基线时补签或覆盖。
+        with lock.open("x", encoding="utf-8") as stream:
+            json.dump(manifest, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+    if _read_json(lock) != manifest:
+        raise ValueError("验收记录或证据与定稿不一致，或原始证据清单缺失，请归档后全量重测")
+    return manifest["cases"]
+
+
 def _reuse_candidates(root: Path, spec: dict, version: str) -> dict:
     """只允许从同需求的一份完整实测记录继承，禁止多跳继承。"""
     from spec_to_prd import feature_root, compile_js_bundle, compile_typescript
@@ -133,6 +171,7 @@ def _reuse_candidates(root: Path, spec: dict, version: str) -> dict:
     for stage in ("redteam", "demo"):
         if not all(ok for _, ok in _review_checks(old, prior, sha, stage)):
             raise ValueError("基线评审、验收或证据不完整")
+    verified = _check_evidence(folder, previous)
 
     # 只排除版本号和异常提示。预期、角色、规则、步骤等任何变化均全测。
     def shared(doc):
@@ -160,7 +199,7 @@ def _reuse_candidates(root: Path, spec: dict, version: str) -> dict:
                     raise ValueError("生成文件不一致")
                 data = b""
             elif rel.as_posix() == "index.html":
-                bundle = compile_js_bundle(doc, fingerprint).encode()
+                bundle = compile_js_bundle(doc, fingerprint, inline_diagrams=b"// PM_OS_INLINE_DIAGRAMS" in data).encode()
                 if data.count(bundle) != 1:
                     raise ValueError("无法核对内嵌规格")
                 data = data.replace(bundle, b"")
@@ -177,14 +216,15 @@ def _reuse_candidates(root: Path, spec: dict, version: str) -> dict:
         cid = case["case_id"]
         if case == prior_cases.get(cid):
             row = rows[cid]
-            proof = folder / row["evidence"]
             candidates[cid] = dict(case, status="reused", method="browser", actual=row["actual"],
                                    evidence=row["evidence"], reused_from=version,
-                                   evidence_sha256=hashlib.sha256(proof.read_bytes()).hexdigest())
+                                   evidence_sha256=verified[cid])
     return candidates
 
 
 def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str) -> List[Tuple[str, bool]]:
+    import review_records
+
     folder = _report_dir(root, stage)
     name = "review.json" if stage == "redteam" else "acceptance.json"
     result = _read_json(folder / name)
@@ -201,6 +241,7 @@ def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str) -> Li
     passed = (result.get("status") == "passed" and type(result.get("open_p0")) is int
               and result["open_p0"] == 0 and [v.strip() for v in verdicts] == ["通过"])
     checks = [(f"{name} 版本与报告一致", current), (f"{name} 与报告交接结论均通过且无遗留 P0", passed)]
+    checks.extend(review_records.check_members(folder, expected["members"], result))
     if stage == "redteam":
         return checks
 
@@ -245,6 +286,15 @@ def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str) -> Li
             continue
         checks.append((f"{cid}（{reason}）", False))
     checks.append((f"必测分支验收 {count}/{len(required)}", count == len(required)))
+    lock = folder / "evidence.lock.json"
+    if all(ok for _, ok in checks):
+        try:
+            if lock.exists() or lock.is_symlink():
+                _check_evidence(folder, result)
+            else:
+                _evidence_manifest(folder, result)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            checks.append((f"验收证据核对失败（{exc}）", False))
     return checks
 
 
@@ -402,17 +452,20 @@ def _scan_project_checks(
         redteam_dir = project_root / "docs" / "03-redteam"
         tests = _read_json(redteam_dir / "test-cases.json")
         cases = tests.get("cases")
-        has_tests = False
+        has_tests = contract_ok = False
         if spec and isinstance(cases, list) and cases and (_PRD_SCRIPTS / "spec_to_prd.py").is_file():
             if str(_PRD_SCRIPTS) not in sys.path:
                 sys.path.insert(0, str(_PRD_SCRIPTS))
-            from spec_to_prd import compile_test_cases
+            from spec_to_prd import compile_test_cases, compile_openapi
+            api = handoff_dir / "openapi.yaml"
+            contract_ok = (api.is_file() and api.resolve() == api.absolute()
+                           and api.read_text(encoding="utf-8") == dumps_yaml(compile_openapi(spec, expected_sha)))
             has_tests = tests == compile_test_cases(spec, expected_sha)
         prd_dir = project_root / "docs" / "02-prd"
         checks = [
             ("Spec-IR 规格", bool(spec_path and spec_path.exists())),
             ("HTML PRD", has_html_prd),
-            ("OpenAPI 契约", (handoff_dir / "openapi.yaml").exists()),
+            ("OpenAPI 契约", contract_ok),
             ("状态机 Guard", has_guard),
             ("Markdown PRD", any(f.is_file() for f in prd_dir.glob("PRD*.md"))),
             ("同源测试用例", has_tests),
@@ -461,7 +514,11 @@ def build_quick_handoff_markdown(quick_prd: Path, project_root: Path) -> Tuple[s
     return "\n".join(lines), failed
 
 
-def build_handoff_markdown_with_status(spec: Dict[str, Any], spec_path: Path, project_root: Path) -> Tuple[str, List[str]]:
+def build_handoff_markdown_with_status(
+    spec: Dict[str, Any], spec_path: Path, project_root: Path, *, lint_report=None
+) -> Tuple[str, List[str]]:
+    import review_records
+
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     title = meta.get("title", "未命名需求")
     version = meta.get("version", "v1.0")
@@ -470,6 +527,14 @@ def build_handoff_markdown_with_status(spec: Dict[str, Any], spec_path: Path, pr
     is_singlefile = (proto_dir / "index.html").exists() and not (proto_dir / "package.json").exists()
 
     checks, launch_cmd = _scan_project_checks(project_root, spec_path=spec_path, spec=spec)
+    if (_PRD_SCRIPTS / "spec_lint.py").is_file():
+        if str(_PRD_SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(_PRD_SCRIPTS))
+        from spec_lint import lint_spec
+        report = lint_report if lint_report is not None else lint_spec(spec_path, proto_dir=proto_dir)
+        checks.append(("规格与原型无 P0", not report.p0_count))
+    else:
+        checks.append(("需要 pm-prd 校验规格与原型", False))
     failed = [name for name, ok in checks if not ok]
     check_line = " ｜ ".join(f"{'✅' if ok else '⚠️ 需关注'} {name}" for name, ok in checks)
 
@@ -591,6 +656,25 @@ def build_handoff_markdown_with_status(spec: Dict[str, Any], spec_path: Path, pr
     if not oos:
         lines.append("- 无")
 
+    lines.extend(["", "## 独立评审与问题处理", ""])
+    for stage, filename in (("redteam", "review.json"), ("demo", "acceptance.json")):
+        folder = _report_dir(project_root, stage)
+        members = _read_json(folder / filename).get("members")
+        if not isinstance(members, dict):
+            continue
+        for reviewer in review_records.required_members(spec, stage):
+            item = members.get(reviewer)
+            if not isinstance(item, dict):
+                continue
+            lines.append(f"- {reviewer} · {_cell(item.get('summary'))} · {folder.name}/receipts/{reviewer}.json")
+            issues = item.get("issues")
+            for issue in issues if isinstance(issues, list) else []:
+                if isinstance(issue, dict):
+                    lines.append("  - " + " ｜ ".join(label + _cell(issue.get(key)) for key, label in (
+                        ("id", ""), ("severity", ""), ("summary", ""), ("owner", "负责人 "),
+                        ("decision", "决定 "), ("status", "状态 "), ("fix", "处理 "),
+                        ("recheck", "复审 "), ("residual", "遗留风险 "), ("approved_by", "风险确认人 "))))
+
     if spec.get("use_cases"):
         lines.extend(["", "## 需求与原型验收追溯", "逐条核对必测正常路径及异常分支。",
                       "", "| 需求 | 用例 | 页面锚点 | 测试编号 | 场景 | 验收 | 证据（相对实测版本的 docs/05-demo） |",
@@ -622,9 +706,18 @@ def build_handoff_markdown(spec: Dict[str, Any], spec_path: Path, project_root: 
 
 
 def _render_quick(card: Path, root: Path) -> None:
-    from spec_lint import quick_risk
+    from spec_lint import quick_risk, quick_display
 
     raw = card.read_text(encoding="utf-8")
+    titles = re.findall(r"(?m)^# +(.+)$", raw)
+    days = re.findall(r"预计人日[：:]\s*([^｜|\n]*)", raw)
+    if (len(days) != 1 or not re.fullmatch(r"\d+(?:\.\d+)?", days[0].strip())
+            or not 0 < float(days[0]) <= 3):
+        raise ValueError("Quick 需唯一的预计人日，大于 0 且不超过 3")
+    if len(titles) != 1 or not quick_display(titles[0].split("·")[-1].strip()):
+        raise ValueError("Quick 标题需明确单点展示调整，如“订单页 · 改按钮文案”")
+    if re.search(r"<[^!<>\n][^<>\n]*>|待填写|待补充|待确认|TODO|TBD", raw, re.I):
+        raise ValueError("Quick 卡仍有未填写内容")
     risk = quick_risk(raw)
     if risk:
         raise ValueError(f"检测到{risk}，请核实影响范围，涉及高风险变更至少走 Standard")
@@ -642,7 +735,99 @@ def _render_quick(card: Path, root: Path) -> None:
         subprocess.run([sys.executable, str(_SELF_DIR / "render_prd.py"), str(card), "-o", str(html)], check=True)
 
 
+def _retire(out: Path) -> None:
+    """只归档有本工具标记的正式件，不改动手工文档和草稿。"""
+    if not out or not out.is_file() or out.is_symlink():
+        return
+    data = out.read_bytes()
+    # 同号旧构建尚无标记，只识别工具自身固定的标题和来源行。
+    header = data[:2048].decode("utf-8", errors="ignore").splitlines()
+    legacy = (len(header) >= 3 and header[0].startswith("# ") and "研发与测试交接说明" in header[0]
+              and header[2].startswith("> 生成日期：") and
+              ("由 `build_handoff.py` 自动编译" in header[2] or "模式：Quick 快闪档" in header[2]))
+    if not data.endswith(_FINAL_MARK) and not legacy:
+        return
+    history = out.parent / "history"
+    if history.resolve() != history.absolute():
+        raise ValueError("交接历史目录不得经过链接")
+    history.mkdir(exist_ok=True)
+    name = f"{out.stem}-{dt.datetime.now():%Y%m%d-%H%M%S-%f}.md"
+    out.rename(history / name)
+
+
+def _resume(root, spec, source):
+    """根据实际文件推算恢复点，不写入工作区，不授予签核。"""
+    from spec_lint import lint_spec
+
+    completed = []
+
+    def result(step, pending):
+        return dict(spec_id=spec["meta"]["id"], version=spec["meta"].get("version"),
+                    completed=completed, next=step, pending=pending)
+
+    snapshot = root / "docs/02-prd/source.spec.yaml"
+    if not snapshot.is_file() or snapshot.read_bytes() != source.read_bytes():
+        return result("compile", ["本版本尚未编译或规格已变更"])
+    failures = [f["code"] for f in lint_spec(source).findings if f["severity"] == "P0"]
+    if failures:
+        return result("spec", failures)
+    completed.append("spec")
+    checks = dict(_scan_project_checks(root, spec_path=source, spec=spec)[0])
+    failures = [key for key in ("Markdown PRD", "HTML PRD", "OpenAPI 契约", "同源测试用例", "同源指纹一致")
+                if not checks.get(key)]
+    if failures:
+        return result("compile", failures)
+    completed.append("compile")
+    for stage in ("redteam", "demo"):
+        if stage == "demo":
+            if not checks["原型入口"] or not checks["状态机 Guard"]:
+                return result("prototype", ["补齐原型及状态机并重编"])
+            fails = [f["code"] for f in lint_spec(source, proto_dir=root / "prototype").findings
+                     if f["severity"] == "P0"]
+            if fails:
+                return result("prototype", fails)
+            completed.append("prototype")
+        failed = [label for label, ok in _review_checks(root, spec, _spec_sha256(source), stage) if not ok]
+        if failed:
+            return result("ux" if stage == "demo" and any(
+                s.startswith(("UX ", "ux-reviewer ")) for s in failed) else stage, failed)
+        completed.append(stage)
+    doc = root / "docs/06-handoff/研发交接说明.md"
+    if not checks["目录洁净"]:
+        return result("handoff", ["核对交付目录"])
+    if not (root / "docs/05-demo/evidence.lock.json").is_file() or not doc.is_file() or doc.is_symlink():
+        return result("handoff", ["待执行严格交接"])
+    md, failed = build_handoff_markdown_with_status(spec, source, root)
+    # 日期不参与恢复判断，避免隔天重复交付。
+    expected = md.encode() + _FINAL_MARK
+    if failed or _without_date(doc.read_bytes()) != _without_date(expected):
+        return result("handoff", failed or ["正式交接说明需要更新"])
+    completed.append("handoff")
+    return result("done", [])
+
+
+def _without_date(data):
+    return re.sub(rb"(?m)^> " + "生成日期：".encode() + rb"`\d{4}-\d\d-\d\d`", b"DATE", data, count=1)
+
+
+_FINAL_MARK = b"\n<!-- pm-os:strict-handoff-371 -->\n"
+
+
 def main() -> int:
+    targets = []
+    try:
+        status = _run(targets)
+    except Exception:
+        for target in targets:
+            _retire(target)
+        raise
+    if status:
+        for target in targets:
+            _retire(target)
+    return status
+
+
+def _run(targets) -> int:
     ap = argparse.ArgumentParser(description="从 Spec IR 或 Quick PRD 自动编译《研发与测试交接说明》")
     ap.add_argument("spec", nargs="?", default="", help="输入 *.spec.yaml 路径（Quick 档可使用 --quick-prd 代替）")
     ap.add_argument("--quick-prd", default="", help="Quick 档一页纸 PRD 路径（无需 *.spec.yaml）")
@@ -651,9 +836,12 @@ def main() -> int:
     ap.add_argument("--reuse-from", help="生成 Demo 模板时指定同一需求的全量验收版本")
     ap.add_argument("--workspace", help="与编译时相同的项目根目录")
     ap.add_argument("--project-root", help="项目根目录（用于齐套性扫描，默认自动从输出/当前目录推断）")
+    ap.add_argument("--resume", action="store_true", help="只读检查工作区并显示下一步")
     ap.add_argument("--strict", action="store_true", help="严格交接门禁：任一齐套项缺失或目录不洁净则返回退出码 1")
     args = ap.parse_args()
 
+    if args.resume and (not args.workspace or args.template or args.strict or args.reuse_from):
+        ap.error("--resume 仅用于 <spec> --workspace <项目目录>")
     if args.reuse_from is not None and (not args.workspace or args.template != "demo"):
         ap.error("--reuse-from 仅用于 --workspace 和 --template demo")
     if args.workspace:
@@ -666,6 +854,12 @@ def main() -> int:
         from spec_to_prd import feature_root
         source = Path(args.spec).read_bytes()
         root = feature_root(args.workspace, loads_yaml(source.decode("utf-8"), strict=True))
+        if args.resume:
+            print(json.dumps(_resume(root, loads_yaml(source.decode("utf-8"), strict=True),
+                                     Path(args.spec)), ensure_ascii=False))
+            return 0
+        if args.strict:
+            targets.append(root / "docs/06-handoff/研发交接说明.md")
         if (root / "docs/02-prd/source.spec.yaml").read_bytes() != source:
             raise ValueError("规格已变更，请先重新编译当前工作区")
         args.project_root = root
@@ -678,6 +872,8 @@ def main() -> int:
         ap.error("交接需指定 -o，生成待填记录仅使用 <spec> --template redteam|demo")
     if bool(args.spec) == bool(args.quick_prd):
         ap.error("Spec 与 --quick-prd 不能同时使用")
+    if args.output and Path(args.output).is_symlink():
+        raise ValueError("交接输出不得为符号链接")
     out = Path(args.output or args.spec).resolve()
     if args.project_root:
         proj_root = Path(args.project_root).resolve()
@@ -692,6 +888,8 @@ def main() -> int:
     if args.output and (out == Path(args.spec or args.quick_prd).resolve() or out.suffix.lower() != ".md"):
         raise ValueError("交接说明应输出到独立的 Markdown 文件")
     if args.strict:
+        if not targets:
+            targets.append(out)
         if not (_PRD_SCRIPTS / "spec_lint.py").is_file():
             raise ValueError("严格交接需同时安装 pm-prd")
         sys.path.insert(0, str(_PRD_SCRIPTS))
@@ -731,7 +929,8 @@ def main() -> int:
                     if finding["severity"] == "P0":
                         print(f"{finding['code']} {finding['location']} {finding['message']}", file=sys.stderr)
                 return 1
-        md_text, failed = build_handoff_markdown_with_status(spec, spec_path, proj_root)
+        md_text, failed = build_handoff_markdown_with_status(
+            spec, spec_path, proj_root, lint_report=report if args.strict else None)
     else:
         print("❌ 请提供 <feature.spec.yaml> 或使用 --quick-prd <Quick-PRD.md>", file=sys.stderr)
         return 1
@@ -741,11 +940,14 @@ def main() -> int:
         if args.strict:
             return 1
     if args.spec:
+        if args.strict:
+            folder = _report_dir(proj_root, "demo")
+            _check_evidence(folder, _read_json(folder / "acceptance.json"), finalize=True)
         sync_handoff_diagrams(proj_root, out)
     if not args.strict:
         md_text = "> 评审草稿，未执行严格交接。\n\n" + md_text
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(md_text, encoding="utf-8")
+    out.write_bytes(md_text.encode("utf-8") + (_FINAL_MARK if args.strict else b""))
     print(f"已编译研发与测试交接说明: {out}")
     return 0
 
@@ -753,6 +955,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ImportError, subprocess.CalledProcessError) as exc:
         print(f"交接输入或编译失败：{exc}", file=sys.stderr)
         raise SystemExit(1)
