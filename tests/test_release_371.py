@@ -141,14 +141,20 @@ class Release(unittest.TestCase):
 
     def test_missing_member(self):
         work, args, _, _ = self.prepare(base.ORDER)
+        # 精简后允许不双写 receipts/*.json；若 receipts 存在且被篡改则必须拦截，且缺少 members 成员仍阻断。
         for stage, name in [("03-redteam", "arch-reviewer"), ("05-demo", "ux-reviewer")]:
             receipt = work / "docs" / stage / "receipts" / (name + ".json")
             data = receipt.read_bytes()
-            receipt.unlink()
+            receipt.write_text('{"tampered": true}')
             self.assertIn(name, self.cli(*args, code=1))
+            receipt.unlink()
+            self.cli(*args)
             receipt.write_bytes(data)
         rt = work / "docs/03-redteam/review.json"
         review = json.loads(rt.read_text())
+        review["members"].pop("arch-reviewer")
+        rt.write_text(json.dumps(review))
+        self.assertIn("arch-reviewer", self.cli(*args, code=1))
         review.pop("members")
         rt.write_text(json.dumps(review))
         self.cli(*args, code=1)

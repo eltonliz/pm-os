@@ -261,7 +261,8 @@ business_rules:
     severity: "P0"
   - id: "BR-002"
     title: "退款积分逆向扣回与负分兜底"
-    formula_or_constraint: "本次扣回积分 = max(0, min(原发放积分, ceil(原发放积分 × 累计成功退款计分金额分 / 原计分金额分)) - 已扣回积分)；余额不足时记负分并冻结积分兑换"
+    algorithm_ref: ALG-001
+    formula_or_constraint: "本次扣回积分按 ALG-001 的累计差额计算；余额不足时记负分并冻结积分兑换"
     rounding_policy: "累计目标向上取整，按差额扣回，累计不超过原发放量" # 可选
     severity: "P0"
 
@@ -272,6 +273,16 @@ use_cases:
     role: "ROLE_BUYER"
     terminal: "小程序 / H5"
     page_id: "refunds" # 可选；必须命中 page_ledger[].pages[].id，缺省时自动取 ui_target.split('#')[0]
+    # 可选。绑定真实控件后再启用。需要独立的正常与拒绝场景，最后核对持久化结果。
+    # browser_checks:
+    #   - id: DENY
+    #     name: 超额退款后余额不变
+    #     steps:
+    #       - ["fill", "#amount", "201"]
+    #       - ["click", "#apply"]
+    #       - ["expect", "#error", "超过可退金额"]
+    #       - ["reload"]
+    #       - ["exact", "#balance", "200"]
     ui_target: "refunds#btn-apply-refund" # 统一约定 <page_id>#<element_id>，page_id 必须命中 page_ledger
     preconditions: ["用户已登录且为订单归属人", "订单处于 paid 状态"]
     input_fields: # 可选：表单入参校验与默认值
@@ -326,6 +337,12 @@ use_cases:
       - "用户提交并创建交易订单 ENT_ORDER，支付成功回调后进入 paid 并触发 EVT-001 发放积分"
       - "用户可在页面查询交易订单详情与状态；超时未支付或用户主动取消时自动取消订单"
       - "确认收货且过售后期后，订单自动进入 completed 完成态并解冻积分与分账"
+    exceptions:
+      - category: concurrency
+        scenario: 渠道重复通知同一笔支付
+        handling: 按支付流水号只记账一次，积分发放总量不变
+        error_code: DUPLICATE_PAYMENT
+        user_message: 该笔支付已入账
     postconditions: ["交易订单落库并支持全生命周期状态流转"]
     rules: ["BR-001"]
     events: ["EVT-001"]
@@ -439,6 +456,12 @@ algorithms: # 核心业务算法公式（如建议采购量、库存可用量、
     uc_refs: ["UC-001"]
     name: "可退金额与积分逆向分摊算法"
     inputs: ["实付金额分", "已退金额分", "不可退运费分", "原发放积分", "原计分金额分", "累计成功退款计分金额分", "已扣回积分"]
+    allocation:
+      rounding: ceil
+      examples:
+        - {total: 2, basis: 200, parts: [40, 40, 40], expected: [1, 0, 1]}
+        - {total: 2, basis: 200, parts: [120, 80], expected: [2, 0]}
+        - {total: 0, basis: 0, parts: [0], expected: [0]}
     formula: "可退上限 = 实付金额分 - 已退金额分 - 不可退运费分；本次扣回积分 = max(0, min(原发放积分, ceil(原发放积分 × 累计成功退款计分金额分 / 原计分金额分)) - 已扣回积分)"
     edge_cases: "原计分金额为零时扣零分。沿用原订单的运费、优惠分摊口径，按退款单号去重，仅成功退款计入累计值。订单维度原子更新扣回流水和累计值，失败重试按差额补扣，积分不足按 BR-002 记负分并冻结兑换。实付 200 分钱发 2 积分，无运费和优惠，连续三次各退 40 分钱分别扣 1、0、1 积分。"
 

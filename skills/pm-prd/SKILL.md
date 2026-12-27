@@ -5,9 +5,7 @@ description: 专业 PRD 撰写与 Spec-IR 确定性业务建模引擎，自带 2
 
 # PM PRD — Spec-IR 确定性建模与可编码级 PRD 引擎
 
-**多需求项目**　Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
-
-**3.5 范围与验收**　Standard / Deep 在 meta.requirements 记录 id、title、source、confirmed_by、uc_refs。每条 user_custom_features 与一条同名需求关联。excluded_standard_modules 填写页面 ID。算法写明 uc_refs。流程从 start 到终点、异常出口或有 owner 的人工接管。P0 用例填写 role、steps、postconditions，每条异常填写 category、scenario、handling、error_code、user_message。
+> 多需求 `--workspace .`、四档边界与 Spec-IR 最小核心 6 块约定统一参见 `docs/COMMON-PROTOCOLS.md`。Standard/Deep 须在 `meta.requirements` 登记需求来源/确认人/关联用例；用例可用 `entity_refs` 显式关联核心实体，避免往业务正文硬塞 `ENT_*`。
 
 > 铁律：**PRD 的读者不是写作文的评委，而是要直接建表、写状态机、写接口、写单测的研发与测试。必须覆盖业务闭环、主数据、主子表模型、算法公式、财务分录、NFR 与完整 7 类视图——禁止产出“只写了技术锁和状态机、业务缺东少西”的技术草案！**
 
@@ -15,6 +13,12 @@ description: 专业 PRD 撰写与 Spec-IR 确定性业务建模引擎，自带 2
 
 - **启动检查**：动笔前运行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage prd --brief`，把全局与项目级避坑红线作为 Spec/PRD 的前置约束（不得静默跳过）。
 - **出口门禁**：`spec_lint.py` 0 P0 且编译完成后，增量更新 `docs/99-memory/MEMORY.md`（≤200 行，新决策覆写旧决策）并把本轮关键决策追加到 `docs/99-memory/daily/<YYYY-MM-DD>.md`，写清下一步动作。
+
+## 业务检查与实测分支
+
+涉及资金、库存、权限等操作时按用例提供正向步骤、可观察结果和有处理方式的拒绝分支。对未被关键词识别的业务显式设置 \`high_risk: true\`。动作权限矩阵用 \`allowed_roles\` 与 \`denied_roles\` 明确互斥角色，需要保留矩阵的项目设置 \`meta.require_permission_matrix: true\`。联动和算法用 \`uc_refs\` 标明受影响用例。计算口径用 \`algorithm_ref\` 指向唯一公式，累计分摊用 \`allocation.examples\` 固定整数输入和逐次期望。
+
+为能在原型执行的用例补充 \`browser_checks\`，见 \`assets/spec-schema.yaml\`。每条给出唯一 id、名称 name、执行角色 role 和 steps。可用 click、fill、select、press、csv、reload，结尾用 exact 核对完整文本、count 核对数量或 expect 核对片段。金额和数量优先核对独立字段的完整值。
 
 ## 1. 动笔前双门禁（先查行业底座，再锁工程边界）
 

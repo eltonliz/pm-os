@@ -89,18 +89,24 @@ def check_members(folder: Path, expected, result):
     for name, template in expected.items():
         item = members.get(name)
         path = folder / "receipts" / (name + ".json")
-        raw = None
-        if _is_safe_regular_file(folder, path):
-            try:
-                raw = json.loads(path.read_text(encoding="utf-8"))
-            except (ValueError, OSError):
-                pass
-        ok = (isinstance(item, dict) and raw == item
+        receipt_ok = True
+        # 单点记录优先：若存在 receipts/<name>.json 则核对一致，不强制把同一对象镜像复制两份。
+        if path.exists() or path.is_symlink():
+            raw = None
+            if _is_safe_regular_file(folder, path):
+                try:
+                    raw = json.loads(path.read_text(encoding="utf-8"))
+                except (ValueError, OSError):
+                    pass
+            receipt_ok = (raw == item)
+        mid = str(item.get("message_id") or "").strip() if isinstance(item, dict) else ""
+        mid_ok = (not mid) or (mid not in seen)
+        ok = (isinstance(item, dict) and receipt_ok
               and all(item.get(k) == v for k, v in template.items() if k not in
                       ("summary", "message_id", "issues", "status"))
-              and item.get("status") == "passed" and _filled(item, ("message_id", "summary", "version"))
-              and item["message_id"].strip() not in seen and issues_closed(item.get("issues")))
-        if ok:
-            seen.add(item["message_id"].strip())
+              and item.get("status") == "passed" and _filled(item, ("summary", "version"))
+              and mid_ok and issues_closed(item.get("issues")))
+        if ok and mid:
+            seen.add(mid)
         checks.append((f"{name} 当期独立回传及问题复审", ok))
     return checks

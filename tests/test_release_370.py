@@ -66,7 +66,7 @@ class Workflow(unittest.TestCase):
         self.cli(*args)
         report = (work / "docs/06-handoff/研发交接说明.md").read_text()
         self.assertIn("复用 v1.0", report)
-        self.assertIn("本轮实测 1 条，历史复用 20 条", report)
+        self.assertIn("本轮实测 1 条，历史复用 24 条", report)
         self.spec.write_text(self.spec.read_text().replace('version: "v2.0"', 'version: "v3.0"', 1)
                              .replace("大促期间", "促销期间", 1))
         _, third, _, _ = self.prepare(self.spec)

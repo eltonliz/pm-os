@@ -148,7 +148,6 @@ class Workflow(unittest.TestCase):
         red.write_text("交接结论：通过\n本轮复评完成，无遗留问题")
         demo.write_text("交接结论：通过\n验收通过，详情见截图")
         proof = self.qa / "result.txt"
-        proof.write_text("模拟浏览器记录")
         rt = json.loads(self.cli(HANDOFF, self.spec, "--template", "redteam"))
         qa = json.loads(self.cli(HANDOFF, self.spec, "--template", "demo"))
         simulate_members(self.rt, rt)
@@ -158,7 +157,7 @@ class Workflow(unittest.TestCase):
         for case in qa["cases"]:
             if case != qa["cases"][0]:
                 proof = self.qa / (case["case_id"] + ".txt")
-                proof.write_text(case["case_id"])
+            proof.write_text(case["case_id"] + " 状态已更新")
             case.update(status="passed", method="browser", evidence=proof.name, actual="状态已更新")
         def save():
             (self.rt / "review.json").write_text(json.dumps(rt))
@@ -178,7 +177,7 @@ class Workflow(unittest.TestCase):
             error = self.cli(*args, code=1)
             if bad == "skipped":
                 self.assertIn(obj["uc_id"], error)
-                self.assertIn("必测分支验收 20/21", error)
+                self.assertIn("必测分支验收 24/25", error)
             obj[key] = old
         save()
         current = index.read_text()
@@ -208,8 +207,10 @@ class Workflow(unittest.TestCase):
         for src in (ORDER, PRD / "assets/spec-schema.yaml"):
             doc = loads_yaml(src.read_text())
             rule = next(b for b in doc["business_rules"] if b["id"] == "BR-002")
-            for text in [rule["formula_or_constraint"], doc["algorithms"][0]["formula"]]:
-                self.assertIn("max(0, min(原发放积分, ceil(原发放积分 × 累计成功退款计分金额分 / 原计分金额分)) - 已扣回积分)", text)
+            self.assertNotIn("ceil(", rule["formula_or_constraint"])
+            self.assertEqual(rule["algorithm_ref"], doc["algorithms"][0]["id"])
+            text = doc["algorithms"][0]["formula"]
+            self.assertIn("max(0, min(原发放积分, ceil(原发放积分 × 累计成功退款计分金额分 / 原计分金额分)) - 已扣回积分)", text)
         def deductions(parts):
             refunded = taken = 0
             result = []

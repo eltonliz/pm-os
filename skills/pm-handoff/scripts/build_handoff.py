@@ -70,7 +70,7 @@ def _required_cases(spec: Dict[str, Any]) -> List[dict]:
         sys.path.insert(0, str(_PRD_SCRIPTS))
     from spec_to_prd import compile_test_cases
     return [c for c in compile_test_cases(spec)["cases"]
-            if str(c["priority"]).upper() == "P0" or c["requirement_ids"]]
+            if str(c["priority"]).upper() == "P0" or c["requirement_ids"] or c.get("risk_required")]
 
 
 def _template(root: Path, spec: Dict[str, Any], sha: str, stage: str) -> Dict[str, Any]:
@@ -142,8 +142,13 @@ def _proof_exists(folder: Path, value: str) -> bool:
     try:
         if p.stat().st_size <= 0:
             return False
-        if sfx in _IMG_MAGIC:
-            head = p.read_bytes()[:12]
+        if sfx in (".mp4", ".webm") or sfx in _IMG_MAGIC:
+            with p.open("rb") as stream:
+                head = stream.read(12)
+            if sfx == ".mp4":
+                return head[4:8] == b"ftyp"
+            if sfx == ".webm":
+                return head.startswith(bytes.fromhex("1a45dfa3"))
             if not any(head.startswith(mg) for mg in _IMG_MAGIC[sfx]):
                 return False
             if sfx == ".webp" and head[8:12] != b"WEBP":
@@ -156,21 +161,70 @@ def _proof_exists(folder: Path, value: str) -> bool:
         return False
 
 
+def _text_proof(path: Path, cid: str, actual: str) -> bool:
+    try:
+        text = path.read_text(encoding="utf-8")
+        return bool(re.search(r"(?<![A-Za-z0-9_-])" + re.escape(cid) + r"(?![A-Za-z0-9_-])", text)
+                    and actual.strip() in text)
+    except (OSError, ValueError):
+        return False
+
+
+def _browser_proof(root: Path, path: Path, case: dict, sha: str) -> bool:
+    """逐项比对 Playwright 实际观测值，不接受通用截图替代已声明的自动断言。"""
+    data = _read_json(path)
+    if (data.get("case_id") != case["case_id"] or data.get("status") != "passed"
+            or data.get("source_spec_sha256") != sha or not case.get("expected")
+            or data.get("race_checked") is not bool(case.get("race"))):
+        return False
+    proto = root / "prototype"
+    if not (proto / "package.json").is_file():
+        index = proto / "index.html"
+        if not index.is_file() or data.get("entry_sha256") != hashlib.sha256(index.read_bytes()).hexdigest():
+            return False
+    rows = data.get("observations")
+    if not isinstance(rows, list) or len(rows) != len(case["expected"]):
+        return False
+    for row, (op, selector, value) in zip(rows, case["expected"]):
+        if not isinstance(row, list) or len(row) != 3 or row[:2] != [op, selector]:
+            return False
+        if op == "count":
+            if type(row[2]) is not int or row[2] != value:
+                return False
+        elif op not in ("expect", "exact") or row[2] != value:
+            return False
+    return True
+
+
 def _evidence_manifest(folder: Path, record: dict) -> dict:
-    """只对已核验的当期记录生成独立证据清单，历史复用项由原版本校验。"""
+    """对已核验的当期记录生成证据指纹清单；允许统一 QA 日志按 case_id 共享，以及同一 UC 分支共享截图。"""
     if record.get("evidence_policy") != "sha256-v1":
         raise ValueError("旧版验收记录缺少证据指纹，请重新生成 Demo 模板并实测")
     hashes = {}
+    media_uc_by_hash: Dict[str, str] = {}
     for row in record["cases"]:
         if row["status"] == "reused":
             continue
         if row["status"] != "passed" or not _proof_exists(folder, row["evidence"]):
             raise ValueError(f"{row['case_id']} 未通过或缺少证据")
+        ev_path = folder / row["evidence"]
         digest = hashlib.sha256()
-        with (folder / row["evidence"]).open("rb") as stream:
+        with ev_path.open("rb") as stream:
             for block in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(block)
-        hashes[row["case_id"]] = digest.hexdigest()
+        value = digest.hexdigest()
+        sfx = ev_path.suffix.lower()
+        uc_id = str(row.get("uc_id") or row["case_id"])
+        # 自动化 browser.log 仍逐条独立；非日志类截图/录屏允许同一 UC 内分支共用，禁止跨不同 UC 拿同一张图糊弄
+        if row.get("type") == "browser":
+            if value in hashes.values():
+                raise ValueError(f"{row['case_id']} 与其他浏览器场景证据内容相同，需提供独立运行日志")
+        elif sfx not in (".txt", ".log"):
+            prev_uc = media_uc_by_hash.get(value)
+            if prev_uc is not None and prev_uc != uc_id:
+                raise ValueError(f"{row['case_id']} 与其他用例（{prev_uc}）复用了相同截图/录屏，请按用例分别留证")
+            media_uc_by_hash[value] = uc_id
+        hashes[row["case_id"]] = value
     payload = json.dumps(record, sort_keys=True, ensure_ascii=False).encode("utf-8")
     return {"acceptance_sha256": hashlib.sha256(payload).hexdigest(), "cases": hashes}
 
@@ -190,7 +244,7 @@ def _check_evidence(folder: Path, record: dict, *, finalize: bool = False) -> di
     return manifest["cases"]
 
 
-def _reuse_candidates(root: Path, spec: dict, version: str) -> dict:
+def _reuse_candidates(root: Path, spec: dict, version: str, mode="multi-agent") -> dict:
     """只允许从同需求的一份完整实测记录继承，禁止多跳继承。"""
     from spec_to_prd import feature_root, compile_js_bundle, compile_typescript
     if root.parent.parent.name != "pm-os-features" or not isinstance(version, str):
@@ -209,7 +263,7 @@ def _reuse_candidates(root: Path, spec: dict, version: str) -> dict:
     if "baseline_version" in previous or any("reused_from" in r for r in previous.get("cases") or []):
         raise ValueError("基线必须为全量实测版本")
     for stage in ("redteam", "demo"):
-        if not all(ok for _, ok in _review_checks(old, prior, sha, stage)):
+        if not all(ok for _, ok in _review_checks(old, prior, sha, stage, mode)):
             raise ValueError("基线评审、验收或证据不完整")
     verified = _check_evidence(folder, previous)
 
@@ -262,7 +316,7 @@ def _reuse_candidates(root: Path, spec: dict, version: str) -> dict:
     return candidates
 
 
-def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str) -> List[Tuple[str, bool]]:
+def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str, mode="multi-agent") -> List[Tuple[str, bool]]:
     import review_records
 
     folder = _report_dir(root, stage)
@@ -281,7 +335,8 @@ def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str) -> Li
     passed = (result.get("status") == "passed" and type(result.get("open_p0")) is int
               and result["open_p0"] == 0 and [v.strip() for v in verdicts] == ["通过"])
     checks = [(f"{name} 版本与报告一致", current), (f"{name} 与报告交接结论均通过且无遗留 P0", passed)]
-    checks.extend(review_records.check_members(folder, expected["members"], result))
+    if mode != "single-agent":
+        checks.extend(review_records.check_members(folder, expected["members"], result))
     if stage == "redteam":
         return checks
 
@@ -291,18 +346,22 @@ def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str) -> Li
     if not isinstance(rows, list):
         rows = []
     by_id = {c["case_id"]: c for c in rows if isinstance(c, dict) and isinstance(c.get("case_id"), str)}
-    checks.append(("必测清单完整且无重复", len(rows) == len(by_id) and set(by_id) == set(required)))
+    checks.append(("必测清单完整且无重复", bool(required) and len(rows) == len(by_id) == len(expected["cases"]) and set(by_id) == set(required)))
     inherited = {}
     if "baseline_version" in result:
         try:
-            inherited = _reuse_candidates(root, spec, result["baseline_version"])
+            inherited = _reuse_candidates(root, spec, result["baseline_version"], mode)
         except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
             checks.append(("增量验收基线不可用，请全量重测", False))
-    seen = set()
+    seen_browser_files = set()
+    seen_media_uc: Dict[Path, str] = {}
     count = 0
     for cid, case in required.items():
         row = by_id.get(cid, {})
         evidence = row.get("evidence")
+        ev_resolved = (folder / evidence).resolve() if isinstance(evidence, str) and evidence else None
+        ev_sfx = Path(evidence).suffix.lower() if isinstance(evidence, str) else ""
+        uc_id = str(case.get("uc_id") or cid)
         if not current:
             reason = "版本过期或文件缺失"
         elif row.get("status") == "reused" or "reused_from" in row:
@@ -316,12 +375,26 @@ def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str) -> Li
             reason = "用例、预期或执行方式不一致"
         elif not case.get("expected") or not isinstance(row.get("actual"), str) or not row["actual"].strip():
             reason = "缺少预期或实际结果"
+        elif row["actual"].strip().lower() in {"-", "—", "待测", "未测", "待验收", "未执行", "未验证", "未通过",
+                                               "失败", "跳过", "pending", "failed", "skipped", "todo", "tbd"}:
+            reason = "实际结果仍是占位或失败状态"
         elif not isinstance(evidence, str) or not _proof_exists(folder, evidence):
             reason = "缺少浏览器证据"
-        elif (folder / evidence).resolve() in seen:
-            reason = "与其他测试复用同一证据文件"
+        elif case.get("type") == "browser" and not _browser_proof(root, folder / evidence, case, sha):
+            reason = "自动化观测记录与本轮规格、原型或断言不符，请重新运行浏览器测试"
+        elif (case.get("type") != "browser" and ev_sfx in (".log", ".txt")
+              and not _text_proof(folder / evidence, cid, row["actual"])):
+            reason = "文字证据需包含对应分支编号和实际结果"
+        elif case.get("type") == "browser" and ev_resolved in seen_browser_files:
+            reason = "与其他浏览器场景复用同一证据文件"
+        elif (case.get("type") != "browser" and ev_sfx not in (".log", ".txt")
+              and ev_resolved in seen_media_uc and seen_media_uc[ev_resolved] != uc_id):
+            reason = "与其他用例复用同一截图/录屏文件"
         else:
-            seen.add((folder / evidence).resolve())
+            if case.get("type") == "browser" and ev_resolved is not None:
+                seen_browser_files.add(ev_resolved)
+            elif ev_sfx not in (".log", ".txt") and ev_resolved is not None:
+                seen_media_uc[ev_resolved] = uc_id
             count += 1
             continue
         checks.append((f"{cid}（{reason}）", False))
@@ -515,9 +588,9 @@ def _scan_project_checks(
             ("同源指纹一致", fingerprint_ok),
         ]
 
-        if spec and spec_path and mode != "single-agent":
-            checks.extend(_review_checks(project_root, spec, expected_sha, "redteam"))
-            checks.extend(_review_checks(project_root, spec, expected_sha, "demo"))
+        if spec and spec_path:
+            checks.extend(_review_checks(project_root, spec, expected_sha, "redteam", mode))
+            checks.extend(_review_checks(project_root, spec, expected_sha, "demo", mode))
 
     if is_singlefile:
         launch_cmd = "`open prototype/index.html`（双击直开零构建单文件；或 `python3 -m http.server 5173 --directory prototype`）"
@@ -579,7 +652,7 @@ def build_handoff_markdown_with_status(
     failed = [name for name, ok in checks if not ok]
     check_line = " ｜ ".join(f"{'✅' if ok else '⚠️ 需关注'} {name}" for name, ok in checks)
     if mode == "single-agent":
-        check_line += " ｜ ⏭ 单代理模式跳过（多 Subagent 隔离红队与独立复审回执）"
+        check_line += " ｜ ⏭ 单代理模式跳过独立成员回执，仍核验两份报告、逐条结果及证据"
 
     lines: List[str] = [
         f"# {title} 研发与测试交接说明（{version}）",
@@ -699,9 +772,14 @@ def build_handoff_markdown_with_status(
     if not oos:
         lines.append("- 无")
 
-    lines.extend(["", "## 独立评审与问题处理", ""])
+    if mode == "single-agent":
+        lines.insert(0, "> 评审模式为 single-agent，未核验独立评审人回执。\n")
+    lines.extend(["", "## 评审与问题处理" if mode == "single-agent" else "## 独立评审与问题处理", ""])
     for stage, filename in (("redteam", "review.json"), ("demo", "acceptance.json")):
         folder = _report_dir(project_root, stage)
+        if mode == "single-agent":
+            lines.append(f"- {folder.name} · 单代理自检 · {filename}")
+            continue
         members = _read_json(folder / filename).get("members")
         if not isinstance(members, dict):
             continue
@@ -728,16 +806,34 @@ def build_handoff_markdown_with_status(
                    if isinstance(r, dict) and isinstance(r.get("case_id"), str)}
         if (_PRD_SCRIPTS / "spec_to_prd.py").is_file():
             cases = _required_cases(spec)
-            if not failed:
-                reused = sum(results.get(c["case_id"], {}).get("status") == "reused" for c in cases)
-                lines.insert(len(lines) - 3, f"本轮实测 {len(cases) - reused} 条，历史复用 {reused} 条，未通过 0 条。")
+            verdicts = {}
+            for case in cases:
+                cid = case["case_id"]
+                status = results.get(cid, {}).get("status")
+                if status == "failed":
+                    verdicts[cid] = "失败"
+                elif status not in ("passed", "reused"):
+                    verdicts[cid] = "待测"
+                elif failed:
+                    verdicts[cid] = "待核验"
+                else:
+                    verdicts[cid] = "复用" if status == "reused" else "通过"
+            labels = list(verdicts.values())
+            if failed:
+                summary = (f"交接未完成。记录失败 {labels.count('失败')} 条，待测 {labels.count('待测')} 条，"
+                           f"待核验 {labels.count('待核验')} 条。")
+            else:
+                summary = f"本轮实测 {labels.count('通过')} 条，历史复用 {labels.count('复用')} 条，未通过 0 条。"
+            lines.insert(len(lines) - 3, summary)
             for case in cases:
                 cid = case["case_id"]
                 reqs = "、".join(f"{rid} {titles[rid]}" for rid in case["requirement_ids"])
                 result = results.get(cid, {})
-                verdict = "复用 " + str(result["reused_from"]) if "reused_from" in result else "通过"
+                verdict = verdicts[cid]
+                if verdict == "复用":
+                    verdict += " " + str(result["reused_from"])
                 values = [reqs or "—", case["uc_id"], case["ui_target"], cid, case.get("scenario", "正常路径"),
-                          "待核验" if failed else verdict, result.get("evidence")]
+                          verdict, result.get("evidence")]
                 lines.append("| " + " | ".join(_cell(v) for v in values) + " |")
 
     return "\n".join(lines) + "\n", failed
@@ -798,7 +894,7 @@ def _retire(out: Path) -> None:
     out.rename(history / name)
 
 
-def _resume(root, spec, source):
+def _resume(root, spec, source, mode="multi-agent"):
     """根据实际文件推算恢复点，不写入工作区，不授予签核。"""
     from spec_lint import lint_spec
 
@@ -815,7 +911,7 @@ def _resume(root, spec, source):
     if failures:
         return result("spec", failures)
     completed.append("spec")
-    checks = dict(_scan_project_checks(root, spec_path=source, spec=spec)[0])
+    checks = dict(_scan_project_checks(root, spec_path=source, spec=spec, mode=mode)[0])
     failures = [key for key in ("Markdown PRD", "HTML PRD", "OpenAPI 契约", "同源测试用例", "同源指纹一致")
                 if not checks.get(key)]
     if failures:
@@ -830,7 +926,7 @@ def _resume(root, spec, source):
             if fails:
                 return result("prototype", fails)
             completed.append("prototype")
-        failed = [label for label, ok in _review_checks(root, spec, _spec_sha256(source), stage) if not ok]
+        failed = [label for label, ok in _review_checks(root, spec, _spec_sha256(source), stage, mode) if not ok]
         if failed:
             return result("ux" if stage == "demo" and any(
                 s.startswith(("UX ", "ux-reviewer ")) for s in failed) else stage, failed)
@@ -840,7 +936,7 @@ def _resume(root, spec, source):
         return result("handoff", ["核对交付目录"])
     if not (root / "docs/05-demo/evidence.lock.json").is_file() or not doc.is_file() or doc.is_symlink():
         return result("handoff", ["待执行严格交接"])
-    md, failed = build_handoff_markdown_with_status(spec, source, root)
+    md, failed = build_handoff_markdown_with_status(spec, source, root, mode=mode)
     # 日期不参与恢复判断，避免隔天重复交付。
     expected = md.encode() + _FINAL_MARK
     if failed or _without_date(doc.read_bytes()) != _without_date(expected):
@@ -901,7 +997,7 @@ def _run(targets) -> int:
         root = feature_root(args.workspace, loads_yaml(source.decode("utf-8"), strict=True))
         if args.resume:
             print(json.dumps(_resume(root, loads_yaml(source.decode("utf-8"), strict=True),
-                                     Path(args.spec)), ensure_ascii=False))
+                                     Path(args.spec), args.mode), ensure_ascii=False))
             return 0
         if args.strict:
             targets.append(root / "docs/06-handoff/研发交接说明.md")
@@ -960,7 +1056,7 @@ def _run(targets) -> int:
         if args.template:
             template = _template(proj_root, spec, _spec_sha256(spec_path), args.template)
             if args.reuse_from is not None:
-                candidates = _reuse_candidates(proj_root, spec, args.reuse_from)
+                candidates = _reuse_candidates(proj_root, spec, args.reuse_from, args.mode)
                 if candidates:
                     template["baseline_version"] = args.reuse_from
                     template["cases"] = [candidates.get(c["case_id"], c) for c in template["cases"]]
@@ -976,9 +1072,7 @@ def _run(targets) -> int:
                 return 1
         md_text, failed = build_handoff_markdown_with_status(
             spec, spec_path, proj_root, lint_report=report if args.strict else None, mode=args.mode)
-        if args.mode == "single-agent":
-            banner = "> 评审模式：`single-agent`（轻量宿主单代理自检模式；已保留全量确定性门禁，仅跳过多 Subagent 隔离回传。涉及高风险交易/权限/资金上线前建议在 Claude Code / Antigravity 补跑 `multi-agent` 红队。）\n\n"
-            md_text = banner + md_text
+
     else:
         print("❌ 请提供 <feature.spec.yaml> 或使用 --quick-prd <Quick-PRD.md>", file=sys.stderr)
         return 1
@@ -988,7 +1082,7 @@ def _run(targets) -> int:
         if args.strict:
             return 1
     if args.spec:
-        if args.strict and args.mode == "multi-agent":
+        if args.strict:
             folder = _report_dir(proj_root, "demo")
             _check_evidence(folder, _read_json(folder / "acceptance.json"), finalize=True)
         sync_handoff_diagrams(proj_root, out)

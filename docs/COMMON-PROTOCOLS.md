@@ -2,24 +2,28 @@
 
 > 适用版本：**PM-OS 3.8.0**（收口跨多个 Skill 复用的高频协作协议，避免同一段规则反复复制导致版本漂移。）
 
+**交接底线**　两种评审模式都要核验红队报告、体验复评、验收报告与逐项证据。多代理在 `review.json` / `acceptance.json` 的 `members` 中单点记录各独立评审员结论（无需双写 `receipts/*.json` 镜像）；单代理豁免 `members`。非自动化分支支持统一 QA 汇总日志（按 `case_id` 留痕）或同 UC 共享截图。入口冒烟与跳过均不计入业务通过数。
+
 ## 1. 四档自适应分流（Quick / Lite / Standard / Deep）
 
 | 档位 | 适用场景 | 校验与交付路径 |
 | :--- | :--- | :--- |
 | **Quick（快闪档）** | ≤ 3 人日、纯单点文案/样式展示调整（零风险） | 一页纸 Quick 卡 + `--quick-prd` |
-| **Lite（轻敏捷档）** | ≤ 3 人日、无资金/权限/多租户/AI 写风险的中小需求 | 轻量 Spec（`tier: lite`）+ 必查实体/用例/规则与状态机死锁 + 单 Pass 原型 + 轻量自检 |
+| **Lite（轻敏捷档）** | ≤ 3 人日、无资金/权限/库存/多租户/审批/AI 写风险的中小迭代 | 轻量 Spec（`tier: lite`，P0 用例至少 1 类异常即可，仅拦截真实高风险词）+ 单 Pass 原型 + 轻量自检 |
 | **Standard（标准档）** | 常规多角色迭代、涉及规则/接口/权限/跨页联动 | 完整 Spec-IR + 场景泳道图 + OpenAPI + 评审 + 双 Pass 原型 + 真浏览器 QA + 严格交接 |
 | **Deep（深度档）** | 复杂交易/清结算/ERP/OMS/多租户系统 | Standard 全链路 + 二维逆向决策矩阵 + `business_flows` 强 P0 闭环 + 对账规则 |
 
-## 2. 多需求工作区约定
+## 2. 多需求工作区约定 & Spec-IR 最小核心
 
 - **Standard / Deep / Lite** 多需求项目：从项目根目录执行 `--workspace .`，产物隔离在 `pm-os-features/<meta.id>/<meta.version>/`。
 - **Quick** 单点任务：在独立目录用显式路径，不使用 `--workspace`。
+- **Spec-IR 最小核心 6 块**：`meta` / `roles` / `entities` / `state_machines` / `business_rules` / `use_cases`；其余 15+ 扩展块（`configs` / `accounting_rules` / `nfr_sla` / `tracking_events` 等）全部按需填写，勿为轻量需求强填大而全样板。
 
-## 3. 跨平台分级交付模式（`--mode`）
+## 3. 跨平台分级交付模式（`--mode`）与原选型分水岭
 
-- **`--mode multi-agent`（默认，Claude Code / Antigravity 原生支持）**：强验 4 常驻 + 2 按需独立只读评审回传（`receipts/<成员ID>.json`）与真实浏览器证据。
-- **`--mode single-agent`（Cursor / Windsurf / Codex / Trae / CodeBuddy / WorkBuddy / Qoder）**：仍强验全部确定性工程门禁（Spec Lint 0 P0、PRD/HTML、OpenAPI、TS Guard、目录洁净、同源指纹），不再因无 Subagent 隔离死锁，并在交接文档顶部显式标注 `single-agent` 自检模式。
+- **`--mode multi-agent`（默认，Claude Code / Antigravity 原生支持）**：在 `review.json` / `acceptance.json` 中汇总 4 常驻 + 2 按需独立只读评审员结论与问题复审状态，以及真实浏览器证据。
+- **`--mode single-agent`（Cursor / Windsurf / Codex / Trae / CodeBuddy / WorkBuddy / Qoder）**：仍强验全部确定性工程门禁（Spec Lint 0 P0、PRD/HTML、OpenAPI、TS Guard、目录洁净、同源指纹、两份报告与逐项证据），不再因无 Subagent 隔离死锁，并在交接文档顶部显式标注 `single-agent` 自检模式。
+- **原型技术栈分水岭**：≤ 5 页轻量原型默认零构建单文件 HTML（`prototype-shell.html` / `mobile-shell.html`，均已开启 `// PM_OS_INLINE_DIAGRAMS` 自动内联 7+ 张 SVG）；**> 5 页中大型 B 端原型优先选用 React 工程栈（按页面拆文件 + `inline-dist.mjs` 打包离线单文件）**，避免单文件膨胀至 200KB+ 导致编辑困难且使 `change_scope_guard.py` 文件级范围锁真正生效。
 
 ## 4. 可选外部视觉增强解耦
 

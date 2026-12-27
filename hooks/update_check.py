@@ -64,10 +64,10 @@ def main() -> int:
     out: dict = {}
     if msg:
         if "hookEventName" in payload or "artifactDirectoryPath" in payload:
-            out = {
-                "injectSteps": [{"systemMessage": {"systemMessage": msg}}],
-                "terminationBehavior": "",
-            }
+            ev_name = str(payload.get("hookEventName") or "")
+            out = {"injectSteps": [{"systemMessage": {"systemMessage": msg}}]}
+            if ev_name in ("PreInvocation", "PostInvocation"):
+                out["terminationBehavior"] = ""
         elif "hook_event_name" in payload or "session_id" in payload or "tool_input" in payload:
             event_name = str(payload.get("hook_event_name") or "SessionEnd")
             out = {

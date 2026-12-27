@@ -478,6 +478,48 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
     affected_ucs: Set[str] = set()
     affected_ui_targets: Set[str] = set()
 
+    # 权限、联动和页面约束按新旧两端回溯。独立安装 pm-change 时仍保留保守降级。
+    prd = str(_SELF_DIR.parent.parent / "pm-prd/scripts")
+    if prd not in sys.path:
+        sys.path.insert(0, prd)
+    try:
+        from business_checks import references, HIGH_RISK
+    except ImportError:
+        def references(doc, row):
+            return set(row.get("uc_refs") or [])
+        HIGH_RISK = re.compile(".")
+    linked_roles, linked_pages, unmapped = set(), set(), set()
+    for key in ("action_permission_matrix", "cross_module_linkages", "page_ledger"):
+        for doc, other, pages, opposite in ((base,target,b_pages,t_pages),(target,base,t_pages,b_pages)):
+            if key == "page_ledger":
+                rows = [dict(page, page=pid) for pid, page in pages.items() if page != opposite.get(pid)]
+            else:
+                rows = [row for row in doc.get(key) or [] if isinstance(row, dict) and row not in (other.get(key) or [])]
+            for row in rows:
+                ident = str(row.get("id") or row.get("page") or key)
+                refs = references(doc, row)
+                affected_ucs.update(refs)
+                linked_roles.update(row.get("allowed_roles") or [])
+                linked_roles.update(row.get("denied_roles") or [])
+                linked_pages.update(row.get("page_refs") or [])
+                if row.get("page"):
+                    linked_pages.add(row["page"])
+                # 仅按有变化的属性判断风险，避免“退款页”的普通默认态调整被升档。
+                if key == "page_ledger":
+                    other_page = opposite.get(ident, {})
+                    delta = {k: v for k, v in row.items() if k != "page" and other_page.get(k) != v}
+                    if not HIGH_RISK.search(json.dumps(delta, ensure_ascii=False)):
+                        continue
+                    action = "页面高风险规则 " + "、".join(sorted(delta))
+                else:
+                    action = row.get("action") or row.get("trigger") or ident
+                if not refs:
+                    unmapped.add(ident)
+                detail = f"{action}，关联用例 " + ("、".join(sorted(refs)) or "待核对")
+                if key == "action_permission_matrix":
+                    detail += "，允许 " + "、".join(row.get("allowed_roles") or [])
+                record("-" if doc is base else "+", key, ident, detail, "HEAVY")
+
     before = _index_by_id(b_meta.get("requirements") or [])
     after = _index_by_id(t_meta.get("requirements") or [])
     unknown_algorithms = []
@@ -565,20 +607,26 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
               if k not in ("meta", "use_cases") and base.get(k) != target.get(k)]
     shared += ["meta." + k for k in sorted(b_meta.keys() | t_meta.keys())
                if k not in ("requirements", "version") and b_meta.get(k) != t_meta.get(k)]
+    scoped = (not unmapped and affected_ucs and
+              set(shared) <= {"action_permission_matrix", "cross_module_linkages", "page_ledger"})
     reusable, pending = [], []
     for rid in sorted(before.keys() | after.keys()):
         req = after.get(rid, {})
         refs = req.get("uc_refs") or []
         confirmed = all(str(req.get(k) or "").strip() for k in ("source", "confirmed_by"))
-        if (not shared and confirmed and before.get(rid) == req and refs
+        if ((not shared or (scoped and not affected_ucs.intersection(refs))) and confirmed and before.get(rid) == req and refs
                 and all(uid in b_ucs and b_ucs[uid] == t_ucs.get(uid) for uid in refs)):
             reusable.append(f"{rid} {req.get('title', '')}（{req['source']}，{req['confirmed_by']}）")
         else:
             pending.append(f"{rid} {(req or before.get(rid, {})).get('title', '')}" + ("（移除）" if not req else ""))
     if shared and not changes:
         record("~", "shared", ",".join(shared), "共享配置变更，需复核影响范围", "STANDARD")
+    impact = impact_list(base, target, affected_ucs, changed_ents, changed_roles | linked_roles, shared)
+    impact["pages"] = sorted(set(impact["pages"]) | linked_pages)
+    for ident in sorted(unmapped):
+        impact["verify"].append(f"{ident} 缺少用例关联，禁止缩减回归，需补齐 uc_refs")
     return {
-        "impact": impact_list(base, target, affected_ucs, changed_ents, changed_roles, shared),
+        "impact": impact,
         "pm_review": {"reuse": reusable, "confirm": pending, "shared_changes": shared},
         "baseline_id": (base.get("meta") or {}).get("id", ""),
         "target_id": (target.get("meta") or {}).get("id", ""),

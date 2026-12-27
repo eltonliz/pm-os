@@ -77,11 +77,17 @@ flowchart TD
 
 ---
 
+## 3.8.0 验收与变更追踪
+
+`business_checks.py` 从用例、页面、权限、联动和计算规则建立关联。`spec_lint.py` 负责结构、冲突与数值样例校验。`spec_diff.py` 同时查新旧引用，未能定位的高风险变更保留人工复核。`spec_to_prd.py` 向测试清单写入关联约束，显式配置的浏览器场景逐条编译为独立必测项。
+
+`gen_attack_tests.py` 用 Playwright 运行声明式步骤，记录场景编号、规格指纹、页面入口指纹和实际断言结果。`build_handoff.py` 检查本轮报告、原型、用例、证据和复用来源。单文件原型还要匹配浏览器加载的 HTML 字节。证据定稿后由 `evidence.lock.json` 检测变更。文件核验无法认证人工记录的来源，也无法证明后端已实现相同约束。
+
 ## 六、v3.8.0 核心工程契约与确定性校验机制
 
 ### 1. 四档自适应、风险分流与分级交付
-- **`route_task.py` 与 `quick_risk` 共享判定**：任务入口、Quick 卡与 Quick 规格共用 `quick_risk`；仅评审已有材料时不自动启动实施。`Quick` 仅限 ≤3 人日低风险单点展示改动（否定词只作用于紧邻风险项）；`Lite` 适用于 ≤3 人日无高风险中小迭代（允许省略复杂 `business_flows`，仍强查实体/用例/规则与状态机死锁）；`Standard` 与 `Deep` 强制完整 Spec-IR 与严格交接。
-- **跨平台 `--mode` 分级交付**：默认 `multi-agent` 强验 4 常驻 + 2 按需独立只读评审回传（`receipts/<成员ID>.json`）；Cursor / Windsurf / Codex / Trae / CodeBuddy / WorkBuddy / Qoder 等轻量宿主支持 `build_handoff.py --strict --mode single-agent`，保留全部确定性门禁并在文档顶部显式标注单代理自检模式。
+- **`route_task.py` 与 `quick_risk` 共享判定**：任务入口、Quick 卡与 Quick 规格共用 `quick_risk`；仅评审已有材料时不自动启动实施。`Quick` 仅限 ≤3 人日低风险单点展示改动（支持同一否定分句识别）；`Lite` 适用于 ≤3 人日无高风险中小迭代（允许省略复杂 `business_flows`，仍强查实体/用例/规则与状态机死锁）；`Standard` 与 `Deep` 强制完整 Spec-IR 与严格交接。
+- **跨平台 `--mode` 分级交付**：默认 `multi-agent` 强验 4 常驻 + 2 按需独立只读评审回传（单点记于 `review.json/acceptance.json` 的 `members`）；Cursor / Windsurf / Codex / Trae / CodeBuddy / WorkBuddy / Qoder 等轻量宿主支持 `build_handoff.py --strict --mode single-agent`，保留全部确定性门禁并在文档顶部显式标注单代理自检模式。
 
 ### 2. 多需求工作区隔离与存量防误伤锁
 - **多需求工作区 `feature_root`**：`spec_to_prd.py` 与 `build_handoff.py` 共用以 `pm-os-features/<meta.id>/<meta.version>/` 为单需求根目录，编译完成后保存源规格副本，交接时按字节核对原始规格；`build_handoff.py --resume` 从当期工作区只读推导进度。

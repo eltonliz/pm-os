@@ -35,13 +35,39 @@ PROJECT_NAME = os.environ.get("PROJECT_NAME", "PM-OS Prototype")
 BACKEND_KEY = os.environ.get("BACKEND_KEY", "pm-os-local")
 DB_PATH = Path(os.environ.get("DB_PATH", Path(__file__).resolve().parent / "prototype.db"))
 DEFAULT_USER_ID = os.environ.get("DEFAULT_USER_ID", "demo_user")
-ALLOWED_ENTITY_SLUGS = {
-    s.strip().lower()
-    for s in os.environ.get(
-        "ENTITY_SLUGS", "items,item,orders,order,demo_item,demo_items,demo-item,demo-items"
-    ).split(",")
-    if s.strip()
-}
+def _discover_entity_slugs() -> Set[str]:
+    slugs = {
+        s.strip().lower()
+        for s in os.environ.get(
+            "ENTITY_SLUGS", "items,item,orders,order,demo_item,demo_items,demo-item,demo-items"
+        ).split(",")
+        if s.strip()
+    }
+    base_dir = Path(__file__).resolve().parent
+    for cand_root in (base_dir.parent, base_dir.parent.parent):
+        prd_dir = cand_root / "docs" / "02-prd"
+        if prd_dir.is_dir():
+            for sp in prd_dir.glob("*.spec.y*ml"):
+                try:
+                    txt = sp.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                for m in re.finditer(r"(?m)^\s*-\s*id\s*:\s*['\"]?(ENT_[A-Za-z0-9_-]+)['\"]?", txt):
+                    slug = m.group(1).removeprefix("ENT_").lower().replace("_", "-")
+                    if re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", slug):
+                        slugs.add(slug)
+        oa = cand_root / "docs" / "06-handoff" / "openapi.yaml"
+        if oa.is_file():
+            try:
+                txt = oa.read_text(encoding="utf-8", errors="ignore")
+                for m in re.finditer(r"/api/v1/([a-z0-9][a-z0-9_-]{0,63})(?:/|\b)", txt):
+                    slugs.add(m.group(1))
+            except OSError:
+                pass
+    return slugs
+
+
+ALLOWED_ENTITY_SLUGS = _discover_entity_slugs()
 CORS_ORIGINS = [
     o.strip()
     for o in os.environ.get(

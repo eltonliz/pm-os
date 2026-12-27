@@ -3,6 +3,7 @@ meta:
   title: 云效 SCRM — B2B 客户与销售管理平台
   version: v1.0
   tier: deep
+  require_permission_matrix: true
   domains:
     - scrm
     - saas
@@ -51,6 +52,7 @@ meta:
       uc_refs:
         - UC-007
         - UC-008
+        - UC-009
   metrics:
     - type: 北极星指标
       name: 商机赢单转化率
@@ -1548,6 +1550,28 @@ decision_matrices:
       "回款与借款|20万元以上": 总经理特批并留存纸质合同附件
 use_cases:
   - id: UC-001
+    browser_checks:
+      - id: FOLLOW
+        name: 保存跟进并刷新时间轴
+        steps:
+          - ["select", "#role-select", "ROLE_SALES"]
+          - ["click", "[data-nav-id=customers]"]
+          - ["click", "tbody tr:has-text(\"太极数智\") button:has-text(\"详情\")"]
+          - ["click", "[data-uc-action=UC-001]"]
+          - ["fill", "#fu-content", "验收下次回访"]
+          - ["click", "#fd-foot .btn-primary"]
+          - ["click", ".l3-tab:has-text(\"跟进记录\")"]
+          - ["reload"]
+          - ["expect", "#main-content", "验收下次回访"]
+      - id: EMPTY
+        name: 空跟进内容拒绝保存
+        steps:
+          - ["select", "#role-select", "ROLE_SALES"]
+          - ["click", "[data-nav-id=customers]"]
+          - ["click", "tbody tr:has-text(\"太极数智\") button:has-text(\"详情\")"]
+          - ["click", "[data-uc-action=UC-001]"]
+          - ["click", "#fd-foot .btn-primary"]
+          - ["expect", ".invalid .field-msg", "请填写跟进内容"]
     title: 维护客户档案、360° 详情与跟进记录时间轴
     priority: P0
     role: ROLE_SALES
@@ -1581,6 +1605,18 @@ use_cases:
       - BR-001
       - BR-004
   - id: UC-002
+    browser_checks:
+      - id: CLAIM
+        name: 公海领取只新增一个归属客户
+        steps:
+          - ["select", "#role-select", "ROLE_SALES"]
+          - ["click", "[data-nav-id=public-pool]"]
+          - ["click", "tbody tr:has-text(\"星途智造\") [data-uc-action=UC-002]"]
+          - ["count", "tbody tr:has-text(\"星途智造\")", 0]
+          - ["click", "[data-nav-id=customers]"]
+          - ["reload"]
+          - ["count", "tbody tr:has-text(\"星途智造\")", 1]
+          - ["expect", "tbody tr:has-text(\"星途智造\")", "李天一"]
     title: 公海池领取线索与超时回收
     priority: P0
     role: ROLE_SALES
@@ -1616,6 +1652,18 @@ use_cases:
     events:
       - EVT-002
   - id: UC-003
+    browser_checks:
+      - id: IMPORT
+        name: 重复导入后客户线索仍唯一
+        steps:
+          - ["select", "#role-select", "ROLE_SALES"]
+          - ["click", "[data-nav-id=leads]"]
+          - ["csv", "[data-uc-action=UC-003] input", "企业名称,行业\n春晓云商,软件"]
+          - ["count", "tbody tr:has-text(\"春晓云商\")", 1]
+          - ["csv", "[data-uc-action=UC-003] input", "企业名称,行业\n春晓云商,软件"]
+          - ["expect", ".toast:has-text(\"跳过重复 1 条\")", "新增 0 条"]
+          - ["reload"]
+          - ["count", "tbody tr:has-text(\"春晓云商\")", 1]
     title: 线索批量导入判重、转化与无效重开
     priority: P0
     role: ROLE_SALES
@@ -1651,6 +1699,28 @@ use_cases:
       - EVT-001
       - EVT-002
   - id: UC-004
+    browser_checks:
+      - id: SAME
+        name: 禁止交给同一人
+        steps:
+          - ["select", "#role-select", "ROLE_MANAGER"]
+          - ["click", "[data-nav-id=inherit-jobs]"]
+          - ["select", "#ih-from", "李天一"]
+          - ["select", "#ih-to", "李天一"]
+          - ["click", "[data-uc-action=UC-004]"]
+          - ["expect", ".toast.err", "接收人员不能与原负责人相同"]
+      - id: TRANSFER
+        name: 确认交接后客户归属改变
+        steps:
+          - ["select", "#role-select", "ROLE_MANAGER"]
+          - ["click", "[data-nav-id=inherit-jobs]"]
+          - ["select", "#ih-from", "李天一"]
+          - ["select", "#ih-to", "赵望望"]
+          - ["click", "[data-uc-action=UC-004]"]
+          - ["click", "#fd-foot .btn-primary"]
+          - ["click", "[data-nav-id=customers]"]
+          - ["reload"]
+          - ["expect", "tbody tr:has-text(\"太极数智\")", "赵望望"]
     title: 离职与在职客户资产交接
     priority: P0
     role: ROLE_MANAGER
@@ -1684,6 +1754,18 @@ use_cases:
     rules:
       - BR-001
   - id: UC-005
+    browser_checks:
+      - id: ADVANCE
+        name: 商机推进到合同谈判
+        steps:
+          - ["select", "#role-select", "ROLE_SALES"]
+          - ["click", "[data-nav-id=opportunities]"]
+          - ["click", "tbody tr:has-text(\"OPP-201\") button:has-text(\"推进详情\")"]
+          - ["click", "[data-uc-action=UC-005]"]
+          - ["fill", "#adv-note", "核对商务条件"]
+          - ["click", "#fd-foot .btn-primary"]
+          - ["reload"]
+          - ["expect", ".chev.active", "合同谈判"]
     title: 商机六阶段推进与产品报价明细联动
     priority: P0
     role: ROLE_SALES
@@ -1736,6 +1818,86 @@ use_cases:
     rules:
       - BR-002
   - id: UC-007
+    browser_checks:
+      - id: SELF
+        role: ROLE_SALES
+        name: 禁止发起人自审
+        steps:
+          - ["select", "#role-select", "ROLE_SALES"]
+          - ["click", "[data-nav-id=approvals]"]
+          - ["click", "tbody tr:has-text(\"AP-304\") button:has-text(\"查看处理\")"]
+          - ["click", "button:has-text(\"审批通过\")"]
+          - ["expect", ".toast.err", "制审分离"]
+          - ["click", "[data-nav-id=orders]"]
+          - ["fill", "#fq-ord", "SO-261208"]
+          - ["press", "#fq-ord", "Enter"]
+          - ["expect", "tbody tr:has-text(\"SO-261208\")", "待审批"]
+      - id: APPROVE
+        role: ROLE_MANAGER
+        name: 主管初审后财务复核，再登记回款
+        steps:
+          - ["select", "#role-select", "ROLE_MANAGER"]
+          - ["click", "[data-nav-id=approvals]"]
+          - ["click", "tbody tr:has-text(\"AP-302\") button:has-text(\"查看处理\")"]
+          - ["click", "button:has-text(\"审批通过\")"]
+          - ["expect", ".toast:has-text(\"初审通过\")", "财务复核"]
+          - ["select", "#role-select", "ROLE_FINANCE"]
+          - ["click", "button:has-text(\"审批通过\")"]
+          - ["expect", ".toast:has-text(\"审批通过\")", "已同步更新"]
+          - ["click", "[data-nav-id=orders]"]
+          - ["expect", "tbody tr:has-text(\"SO-261201\")", "已通过"]
+          - ["click", "tbody tr:has-text(\"SO-261201\") button:has-text(\"回款\")"]
+          - ["fill", "#py-a", "3000.01"]
+          - ["click", "#fd-foot .btn-primary"]
+          - ["reload"]
+          - ["exact", "tbody tr:has-text(\"SO-261201\") td:nth-child(6)", "¥3,000.01"]
+          - ["click", "[data-nav-id=payments]"]
+          - ["fill", "#fq-pay", "SO-261201"]
+          - ["press", "#fq-pay", "Enter"]
+          - ["expect", "tbody tr:has-text(\"PPN-08\")", "3,000.01"]
+      - id: RACE
+        role: ROLE_MANAGER
+        name: 经理和总经理同时审批同一订单，仅一次生效
+        race:
+          first: [["select", "#role-select", "ROLE_MANAGER"], ["click", "[data-nav-id=approvals]"], ["click", "tbody tr:has-text(\"AP-304\") button:has-text(\"查看处理\")"]]
+          second: [["select", "#role-select", "ROLE_BOSS"], ["click", "[data-nav-id=approvals]"], ["click", "tbody tr:has-text(\"AP-304\") button:has-text(\"查看处理\")"]]
+          submit: "button:has-text(\"审批通过\")"
+          success: ".toast.ok:has-text(\"审批通过\")"
+          conflict: ".toast.err:has-text(\"已处理\")"
+        steps:
+          - ["reload"]
+          - ["click", "[data-nav-id=orders]"]
+          - ["fill", "#fq-ord", "SO-261208"]
+          - ["press", "#fq-ord", "Enter"]
+          - ["expect", "tbody tr:has-text(\"SO-261208\")", "已通过"]
+      - id: BLOCK
+        name: 未审批不允许核销
+        steps:
+          - ["select", "#role-select", "ROLE_FINANCE"]
+          - ["click", "[data-nav-id=payments]"]
+          - ["fill", "#fq-pay", "SO-261201"]
+          - ["press", "#fq-pay", "Enter"]
+          - ["click", "tbody tr:has-text(\"PPN-08\") button:has-text(\"确认核销\")"]
+          - ["click", "#fd-foot .btn-primary"]
+          - ["expect", ".toast.err", "审批通过后"]
+          - ["reload"]
+          - ["click", "[data-nav-id=orders]"]
+          - ["expect", "tbody tr:has-text(\"SO-261201\")", "待审批"]
+          - ["exact", "tbody tr:has-text(\"SO-261201\") td:nth-child(6)", "¥0.00"]
+      - id: POST
+        name: 回款确认同步订单与审批单
+        steps:
+          - ["select", "#role-select", "ROLE_FINANCE"]
+          - ["click", "[data-nav-id=approvals]"]
+          - ["click", "tbody tr:has-text(\"AP-301\") button:has-text(\"查看处理\")"]
+          - ["click", "button:has-text(\"审批通过\")"]
+          - ["expect", ".toast.ok", "审批通过"]
+          - ["click", "[data-nav-id=orders]"]
+          - ["reload"]
+          - ["expect", "tbody tr:has-text(\"SO-261202\")", "已结清"]
+          - ["exact", "tbody tr:has-text(\"SO-261202\") td:nth-child(6)", "¥95,000.00"]
+          - ["click", "[data-nav-id=payments]"]
+          - ["expect", "tbody tr:has-text(\"PPN-02\")", "已回款"]
     title: 订单审批、分期回款登记与制审分离
     priority: P0
     role: ROLE_FINANCE
@@ -1781,12 +1943,75 @@ use_cases:
     steps:
       - 查看四维角色权限对照表（裁剪/隔离/脱敏/制审分离）
       - 调整每日公海领取上限、超时回收天数、触达频控上限等参数并保存即时生效
+    exceptions:
+      - category: permission
+        scenario: 普通销售尝试修改全局领取上限
+        handling: 拒绝保存，刷新后所有角色仍执行原上限
+        error_code: SETTINGS_FORBIDDEN
+        user_message: 仅管理员或主管可修改参数
     postconditions:
       - 新参数立即作用于公海领取校验与风控提示
     rules:
       - BR-001
       - BR-004
   - id: UC-009
+    browser_checks:
+      - id: SALES
+        name: 销售开票拒绝且无新增记录
+        steps:
+          - ["select", "#role-select", "ROLE_SALES"]
+          - ["click", "[data-nav-id=payments]"]
+          - ["click", ".l3-tab:has-text(\"发票管理\")"]
+          - ["click", "button:has-text(\"开具发票\")"]
+          - ["select", "#niv-o", "SO-261207"]
+          - ["fill", "#niv-a", "10000"]
+          - ["click", "#fd-foot .btn-primary"]
+          - ["expect", ".toast.err", "仅财务"]
+          - ["count", "tbody tr:has-text(\"SO-261207\")", 0]
+      - id: OVER
+        role: ROLE_FINANCE
+        name: 仅超一分钱也拒绝开票
+        steps:
+          - ["select", "#role-select", "ROLE_FINANCE"]
+          - ["click", "[data-nav-id=payments]"]
+          - ["click", ".l3-tab:has-text(\"发票管理\")"]
+          - ["click", "button:has-text(\"开具发票\")"]
+          - ["select", "#niv-o", "SO-261204"]
+          - ["fill", "#niv-a", "20000.01"]
+          - ["click", "#fd-foot .btn-primary"]
+          - ["expect", ".invalid .field-msg", "超过剩余可开额度"]
+          - ["count", "tbody tr:has-text(\"SO-261204\")", 1]
+      - id: FULL
+        role: ROLE_FINANCE
+        name: 已开满订单不可再开
+        steps:
+          - ["select", "#role-select", "ROLE_FINANCE"]
+          - ["click", "[data-nav-id=payments]"]
+          - ["click", ".l3-tab:has-text(\"发票管理\")"]
+          - ["click", "button:has-text(\"开具发票\")"]
+          - ["select", "#niv-o", "SO-261202"]
+          - ["fill", "#niv-a", "10000"]
+          - ["click", "#fd-foot .btn-primary"]
+          - ["expect", ".invalid .field-msg", "超过剩余可开额度"]
+          - ["count", "tbody tr:has-text(\"SO-261202\"):has-text(\"已开具\")", 1]
+      - id: REVERSE
+        role: ROLE_FINANCE
+        name: 开满剩余额度后红冲并核对订单
+        steps:
+          - ["select", "#role-select", "ROLE_FINANCE"]
+          - ["click", "[data-nav-id=payments]"]
+          - ["click", ".l3-tab:has-text(\"发票管理\")"]
+          - ["click", "button:has-text(\"开具发票\")"]
+          - ["select", "#niv-o", "SO-261204"]
+          - ["fill", "#niv-a", "20000"]
+          - ["click", "#fd-foot .btn-primary"]
+          - ["count", "tbody tr:has-text(\"SO-261204\"):has-text(\"已开具\")", 2]
+          - ["click", "tbody tr:has-text(\"SO-261204\"):has-text(\"¥20,000.00\") button:has-text(\"红冲作废\")"]
+          - ["reload"]
+          - ["count", "tbody tr:has-text(\"SO-261204\"):has-text(\"已开具\")", 1]
+          - ["count", "tbody tr:has-text(\"SO-261204\"):has-text(\"已红冲\") button:has-text(\"红冲作废\")", 0]
+          - ["click", "[data-nav-id=orders]"]
+          - ["exact", "tbody tr:has-text(\"SO-261204\") td:nth-child(7)", "¥100,000.00"]
     title: 合同签约、分期回款计划与发票管理闭环
     priority: P1
     role: ROLE_SALES
@@ -3840,6 +4065,7 @@ tracking_events:
     owner: 销售运营组
 cross_module_linkages:
   - id: LNK-001
+    uc_refs: [UC-001, UC-002]
     trigger: 客户管理：移入公海（单条/批量）
     state_change: 归属客户 → 公海待领
     page_reactions:
@@ -3850,6 +4076,7 @@ cross_module_linkages:
     reverse_block: 存在未结清订单（待审批/待复核/已通过/回款中）或审批中/执行中合同时严格阻断移入公海
     boundary_note: 移入前已完结历史订单保留原归属业绩
   - id: LNK-002
+    uc_refs: [UC-007, UC-009]
     trigger: 审批管理/订单详情：执行多级审批
     state_change: "待主管初审 → (<=5万)已通过 / (>5万)待复核或终审 → 已通过/已驳回"
     page_reactions:
@@ -3859,6 +4086,7 @@ cross_module_linkages:
     reverse_block: 禁止申请人自审；已通过/已驳回单据禁止重复审批
     boundary_note: 终审阈值严格读取配置中心 bossThresholdWan（默认 20 万）
   - id: LNK-003
+    uc_refs: [UC-007, UC-009]
     trigger: 回款与发票：核销回款期次 / 开票 / 红冲
     state_change: 待回款/已逾期 → 已回款；已开具 → 已红冲
     page_reactions:
@@ -3869,6 +4097,7 @@ cross_module_linkages:
     reverse_block: 回款中/已结清/已开票订单禁止删除或撤回审批；销售无权开票/红冲
     boundary_note: 累计回款与有效开票均不得超过订单总额
   - id: LNK-004
+    uc_refs: [UC-004]
     trigger: 离职/在职交接：确认资产迁移
     state_change: 交接任务 → 已完成
     page_reactions:
@@ -3878,6 +4107,7 @@ cross_module_linkages:
     reverse_block: 严禁原销售与接收销售为同一人
     boundary_note: 交接前已签约订单业绩仍归原销售，交接后新签归接收销售
   - id: LNK-005
+    uc_refs: [UC-001]
     trigger: 跟进记录：保存新跟进（BR-004 频控）
     state_change: 新增跟进记录
     page_reactions:
@@ -3983,6 +4213,7 @@ action_permission_matrix:
     allowed_roles:
       - ROLE_FINANCE
       - ROLE_BOSS
+    denied_roles: [ROLE_SALES, ROLE_MANAGER]
     deny_behavior: 销售与经理点击提示「仅财务专员或总经理可执行财务操作」
   - page: tickets
     state: 待分配/处理中/待确认

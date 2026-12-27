@@ -943,8 +943,9 @@ def test_p0_07_attack_generator_matrix_concurrency_and_idor() -> None:
     assert 'data-nav-id="${"refunds#btn-apply-refund"}"' not in pw
     assert "toBeVisible()" in pw and "toBeAttached()" not in pw
     assert "badgeText" in pw
-    assert "rowCountBefore" in pw and "rowCountAfter" in pw
-    assert "buttonDisabled" in pw and "guardSignal" in pw
+    assert "test.skip(" in pw and "未验证业务结果" in pw
+    assert "hasStateDelta" not in pw and "force: true" not in pw
+    assert "toContainText(value)" in pw and "page.context().newPage()" in pw
     assert "AI-GATE" in pw and "confirmHit" in pw and "cancelBtn" in pw and "refusalHit" in pw
     print("  [PASS] P0-07 attack matrix y/x + terminals + multi-SM path + fixture + 403 IDOR + PW assertions")
 
@@ -2179,7 +2180,7 @@ def test_b5_02_all_domains_assertions_and_thin_knowledge_completion() -> None:
         report = spec_lint.LintReport()
         triggered, _, _ = spec_lint.check_domain_assertions(spec, report)
         assert expected in triggered, (dom, triggered)
-        assert any(f["code"] == expected and f["severity"] == "P0" for f in report.findings), (dom, report.findings)
+        assert any(f["code"] == expected and f["severity"] == "P1" for f in report.findings), (dom, report.findings)
 
     thin = [
         "b2b_distribution/b2b_distribution-knowledge.yml", "consumer/consumer-guardrails.yml",

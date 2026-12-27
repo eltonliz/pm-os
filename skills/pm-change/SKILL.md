@@ -5,11 +5,7 @@ description: 存量需求变更管理（Brownfield 基线提取 + 结构化 Spec
 
 # PM Change — Brownfield 基线提取、结构化 Diff 与变更影响控盘
 
-变更先读 spec_diff.py 的 PM 评审摘要，已确认且未受影响的需求保留来源和确认人。使用工作区时，可在 build_handoff.py 的 `--template demo --workspace .` 后加 `--reuse-from v1.0`（替换为指定的全量实测版本）。逐条执行 pending，保留工具生成的 reused 与原证据，分列本轮实测、复用和未通过数量。复用失败时去掉参数全测，不得人工改成通过。当前版本仍需红队与 UX 复评。
-
-**多需求项目**　Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
-
-**3.5 范围与验收**　变更需求关联或算法公式时，核对两版 uc_refs 对应的页面和用例。算法影响未确定时先核实范围，不能按无影响处理。
+> 公共多需求 `--workspace .` 与增量复用约定统一参见 `docs/COMMON-PROTOCOLS.md`。变更先读 `spec_diff.py` 摘要，变更需求关联或算法公式时核对两版 `uc_refs` 对应的页面与用例。
 
 > 核心铁律：**拒绝“用户说什么就盲目改什么，更严禁改 A 时误删改 B/C”。任何修改必须先经过意图与闭环裁决，改前锁定快照与白名单，改后 Spec → PRD → 原型 `PrdDrawer` 三端同源同步并通过 `change_scope_guard.py` 范围锁。**
 
@@ -27,6 +23,8 @@ description: 存量需求变更管理（Brownfield 基线提取 + 结构化 Spec
   1. **暂停执行**：先用大白话指出「如果直接这样改，具体哪个页面/流程会断链或对账不平」；
   2. **给出 2 个双赢替代方案**（既满足用户真实意图，又保住业务闭环），由用户拍板；
   3. **坚持保留风险口径时**：写入 `meta.accepted_risks`，并在修改后写入避坑指南。
+
+核对 \`spec_diff.py\` 输出的权限、联动、页面约束和计算规则影响。高风险变更按新旧引用重新审查。对 \`impact.verify\` 中无法定位的动作先补齐页面或用例关联，再确定哪些分支可复用。
 
 ## 1. Step 1：改前建快照 + 提取存量基线
 

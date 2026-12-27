@@ -9,7 +9,7 @@ _SELF_DIR = str(Path(__file__).resolve().parent)
 if _SELF_DIR not in sys.path:
     sys.path.insert(0, _SELF_DIR)
 
-from spec_lint import quick_risk, quick_display
+from spec_lint import quick_risk, quick_display, lite_risk
 
 
 def questions(known):
@@ -42,21 +42,22 @@ def route(task, days=None):
             or re.search(r"(?:看看|看下|检查|评审|审查|审一下|挑刺).*(?:有没有|是否|有无|漏洞|风险|问题)", text)
         )
     )
-    if review_only and not re.search(r"帮我(?:改|写|生成|实现|补|修)|直接(?:改|修复|更新)|输出交接包|生成交接包", text):
+    if review_only and not re.search(r"帮我(?:改|写|生成|实现|补|修)|直接(?:改|修复|更新)|输出交接包|生成交接包|(?:并|然后|再)(?:修复|修改|重写|补齐|生成|更新)", text):
         return "Review", "直接评审现有材料，不生成交接包"
+    if review and material and re.search(r"(?:并|然后|再|直接)(?:修复|修改|重写|补齐|生成|更新)", text):
+        return "Standard", "评审包含后续修改，需核对变更范围和回归结果"
     if re.match(r"^(?:我想做|我要做|想做|做一个|帮我做|帮我从0到1设计|有个需求|我有个想法|想聊聊)", text):
         return "Discover", "先确认场景和范围，再按风险定档"
     # 纯单点展示文案修改（如“只修改页面上的支付按钮文案为「立即付款」”）不被按钮文案里的业务词误杀。
-    is_label_only = bool(
-        re.search(r"只(?:改|修改|调整).*(?:文案|文字|提示语?|标题|按钮名|颜色|字号|间距)", text)
-        and not re.search(r"接口|权限|数据库|状态机|公式|规则|流程|计费|扣减|退款逻辑|核销逻辑", text)
-    )
+    is_label_only = (text.startswith(("只改", "只修改", "只调整")) and quick_display(text)
+                     and not re.search(r"跳过|绕过|放开|免审|免签|取消|扩大|开放|放行", text))
+    if days is not None and 0 < days <= 3:
+        if (quick_display(task) and not quick_risk(task)) or is_label_only:
+            return "Quick", "单点展示修改，核对页面、修改前后内容及验收结果"
+        if not lite_risk(task) and not re.search(r"状态机|核销提示", text):
+            return "Lite", "轻敏捷迭代，走轻量 Spec + 核心闭环图 + 单 Pass 原型与轻量自检"
     if quick_risk(task) and not is_label_only:
         return "Standard", "涉及业务风险，至少进行规格与契约评审"
-    if days is not None and 0 < days <= 3 and (quick_display(task) or is_label_only):
-        return "Quick", "单点展示修改，核对页面、修改前后内容及验收结果"
-    if days is not None and 0 < days <= 3:
-        return "Lite", "轻敏捷迭代，走轻量 Spec + 核心闭环图 + 单 Pass 原型与轻量自检"
     return "Standard", "范围或工作量未明确，先核对缺口"
 
 

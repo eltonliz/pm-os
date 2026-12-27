@@ -5,7 +5,7 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 
 # PM Prototype — 企业级迷你内核与开箱即用仿真原型
 
-**多需求项目**　Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+> 公共多需求 `--workspace .` 与技术栈分水岭见 `docs/COMMON-PROTOCOLS.md`；**≤ 5 页轻量原型首选零构建单文件 HTML，> 5 页中大型 B 端原型优先选用 `--stack react`（按页面拆文件 + `inline-dist.mjs` 离线单文件打包）以防单文件膨胀并让文件级范围锁生效。**
 
 > 核心铁律：**原型不是“贴满测试浮标的框架展板”，而是双击即可打开、数据真实联动、业务人员一眼能用的高保真迷你产品内核。**
 

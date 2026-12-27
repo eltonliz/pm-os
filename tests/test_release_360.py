@@ -36,14 +36,14 @@ class Delivery(unittest.TestCase):
         demo = work / "docs/05-demo"
         for row in qa["cases"]:
             row.update(status="passed", actual="模拟浏览器检查结果", evidence=row["case_id"] + ".txt")
-            (demo / row["evidence"]).write_text(row["case_id"])
+            (demo / row["evidence"]).write_text(row["case_id"]+" "+row["actual"])
         record = demo / "acceptance.json"
         record.write_text(json.dumps(qa))
         return work, args + ["--strict"], record, qa
 
     def test_workspace(self):
         a, check_a, _, qa = self.prepare(base.ORDER)
-        self.assertEqual(len(qa["cases"]), 21)
+        self.assertEqual(len(qa["cases"]), 25)
         self.cli(*check_a)
         def files(root):
             return {p.relative_to(root):p.read_bytes() for p in root.rglob("*") if p.is_file()}

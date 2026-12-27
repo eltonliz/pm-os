@@ -5,9 +5,9 @@ description: 独立视角红队对抗审查（Stage 3 做 Spec 与契约红队�
 
 # PM Redteam — 独立对抗审查与可执行攻击测试引擎
 
-**多需求项目**　Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+> 多需求 `--workspace .`、四档与评审模式约定统一参见 `docs/COMMON-PROTOCOLS.md`。
 
-> 核心纪律：**拒绝“自己写自己夸”，更拒绝“只写嘴炮建议”。Stage 3 先跑确定性图论/红线校验 → 并行拉起只读隔离 Spec & 契约红队（Breaker / Bypasser / Arch + 按需 AI/合规）实审 `*.spec.yaml`、PRD 与轻量 `openapi.yaml` 草案，生成 Pytest；Stage 4.5 再由 `ux-reviewer` 对 `docs/04-ux/` 与真实原型做体验实审，Playwright 在原型落地后生成并在 Stage 5 实跑。**
+> 核心纪律：**拒绝“自己写自己夸”，更拒绝“只写嘴炮建议”。Stage 3 先跑确定性图论/红线校验 → 并行拉起只读隔离 Spec & 契约红队（Breaker / Bypasser / Arch + 按需 AI/合规）实审 `*.spec.yaml`、PRD 与轻量 `openapi.yaml` 草案；仅当启用 `--with-backend` 或已有真实后端服务时生成 Pytest 在线攻击套件，纯前端原型无需空跑 `pytest.skip`；Stage 4.5 再由 `ux-reviewer` 对 `docs/04-ux/` 与真实原型做体验实审。**
 
 ## 1. 确定性预检 + 4 视角攻防剧本
 
@@ -44,37 +44,24 @@ description: 独立视角红队对抗审查（Stage 3 做 Spec 与契约红队�
 - ❌ **无效点评**：“建议考虑并发退款情况，增强系统安全性。”
 - ✅ **合格红队缺陷**：“`[RT-BRK-01][P0]`｜路径：订单 `paid` 状态下，用户在 App 与小程序同时发起全额退款（2 个请求并发进入）→ 若仅靠 `SELECT` 校验可退余额而无 `(order_id, refund_req_no)` 唯一约束与行级乐观锁，两次校验均通过导致重复打款｜锚点：`UC-001`、`ENT_REFUND`｜修复：为 `ENT_REFUND` 增加幂等键 `refund_req_no` 与订单表 `refundable_amount_fen` 乐观锁扣减（`WHERE refundable_amount_fen >= ?`）。”
 
-## 3. 生成可执行对抗测试套件（从“写报告”到“真攻击”）
+## 3. 按需生成可执行对抗测试套件（仅针对真实可测目标）
 
-基于 `*.spec.yaml` 自动生成非法状态跳转、幂等键契约与 `P0` UI 验收测试代码：
+基于 `*.spec.yaml` 按实际架构按需生成可执行测试代码：
 ```bash
-# Stage 3：生成 Pytest 状态机/幂等/越权契约攻击套件（docs/03-redteam/）
+# 仅在启用 --with-backend 或已有真实后端服务时生成 Pytest 在线攻击套件（无后端时 spec_lint 已覆盖离线模型断言，无需空跑 pytest.skip）
 python3 <本Skill目录>/scripts/gen_attack_tests.py docs/02-prd/<需求名>.spec.yaml \
   --pytest-out docs/03-redteam/test_spec_attacks.py
-# Stage 4 原型落地后：再生成 Playwright E2E，并在 Stage 5 统一实跑
+# Stage 4 原型落地后：生成 Playwright E2E，并在 Stage 5 统一实跑
 python3 <本Skill目录>/scripts/gen_attack_tests.py docs/02-prd/<需求名>.spec.yaml \
   --playwright-out prototype/tests/redteam.spec.ts
 ```
-> 注：`gen_attack_tests.py` 在 Stage 3 必须先生成 Pytest 至 `docs/03-redteam/`；Playwright E2E 在 Stage 4 原型落地后生成并可在 Stage 5 统一实跑。仅当显式启用 `--with-backend` 真实全栈联调时才把 Pytest 输出至 `prototype/backend/test_spec_attacks.py`。
 
-## 4. 分级输出与闭环回写
+## 4. 分级输出与评审记录（单点落盘，禁止冗余双写）
 
-- 输出 `docs/03-redteam/红队评审报告-v1.0.md`。
-- 将所有 `P0` 问题逐条交由 PM 拍板；确认后回写 `*.spec.yaml`（或 PRD），重新运行 `spec_lint.py`、`spec_to_prd.py` 与 `gen_attack_tests.py` 验证 0 P0 阻断项并刷新攻击测试套件，并将本轮拍板结论增量同步至 `docs/99-memory/MEMORY.md` 与 `docs/99-memory/daily/<YYYY-MM-DD>.md`。
-
-## 严格交接记录
-
-当期仅保留一份 `docs/03-redteam/红队评审报告*.md`，历史版本另行归档。单独写一行「交接结论：待确认」「交接结论：未通过」或「交接结论：通过」。仅在应参加的角色完成评审、所有 P0 已关闭并复评后可写通过。
-
-在项目根目录按模式运行。多需求用 `python3 "<技能集合目录>/pm-handoff/scripts/build_handoff.py" "$SPEC" --workspace . --template redteam`，单需求改用 `--project-root .` 替换 `--workspace .`，将输出保存至 `docs/03-redteam/review.json`。保留指纹，填写真实 `status`（pending、failed、skipped、passed）和未关闭的 `open_p0` 整数。规格或报告有变动时重新复核。
-
-## 独立评审回传
-
-从当期 `--template redteam` 或 `--template demo` 输出的 `members` 取出各成员对象。红队至少需破坏者、绕过者和架构官，AI 与强监管按规格追加评审员。涉及额外合规风险时设置 `meta.requires_compliance: true`。原型需 UX 评审员。所有角色必须能追溯到本轮独立回复，没有真实回传仅出草稿。
-
-协调人核对原回复，保留模板的成员、需求、版本、阶段及指纹，填写真实 `message_id`（宿主消息或可定位的评审记录编号）、`summary`、`status` 与 `issues`。将每人完整对象原样另存到本阶段报告旁的 `receipts/<成员ID>.json`，并保留在 `review.json` 或 `acceptance.json` 的 `members`。两处必须一致。仅在独立复评确认后写 `passed`。不能自编编号或把单会话扮演当作独立回复。
-
-`issues` 无问题时填空数组。每条记录包含 `id`、`severity`（P0/P1/P2）、`summary`、`owner`、`decision`、`status`、`fix`、`recheck`、`residual`。修复后由原评审员核对，`status` 为 `fixed` 且 `recheck` 为 `passed`。仅 P1/P2 可明确接受风险，此时两项都填 `accepted`，写清 `approved_by`、缓解措施和剩余影响。未复审或尚有 P0 均阻断。更改规格后按新版本重编并重新评审。
+- 输出 `docs/03-redteam/红队评审报告-v1.0.md`（当期仅保留一份，单独一行写「交接结论：待确认 / 未通过 / 通过」），所有 `P0` 交由 PM 拍板并回写 `*.spec.yaml` 重跑 `spec_lint.py`。
+- 通过 `build_handoff.py "$SPEC" --workspace . --template redteam`（单需求用 `--project-root .`）生成 `docs/03-redteam/review.json`，在 `members` 中单点汇总各评审员的 `status`、`summary` 与 `issues`（不再强制双写 `receipts/<成员ID>.json` 镜像文件；`message_id` 为可选溯源项）。单代理模式显式使用 `--mode single-agent`。
+- 对高风险操作须覆盖正常与拒绝分支；涉及并发审批时可用 `race` 声明双端竞争验证。
+- 将本轮拍板结论增量同步至 `docs/99-memory/MEMORY.md` 与 `docs/99-memory/daily/<YYYY-MM-DD>.md`。
 
 ## v3.8.0 增量红队必查项：业务闭环与“僵尸规则”猎杀
 

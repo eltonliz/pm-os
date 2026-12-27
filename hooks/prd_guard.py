@@ -225,6 +225,10 @@ def _get_state_file(payload: Dict[str, Any], cwd_path: Path) -> Path:
 
 
 def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
+    # Antigravity PreInvocation 会在单轮内每次模型调用前触发；仅在轮首（invocationNum == 0 或未传）执行，避免单轮内反复阻塞刷屏。
+    inv_num = payload.get("invocationNum")
+    if isinstance(inv_num, int) and inv_num > 0:
+        return {}
     cwd = payload.get("cwd") or ""
     if not cwd:
         return {}

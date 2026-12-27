@@ -5,7 +5,7 @@ description: PM-OS 3.8 端到端全链路总控编排官：一句话想法自动
 
 # PM Workflow — Spec 驱动的端到端总控编排流水线
 
-**多需求项目**　Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
+**多需求项目**　Lite / Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
 
 **3.5 范围与验收**　Standard / Deep 在范围确认后维护 meta.requirements。依次核对需求、用例、页面、测试清单和验收证据。范围变更回写规格并重编，复核新旧关联用例。
 
@@ -49,10 +49,11 @@ description: PM-OS 3.8 端到端全链路总控编排官：一句话想法自动
 | 档位 | 适用场景 | 串联路径与强制产物 |
 | :--- | :--- | :--- |
 | **Quick（快闪档）** | ≤ 3 人日、已明确范围的低风险展示调整 | `pm-prd`(Quick 一页纸) → 可选 `pm-prototype`（单文件 HTML）→ `pm-handoff` |
+| **Lite（轻敏捷档）** | ≤ 3 人日、无高风险操作的小迭代 | 轻量规格校验 → 单轮原型与验证 → 按需严格交接 |
 | **Standard（常规迭代，默认）** | 存量产品常规迭代与多角色需求 | `探索规划` → `Spec-IR + spec_lint + PRD + 轻量 OpenAPI 草案` → `Stage 3 Spec & 契约红队 + Pytest` → `Stage 4 UX 蓝图 + 双端单文件原型(Pass 1→Pass 2)` → `Stage 4.5 UX 独立体验评审` → `Stage 5 真浏览器 + Playwright 实测` → `Stage 6 全量重编 OpenAPI/HTML/交接包` |
 | **Deep（复杂系统 0-1）** | 电商/支付清结算/ERP/OMS/会员/多租户 | Standard 全链路 + 生命周期 7 环 / 二维逆向决策矩阵 / 三数一致对账 / 分域增量企业级原型（默认单文件迷你内核；仅 `--with-backend` 时启用真实前后端联调） |
 
-- **风险强制升档红线**：凡涉及**资金/分账/积分/库存/多租户权限/AI 高危工具写操作**的需求，无论预估人日多少，**严禁落入 Quick 档**，强制至少使用 `Standard` 档跑通 `Spec-IR + spec_lint.py` 与红队审查。
+- **风险强制升档红线**：凡涉及**资金/分账/积分/库存/多租户权限/AI 高危工具写操作**的需求，无论预估人日多少，**严禁落入 Quick 或 Lite 档。佣金冲回、审批绕行、扩大可见范围及混合请求也按最高风险处理**，强制至少使用 `Standard` 档跑通 `Spec-IR + spec_lint.py` 与红队审查。
 - **存量项目优先提基线**：若当前目录已有源码/SQL/OpenAPI，先跑 `python3 "<技能集合目录>/pm-change/scripts/baseline_extract.py" . -o docs/00-discover/baseline.spec.yaml` 生成基线。
 - **行业底座仅作护栏与积木**：执行 `python3 "<技能集合目录>/pm-prd/scripts/domain_match.py" "<业务关键词>"` 提取对应领域的**防呆红线（资损/并发/越权）与可选参考模块**，严禁反向覆盖用户在 Stage 0 确定的个性化需求或强塞被裁掉的模块。
 
@@ -74,7 +75,7 @@ description: PM-OS 3.8 端到端全链路总控编排官：一句话想法自动
    - *过关门禁*：`spec_lint.py` 退出码 `0`（0 个 P0 错误），七类图齐全并直接嵌入 Markdown，`docs/06-handoff/openapi.yaml` 轻量草案已生成，标题承诺与上下游承接无缺口。
 3. **Stage 3：Spec & 契约红队评审（Breaker / Bypasser / Arch + 按需 AI/Compliance）+ 攻击面收敛**（`pm-redteam` → `docs/03-redteam/`）
    - *执行*：以 `docs/02-prd/*.spec.yaml`、`PRD*.md`、轻量 `docs/06-handoff/openapi.yaml` 为输入，并行拉起 `redteam-breaker` / `redteam-bypasser` / `arch-reviewer`；AI 需求追加 `ai-eval-reviewer`、强监管 B 端追加 `compliance-reviewer`。UX 体验评审不在 Stage 3 对未落地页面空评，移至 Stage 4.5 对真实 UX 与原型实审。
-   - *攻击测试*：`gen_attack_tests.py` 在 Stage 3 先生成 Pytest 攻击套件至 `docs/03-redteam/`；Playwright E2E 在 Stage 4 原型落地后生成，并在 Stage 5 统一实跑。
+   - *攻击测试*：仅在启用 `--with-backend` 或已有真实后端服务时于 Stage 3 生成 Pytest 在线攻击套件至 `docs/03-redteam/`（无后端纯前端原型由 `spec_lint.py` 覆盖离线模型门禁，无需空跑 `pytest.skip`）；Playwright E2E 在 Stage 4 原型落地后生成，并在 Stage 5 统一实跑。
    - **★ 拍板点 ②**：请 PM 对 `P0` 漏洞逐条拍板 → 回写 `*.spec.yaml` 并重跑 `spec_lint.py` 冻结最终业务基线。按 pm-redteam 要求保存当期 `docs/03-redteam/review.json`。
 4. **Stage 4：双端分流工程化原型施工（Pass 1 骨架与业务闭环 → Pass 2 独立视觉精修）**（`pm-ux` + `ui-ux-pro-max` + `pm-prototype` → `docs/04-ux/`、`prototype/`）
    - **Step 1 优先激活 `ui-ux-pro-max`（可选增强）并冻结页面总账**：宿主已安装 `ui-ux-pro-max` 时读取/执行并落盘 Design Token（未安装则无缝回退内置 `ux-standards.yml` Design Token，绝不阻断流程）；基于 `meta.systems[].terminal` 自动分流 B 端桌面工作台 vs C 端移动端/小程序，冻结《页面总账》与四级上下文白底平铺纵滑 ①~⑥「需求注释」。
@@ -85,7 +86,7 @@ description: PM-OS 3.8 端到端全链路总控编排官：一句话想法自动
 4.5. **Stage 4.5：UX 与原型独立体验评审**（拉起 `ux-reviewer`，只读审查 `docs/04-ux/` 与 `prototype/index.html` 或 `prototype/src/`）
    - 在 Stage 4 原型与 UX 蓝图真实落盘后，独立拉起 `ux-reviewer`，按状态映射、权限与高危防呆、四态兜底、壳内外隔离、需求注释纯净度与上下游承接逐条给 `RT-UX-*` 缺陷；未通过 `P0` 项回写 `pm-ux`/`pm-prototype` 后复评，再进入 Stage 5。
 5. **Stage 5：多角色真浏览器走查 + 高保真打磨**（`pm-demo-qa` → `docs/05-demo/`）
-   - **Step 5 多角色场景走查**：在原型落地后生成并运行 Playwright 攻击测试；打开 `prototype/index.html` 逐角色真点击验证所有 `P0` 用例，断言零控制台报错、零红字账实差异、零越权残留与 `F5` 刷新持久化（严禁填“已接入状态机”敷衍过关）。
+   - **Step 5 多角色场景走查**（区分入口、业务结果与未验证项。单代理仅免独立成员回执，仍要求两份报告和逐条证据）：在原型落地后生成并运行 Playwright 攻击测试；打开 `prototype/index.html` 逐角色真点击验证所有 `P0` 用例，断言零控制台报错、零红字账实差异、零越权残留与 `F5` 刷新持久化（严禁填“已接入状态机”敷衍过关）。
    - **Step 6 `ui-ux-pro-max` 高保真打磨**：核查窄屏防换行、图表整数刻度、对比度与截断对齐，截图留证无瑕后再进拍板点。
    - **★ 拍板点 ③**：按 `LIGHT / STANDARD / HEAVY` 批量收敛反馈（`STANDARD+` 走 `pm-change` 生成 Delta 三方同步）。
    - 反馈修复后复测，按 pm-demo-qa 写入当期 `docs/05-demo/acceptance.json`。规格或原型变更后不能沿用旧验收。

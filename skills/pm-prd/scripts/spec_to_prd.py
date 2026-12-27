@@ -1067,7 +1067,7 @@ def compile_markdown(
             )
         out.append("")
 
-    # v3.8.1: 按模块逐页展开工程级详细设计（页面 › 子页签 › 弹窗四级上下文，单一事实源）
+    # v3.8.0: 按模块逐页展开工程级详细设计（页面 › 子页签 › 弹窗四级上下文，单一事实源）
     nested_specs: List[str] = []
     for grp in (spec.get("page_ledger") or []):
         if not isinstance(grp, dict):
@@ -1841,12 +1841,27 @@ def compile_test_cases(spec: Dict[str, Any], source_sha256: str = "") -> Dict[st
                     "expected": ex.get("handling", ""),
                 }
             )
+        for check in uc.get("browser_checks") or []:
+            cases.append({"case_id": f"TC-{uc_id}-WEB-{check['id']}", "uc_id": uc_id,
+                          "priority": "P0", "type": "browser", "role": check.get("role", uc.get("role")),
+                          "ui_target": uc.get("ui_target"), "scenario": check["name"],
+                          "steps": check["steps"], "race": check.get("race"),
+                          "expected": [x for x in check["steps"] if x[0] in ("expect", "exact", "count")]})
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     by_uc: Dict[str, List[str]] = {}
     for req in meta.get("requirements", []):
         for uid in req["uc_refs"]:
             by_uc.setdefault(uid, []).append(req["id"])
+    from business_checks import obligations, high_risk
+    constraints = obligations(spec)
+    ucs = {u["id"]: u for u in spec.get("use_cases", []) if isinstance(u, dict) and u.get("id")}
     for case in cases:
+        uid = case["uc_id"]
+        rules = constraints.get(uid, {})
+        if rules:
+            case["business_checks"] = rules
+        if high_risk(ucs.get(uid, {}), rules):
+            case["risk_required"] = True
         case["requirement_ids"] = by_uc.get(case["uc_id"], [])
     res: Dict[str, Any] = {
         "spec_id": meta.get("id", ""),

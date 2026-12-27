@@ -312,7 +312,7 @@ action_permission_matrix:
             _, failed_multi = build_handoff.build_handoff_markdown_with_status(sp, spec_file, root, mode="multi-agent")
             md_single, failed_single = build_handoff.build_handoff_markdown_with_status(sp, spec_file, root, mode="single-agent")
             self.assertTrue(any("review.json" in f for f in failed_multi))
-            self.assertFalse(any("review.json" in f or "acceptance.json" in f for f in failed_single))
+            self.assertTrue(all(any(name in f for f in failed_single) for name in ("review.json", "acceptance.json")))
             self.assertIn("单代理模式跳过", md_single)
             self.assertIn("OpenAPI 契约", failed_single)
 

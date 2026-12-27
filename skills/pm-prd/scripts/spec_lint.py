@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Set, Tuple
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from yaml_lite import loads_yaml
+import business_checks
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 PLUGIN_ROOT = SKILL_DIR.parent.parent
@@ -79,7 +80,7 @@ def _scan_user_pitfalls(text: str, stage: str, target_kind: str, spec_path: Path
     except Exception:
         pass
 
-PLACEHOLDER_RE = re.compile(r"\b(?:TODO|TBD|FIXME)\b|待补充|待完善|详见独立产物|详见单独文件")
+PLACEHOLDER_RE = re.compile(r"(?<![A-Za-z0-9_-])(?:TODO|TBD|FIXME)(?![A-Za-z0-9_-])|待补充|待完善|详见独立产物|详见单独文件")
 MONEY_FIELD_RE = re.compile(r"(?:amount|price|fee|balance|cost|money|yuan|fen|金额|余额|费用|单价|实付|退款额)", re.IGNORECASE)
 FLOAT_TYPE_RE = re.compile(r"^(?:float|double|number|float32|float64)(?:\s*\(.*\))?$", re.IGNORECASE)
 IGNORE_PROTO_DIRS = {"node_modules", "tests", "test-results", "playwright-report", ".pm-os-snapshots", "dist", "build", ".git", ".next", "__pycache__"}
@@ -140,6 +141,9 @@ class LintReport:
 
 WRITE_ACCESS = {"write", "write_high_risk", "mutate", "delete", "execute", "read_write"}
 RISK_TERM = re.compile(
+    r"推广费|佣金|分佣|返佣|冲回|冲销|红冲|开票|发票|回款|退货|撤回|反审核|出库|入库|冻结|解冻|"
+    r"可见|可查看|可访问|数据范围|全公司|全员|跨部门|导出|手机号|脱敏|绕过|跳过审核|"
+    r"commission|reversal|invoice|visibility|data[_ -]?scope|warehouse|write[_ -]?access|"
     r"转[账帐]|钱包|转款|划[账帐拨]|汇款|打款|收款|到账|入账|充值|扣减|扣除|代付|余额|"
     r"转给|将钱|扣钱|提取现金|收银|放款|还款|销账|调账|银行卡|资金|"
     r"(?<![a-z])(?:transfer|remittance|wallet|withdrawal|deposit|balance|chargeback)s?(?![a-z])|"
@@ -152,18 +156,73 @@ RISK_TERM = re.compile(
 )
 
 
+LITE_RISK_TERM = re.compile(
+    r"推广费|佣金|分佣|返佣|冲回|冲销|红冲|开票|发票|回款|退货|反审核|出库|入库|冻结|解冻|"
+    r"数据范围|可见范围|全公司|全员|跨部门|手机号|脱敏|绕过|跳过审核|跳过审批|批量删除|批量修改|批量导入|"
+    r"commission|reversal|invoice|data[_ -]?scope|warehouse|write[_ -]?access|"
+    r"转[账帐]|钱包|转款|划[账帐拨]|汇款|打款|收款|到账|入账|充值|扣减|扣除|代付|余额|"
+    r"转给|将钱|扣钱|提取现金|收银|放款|还款|销账|调账|银行卡|资金|"
+    r"(?<![a-z])(?:transfer|remittance|wallet|withdrawal|deposit|balance|chargeback)s?(?![a-z])|"
+    r"权限|授权|核销|优惠券|红包|审批|数据迁移|金额|"
+    r"(?<![a-z])(?:permissions?|authorization|approval|coupon|redemption|rbac)(?![a-z])|"
+    r"退款|退费|支付|分账|清结算|结算|提现|扣款|余额变动|积分|库存|出入库|多租户|跨租户|租户权限|"
+    r"(?:AI|智能体|Agent).{0,12}(?:写入|写操作|执行|代办|外发|删除)|高危写|"
+    r"(?<![a-z])(?:refund|payment|payout|settlement|inventory|stock|points|multi[_ -]?tenant|tenant_id|write_high_risk)(?![a-z])",
+    re.I,
+)
+_CLAUSE_SPLIT_RE = re.compile(
+    r"[，。；！？\n]|(?:但是|但|不过|同时|另外|而|且允许|仅允许|并(?:允许|新增|增加|支持|修改|调整|开启|开放|放开|跳过|绕过))"
+)
+_CLAUSE_NEG_RE = re.compile(
+    r"^\s*(?:[-*•]\s*)?(?:明确|本项目|本期|本次|该改动|仅改文案)?(?:不改|不做|不涉及|不调整|不修改|不含|不包含|排除|无需|不需要|无)(?:任何|一切|有关|相关|新增|原有|以下)?[：: ]*"
+)
+
+
+def _hit_negated(text: str, pos: int) -> bool:
+    before = text[:pos]
+    if re.search(r"(?:不改|不做|不涉及|不调整|不修改|不含|排除|明确不做)[：: ]*$", before):
+        return True
+    last_split = 0
+    for m in _CLAUSE_SPLIT_RE.finditer(before):
+        last_split = m.end()
+    clause = before[last_split:]
+    return bool(_CLAUSE_NEG_RE.match(clause))
+
+
 def quick_display(text: str) -> bool:
     """只有单个已知展示属性可以走快速路径，未知操作一律回到标准流程。"""
-    return not re.search(r"全部|所有|新增|增加|同时|批量|支持|允许|开启|关闭|启用|禁用|自动", text) and bool(
-        re.fullmatch(r"(?:只|仅)?(?:修改|调整|改|更改|修正|改一下|改一个)"
-                     r"[^，。；、和及并同\n]{0,32}(?:按钮文案|提示文案|错别字|字号|间距|标题文案|列名|标签文案|按钮颜色)"
-                     r"(?:为「[^」]+」)?[。]?", text.strip()))
+    cleaned = text.strip()
+    if re.search(r"全部|所有|新增|增加|同时|批量|支持|允许|开启|关闭|启用|禁用|自动", cleaned):
+        return False
+    if re.fullmatch(
+        r"(?:帮我|请)?(?:只|仅)?(?:修改|调整|改|更改|修正|改一下|改一个)"
+        r"[^，。；、和及并同\n]{0,32}(?:按钮文案|提示文案|错别字|字号|间距|标题文案|列名|标签文案|按钮颜色|文案|颜色)"
+        r"(?:为「[^」]+」|为[^\s，。；]{1,20})?[。]?",
+        cleaned,
+    ):
+        return True
+    return bool(
+        re.fullmatch(
+            r"(?:帮我|请)?(?:只|仅)?(?:把|将)[^，。；、和及并同\n]{1,28}"
+            r"(?:从[^\s，。；]{1,12})?(?:改成|改为|调整为|替换为|换为)[^\s，。；]{1,24}[。]?",
+            cleaned,
+        )
+        and re.search(r"按钮|文案|标题|提示|字号|间距|颜色|色|图标|标签|列名|配色", cleaned)
+    )
 
 
 def quick_risk(text: str) -> str:
-    # 只消除紧邻明确否定词的风险项，保留同一句中的其他操作。
+    # 消除同一否定分句内的风险词（如“不涉及任何权限、金额或接口变更”），保留转折或后续分句中的真实风险操作。
     for hit in RISK_TERM.finditer(text):
-        if not re.search(r"(?:不改|不做|不涉及|不调整|不修改|不含|排除|明确不做)[：: ]*$", text[:hit.start()]):
+        if not _hit_negated(text, hit.start()):
+            return hit.group()
+    return ""
+
+
+def lite_risk(text: str) -> str:
+    """Lite 档仅拦截真实高风险（资金/权限/库存/多租户/审批/AI写操作），不误杀常规 CRUD 的校验/规则/删除词。"""
+    for hit in LITE_RISK_TERM.finditer(text):
+        if not _hit_negated(text, hit.start()):
             return hit.group()
     return ""
 
@@ -196,6 +255,8 @@ def check_schema_structure(spec: Dict[str, Any], report: LintReport) -> None:
         "business_rules",
         "use_cases",
         "business_flows",
+        "action_permission_matrix",
+        "cross_module_linkages",
         "configs",
         "metrics_catalog",
         "page_ledger",
@@ -305,15 +366,22 @@ def check_schema_structure(spec: Dict[str, Any], report: LintReport) -> None:
         if rrefs is not None and not isinstance(rrefs, list):
             report.add("SPEC-SCHEMA-11", "P0", f"use_cases[{idx}].role_refs", "用例 role_refs 必须为角色 ID 列表")
 
-    tier = str(meta.get("tier") or "standard").lower()
-    if tier == "quick":
+    tier = str(meta.get("tier") or "standard").strip().lower()
+    if tier in ("quick", "lite"):
         active = {k: v for k, v in spec.items() if k != "meta" and v}
         active["meta"] = {k: meta.get(k) for k in ("title", "domains", "objective", "user_custom_features", "requirements")}
-        risk = "AI 写操作" if _write_tools(spec) else quick_risk(json.dumps(active, ensure_ascii=False))
+        # 仅扫描业务值文本，不扫 YAML 字段键名（防止 roles[].data_scope 等标准 Schema 键名误杀 Lite 档）
+        value_text = "\n".join(v for _, v in walk_strings(active))
+        if _write_tools(spec):
+            risk = "AI 写操作"
+        elif tier == "quick":
+            risk = "状态机" if active.get("state_machines") else quick_risk(value_text)
+        else:
+            risk = lite_risk(value_text)
         days = meta.get("estimated_days")
         if days is not None and (type(days) not in (int, float) or not 0 < days <= 3):
-            report.add("TIER-DAYS-01", "P0", "meta.estimated_days", "Quick 需要大于 0 且不超过 3 人日")
-        if days is None or not quick_display(str(meta.get("title", ""))):
+            report.add("TIER-DAYS-01", "P0", "meta.estimated_days", "Quick / Lite 需要大于 0 且不超过 3 人日")
+        if tier == "quick" and (days is None or not quick_display(str(meta.get("title", "")))):
             report.add("TIER-SCOPE-01", "P1", "meta", "人日或单点展示改动未确认，不能据此直接快速交接")
         if risk:
             report.add("TIER-RISK-01", "P0", "meta.tier", f"涉及{risk}，至少按 Standard 建模和复审")
@@ -779,7 +847,7 @@ def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> Non
                                if not isinstance(ex, dict) or not isinstance(ex.get(k), str) or not ex[k].strip()]
                     if missing:
                         report.add("UC-EXC-02", "P0", f"{loc}.exceptions[{i}]", f"异常缺少 {', '.join(missing)}")
-            min_cats = 1 if tier == "quick" else 3
+            min_cats = 1 if tier in ("quick", "lite") else 3
             if len(cats) < min_cats:
                 report.add(
                     "UC-EXC-01",
@@ -1510,12 +1578,29 @@ def _closure_trigger_supported(trigger: str, haystack: str, timeout_text: str = 
     return False
 
 
-def _closure_entity_mentioned(text: str, ent: Dict[str, Any]) -> bool:
+_ENTITY_CORE_SUFFIX_RE = re.compile(r"(?:单据|订单|预约单|申请单|工单|合同|账单|发票|记录|任务|单|表|卡|券|客户|线索|商机|商品)$")
+
+
+def _closure_entity_mentioned(text: str, ent: Dict[str, Any], uc: Dict[str, Any] | None = None) -> bool:
     eid = str(ent.get("id") or "").strip()
     name = str(ent.get("name") or "").strip()
+    if uc and eid:
+        refs = uc.get("entity_refs")
+        if isinstance(refs, list) and eid in {str(x).strip() for x in refs}:
+            return True
     if eid and re.search(r"(?<![A-Za-z0-9_])" + re.escape(eid) + r"(?![A-Za-z0-9_])", text):
         return True
-    return bool(name and len(name) >= 2 and name in text)
+    if name and len(name) >= 2 and name in text:
+        return True
+    # 兼容中文复合实体名在自然语言用例中的常见简称（如「会议室预约单」→ 用例同时出现「会议室」与「预约单」）
+    if name and len(name) >= 4:
+        m = _ENTITY_CORE_SUFFIX_RE.search(name)
+        if m:
+            suffix = m.group(0)
+            prefix = name[: m.start()].strip()
+            if len(suffix) >= 2 and len(prefix) >= 2 and suffix in text and prefix in text:
+                return True
+    return False
 
 
 def check_business_closure(
@@ -1824,7 +1909,7 @@ def check_business_closure(
             produced = False
             consumed = False
             for _u, txt in uc_texts:
-                if not _closure_entity_mentioned(txt, ent):
+                if not _closure_entity_mentioned(txt, ent, uc=_u):
                     continue
                 if any(k in txt for k in create_words):
                     produced = True
@@ -2051,6 +2136,8 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
     check_placeholders_and_ids(spec, report)
     check_state_machines(spec, report)
     check_referential_integrity(spec, report)
+    business_checks.validate(spec, report)
+    business_checks.validate_browser_checks(spec, report)
     triggered, triggered_reasons, waived_used = check_domain_assertions(spec, report)
     check_business_closure(spec, report, triggered_domains=set(triggered))
     closure_waived_used = list(report.stats.get("waived_assertions") or [])

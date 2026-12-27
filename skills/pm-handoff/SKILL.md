@@ -5,11 +5,7 @@ description: 一键将 Markdown PRD 渲染为精美交互式单文件 HTML PRD�
 
 # PM Handoff — 交付物门禁、一键 HTML PRD 与研发开干包
 
-变更先读 spec_diff.py 的 PM 评审摘要，已确认且未受影响的需求保留来源和确认人。使用工作区时，可在 build_handoff.py 的 `--template demo --workspace .` 后加 `--reuse-from v1.0`（替换为指定的全量实测版本）。逐条执行 pending，保留工具生成的 reused 与原证据，分列本轮实测、复用和未通过数量。复用失败时去掉参数全测，不得人工改成通过。当前版本仍需红队与 UX 复评。保留模板的 evidence_policy。首次严格交接保存 docs/05-demo/evidence.lock.json，后续交接及复用需逐条核对。旧版无指纹、记录或证据变更时保留历史目录，另起新版本全测，禁止手动补签。
-
-**多需求项目**　Standard / Deep 从项目根目录用 `--workspace .` 编译、生成评审模板与交接，不加 `-o`、`--project-root` 或其他输出参数。Quick 在独立需求目录用显式路径，禁止传 `--workspace`。多需求规格的文档、原型、报告、证据与基线均使用本轮 `pm-os-features/<meta.id>/<meta.version>/` 作为根目录。
-
-**3.5 范围与验收**　核对交接表中的需求编号、页面、测试编号与验收证据。必测项包括 P0 和所有已关联必做需求的用例。按 case_id 逐分支核对浏览器结果和独立证据。
+> 多需求 `--workspace .`、增量复用 `--reuse-from`、单点评审记录与证据底线统一参见 `docs/COMMON-PROTOCOLS.md`。
 
 > 核心目标：不是把一堆零散文件打包甩给研发，而是交付一套**打开即看、契约零歧义、研发可直接拆 Task、测试可直接写用例**的完整交接包。
 
@@ -26,6 +22,9 @@ python3 "$H" "$SPEC" --workspace . --strict
 
 # 单需求 Standard / Deep，正式交接必须 --strict
 python3 "$H" "$SPEC" -o docs/06-handoff/研发交接说明-v1.0.md --project-root . --strict
+
+# 单代理使用与多代理相同的两份报告和上述模板。续跑、基线复用和正式交接沿用同一模式。
+python3 "$H" "$SPEC" --workspace . --strict --mode single-agent
 
 # Quick 独立目录，CARD 指向一页纸需求卡
 python3 "$H" --quick-prd "$CARD" -o docs/06-handoff/研发交接说明-v1.0.md --project-root . --strict
@@ -74,12 +73,6 @@ python3 <本Skill目录>/scripts/render_prd.py <PRD文件路径.md> -o docs/06-h
 - **格式**：`[触发场景] → [本次踩坑/红队暴露根因] → [下次必查动作（可写进 Spec/Checklist）]`
 - **出口记忆同步**：交接包归档后，将最终交付路径、版本号与上线前待办增量同步至 `docs/99-memory/MEMORY.md` 与 `docs/99-memory/daily/<YYYY-MM-DD>.md`。
 
-## 独立评审回传
+## 续跑与复验撤回
 
-从当期 `--template redteam` 或 `--template demo` 输出的 `members` 取出各成员对象。红队至少需破坏者、绕过者和架构官，AI 与强监管按规格追加评审员。涉及额外合规风险时设置 `meta.requires_compliance: true`。原型需 UX 评审员。所有角色必须能追溯到本轮独立回复，没有真实回传仅出草稿。
-
-协调人核对原回复，保留模板的成员、需求、版本、阶段及指纹，填写真实 `message_id`（宿主消息或可定位的评审记录编号）、`summary`、`status` 与 `issues`。将每人完整对象原样另存到本阶段报告旁的 `receipts/<成员ID>.json`，并保留在 `review.json` 或 `acceptance.json` 的 `members`。两处必须一致。仅在独立复评确认后写 `passed`。不能自编编号或把单会话扮演当作独立回复。
-
-`issues` 无问题时填空数组。每条记录包含 `id`、`severity`（P0/P1/P2）、`summary`、`owner`、`decision`、`status`、`fix`、`recheck`、`residual`。修复后由原评审员核对，`status` 为 `fixed` 且 `recheck` 为 `passed`。仅 P1/P2 可明确接受风险，此时两项都填 `accepted`，写清 `approved_by`、缓解措施和剩余影响。未复审或尚有 P0 均阻断。更改规格后按新版本重编并重新评审。
-
-工作区可先运行 `python3 "$H" "$SPEC" --workspace . --resume`。正式契约须与编译输出一致，手工变更先回写规格再编译。严格复验失败后工具生成的旧正式件移至同级 `history/`，不向研发发送历史文件。
+工作区可先运行 `python3 "$H" "$SPEC" --workspace . --resume` 定位首个未完成阶段。多代理在 `review.json` / `acceptance.json` 的 `members` 单点记录评审员结论（无需双写 `receipts/*.json` 镜像）；单代理沿用 `--mode single-agent`。正式契约须与编译输出一致；严格复验失败时工具生成的旧正式件自动移至同级 `history/`。

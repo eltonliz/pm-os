@@ -162,10 +162,10 @@ assertions:
     description: "教培预收款与课消场景必须定义退费逆向冻结/扣减事件，防止退费期间继续消课造成资损。"
     fix_hint: "在 events 中定义退费逆向冻结/扣减事件。"
 
-  # ===== 其余 12 个活跃领域的高危可执行红线（B5-02） =====
+  # ===== 其余 12 个活跃领域的行业护栏提醒（关键词检查统一为 P1 清单提醒，不以脆弱子串假冒 P0 确定性门禁） =====
   - id: "DOM-ECOM-01"
     domain: "ecommerce"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["电商", "购物车", "商品库存", "商城", "秒杀"]
     check_type: "require_guardrail_terms"
     required_any: ["幂等", "并发", "防超卖", "库存锁定", "乐观锁"]
@@ -183,7 +183,7 @@ assertions:
 
   - id: "DOM-LIVECOM-01"
     domain: "live_ecommerce"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["直播电商", "直播间", "带货", "直播下单"]
     check_type: "require_guardrail_terms"
     required_any: ["库存", "限购", "防超卖", "幂等", "并发"]
@@ -200,7 +200,7 @@ assertions:
 
   - id: "DOM-LIVE-01"
     domain: "live"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["直播打赏", "虚拟礼物", "打赏收入"]
     check_type: "require_guardrail_terms"
     required_any: ["账本", "幂等", "审计", "结算", "流水"]
@@ -218,7 +218,7 @@ assertions:
 
   - id: "DOM-SCRM-01"
     domain: "scrm"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["企微", "企业微信", "SCRM", "私域", "客户群"]
     check_type: "require_guardrail_terms"
     required_any: ["频控", "退订", "免打扰", "频率上限", "每日上限"]
@@ -227,7 +227,7 @@ assertions:
 
   - id: "DOM-SCRM-02"
     domain: "scrm"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["群发", "自动回复", "群聊"]
     check_type: "require_guardrail_terms"
     required_any: ["频控", "内容审核", "举报", "退订", "人工接管"]
@@ -236,7 +236,7 @@ assertions:
 
   - id: "DOM-3P-01"
     domain: "thirdparty"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["第三方", "开放平台", "Webhook", "回调地址"]
     check_type: "require_guardrail_terms"
     required_any: ["验签", "签名", "幂等", "重试"]
@@ -254,7 +254,7 @@ assertions:
 
   - id: "DOM-CB-01"
     domain: "cross_border"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["跨境", "多币种", "汇率", "外币"]
     check_type: "require_guardrail_terms"
     required_any: ["汇率快照", "锁定汇率", "锁汇", "汇率锁定", "汇兑尾差"]
@@ -263,7 +263,7 @@ assertions:
 
   - id: "DOM-CB-02"
     domain: "cross_border"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["清关", "报关", "海关"]
     check_type: "require_guardrail_terms"
     required_any: ["三单对碰", "三单匹配", "实名", "年度额度", "清关回执"]
@@ -272,7 +272,7 @@ assertions:
 
   - id: "DOM-SCM-01"
     domain: "supply_chain"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["批次", "临期", "批号", "效期"]
     check_type: "require_guardrail_terms"
     required_any: ["FEFO", "先到期先出", "最早到期", "效期锁定", "效期优先"]
@@ -281,7 +281,7 @@ assertions:
 
   - id: "DOM-SCM-02"
     domain: "supply_chain"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["三单匹配", "三单对碰"]
     check_type: "require_guardrail_terms"
     required_any: ["采购订单", "入库单", "发票", "核对", "差额"]
@@ -290,7 +290,7 @@ assertions:
 
   - id: "DOM-B2B-01"
     domain: "b2b_distribution"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["经销商", "信用额度", "账期", "分销"]
     check_type: "require_guardrail_terms"
     required_any: ["前置占用", "预占", "额度冻结", "信用冻结", "可用额度"]
@@ -308,7 +308,7 @@ assertions:
 
   - id: "DOM-HRM-01"
     domain: "oa_hrm"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["离职", "离职申请", "人员异动"]
     check_type: "require_guardrail_terms"
     required_any: ["兜底", "转交", "代理审批", "backup_approver", "空审批人"]
@@ -326,7 +326,7 @@ assertions:
 
   - id: "DOM-BI-01"
     domain: "data_bi"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["BI", "数据权限", "看板", "数据集"]
     check_type: "require_guardrail_terms"
     required_any: ["行级", "列级", "行列级", "tenant_id", "租户"]
@@ -335,7 +335,7 @@ assertions:
 
   - id: "DOM-BI-02"
     domain: "data_bi"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["导出", "下载"]
     secondary_keywords: ["数据", "报表", "看板", "数据集"]
     check_type: "require_guardrail_terms"
@@ -345,7 +345,7 @@ assertions:
 
   - id: "DOM-IND-01"
     domain: "industrial"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["MES", "生产工单", "车间报工", "装配制造"]
     check_type: "require_guardrail_terms"
     required_any: ["批次追溯", "双向追溯", "SN", "防跳站", "物料平衡"]
@@ -363,7 +363,7 @@ assertions:
 
   - id: "DOM-CONS-01"
     domain: "consumer"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["隐私", "个人信息", "账号注销"]
     check_type: "require_guardrail_terms"
     required_any: ["用户同意", "最小必要", "隐私指引", "个人数据"]
@@ -372,7 +372,7 @@ assertions:
 
   - id: "DOM-CONS-02"
     domain: "consumer"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["UGC", "评论", "发帖"]
     check_type: "require_guardrail_terms"
     required_any: ["内容安全", "机审", "审核", "举报", "拉黑"]
@@ -381,7 +381,7 @@ assertions:
 
   - id: "DOM-CONS-03"
     domain: "consumer"
-    severity: "P0"
+    severity: "P1"
     trigger_keywords: ["虚拟支付", "内购", "自动续费"]
     check_type: "require_guardrail_terms"
     required_any: ["IAP", "苹果内购", "退订", "明示告知", "平台规则"]
