@@ -5,7 +5,7 @@
 ![Platforms](https://img.shields.io/badge/platforms-Claude%20Code%20%C2%B7%20Antigravity%20%C2%B7%20Cursor%20%C2%B7%20Codex-0F172A)
 ![License](https://img.shields.io/badge/license-MIT-64748B)
 
-给产品经理用的 **AI 工程级工作流插件**：先拉 **6 个独立只读评审专家** 帮你挑刺防漏坑，再同源产出 **交互式 HTML PRD + 7 张纯中文矢量流程图 + 真可点的单文件原型 + 研发接口契约与测试**。零第三方 Python 依赖，支持 **Claude Code · Google Antigravity · Cursor · Windsurf · Trae · Codex · CodeBuddy · WorkBuddy · Qoder**。
+给产品经理用的 **AI 工程级工作流插件**：先拉 **6 个独立只读评审专家** 帮你挑刺防漏坑，再同源产出 **交互式 HTML PRD + 多张纯中文 SVG 矢量流程图（7 类基础图 + 场景泳道图）+ 真可点的单文件原型 + 研发接口契约与测试**。零第三方 Python 依赖，支持 **Claude Code · Google Antigravity · Cursor · Windsurf · Trae · Codex · CodeBuddy · WorkBuddy · Qoder**。
 
 [先看成品](#-先看成品3-秒感受效果) · [对比普通 AI](#-为什么不直接问-chatgpt--deepseek-写-prd) · [10 秒安装](#-10-秒安装按习惯任选) · [快速上手](#-快速上手) · [完整文档](#-完整文档)
 
@@ -18,15 +18,15 @@
 
 不用先装环境，直接点开 **[在线成品展厅（GitHub Pages）](https://eltonliz.github.io/pm-os/)** 就能体验（克隆仓库后双击 `showcase/index.html` 同样离线秒开）：
 
-| 镇店标杆（纯净 B2B 销售转化型 SCRM · Deep 档） | 商业级交互原型 | 交互式 HTML PRD（含 7 图） | 研发契约与红队测试 |
+| 镇店标杆（纯净 B2B 销售转化型 SCRM · Deep 档） | 商业级交互原型 | 交互式 HTML PRD（含 10 图） | 研发契约与红队测试 |
 | :--- | :--- | :--- | :--- |
 | **云效 SCRM — B2B 客户与销售管理平台**（深藏青侧栏 + 靛蓝主色 + 冰灰画布） | [试玩原型](https://eltonliz.github.io/pm-os/b2b-scrm/prototype.html) | [在线看 PRD](https://eltonliz.github.io/pm-os/b2b-scrm/prd.html) | [OpenAPI + 攻击测试](https://eltonliz.github.io/pm-os/b2b-scrm/artifacts.html) |
 
 | 经营驾驶舱（6 KPI + Donut / 细柱 / 趋势面积图） | 客户 360° 详情 + 垂直时间轴 + 居中跟进弹窗 |
 | :---: | :---: |
-| ![云效 SCRM 经营驾驶舱](./assets/showcase/demo-dashboard.png) | ![云效 SCRM 客户 360 详情与右侧跟进抽屉](./assets/showcase/demo-customer-360.png) |
+| ![云效 SCRM 经营驾驶舱](./assets/showcase/demo-dashboard.png) | ![云效 SCRM 客户 360 详情、居中跟进弹窗与白底需求注释](./assets/showcase/demo-customer-360.png) |
 
-| 商机横向 Chevron 6 阶段 + 报价清单 + 需求注释联动 | 同源编译交互式 HTML PRD + 纯中文 SVG 流程图 |
+| 商机横向 Chevron 6 阶段 + 报价清单 + 需求注释联动 | 同源编译交互式 HTML PRD + 10 张分组纯中文 SVG |
 | :---: | :---: |
 | ![云效 SCRM 商机阶段推进与需求注释抽屉](./assets/showcase/demo-opportunity.png) | ![云效 SCRM 交互式 HTML PRD 与流程图](./assets/showcase/demo-prd.png) |
 
@@ -141,7 +141,7 @@ AI 会自动完成需求访谈、行业库防呆检索、Spec-IR 建模编译与
 > - **工程级收敛与真校验**：合并冗余技能（`16 → 15`，保留 `/pm-run` 命令直达 `pm-workflow`），新增 **`Lite` 轻敏捷迭代档** 与无 Subagent 宿主 **`--mode single-agent` 分级交付**，统一顶栏无全局搜索、台账筛选分页与反假原型闭环规范；公共协议收口于 [`docs/COMMON-PROTOCOLS.md`](docs/COMMON-PROTOCOLS.md)。
 > - 延续按需访谈、增量验收（`evidence.lock.json`）、`spec_diff` 变更追踪与严格交接，详见[继续工作与交接](docs/USER-GUIDE.md#继续工作与交接)。
 
-1. **Spec-IR 同源编译与严格门禁**：`spec_to_prd.py` 编译前自动跑通 `spec_lint.py` 并写入源 Spec SHA256 指纹，同源生成 PRD / 7 类纯中文 SVG / OpenAPI / TS / 测试；单文件 HTML 同步执行 `PROTO-DOM-01` 与 `PROTO-COV-01` 门禁，支持 `--strict` 阻断缺项与 Quick 档 `--quick-prd` 出口。
+1. **Spec-IR 同源编译与严格门禁**：`spec_to_prd.py` 编译前自动跑通 `spec_lint.py` 并写入源 Spec SHA256 指纹，同源生成 PRD / 7 类基础图 + 独立场景泳道纯中文 SVG / OpenAPI / TS / 测试；单文件 HTML 同步执行 `PROTO-DOM-01` 与 `PROTO-COV-01` 门禁，支持 `--strict` 阻断缺项与 Quick 档 `--quick-prd` 出口。
 2. **普通软件 & AI 产品双轨 PRD**：除 Quick / Lite / Standard / Deep 四档外，内置 AI 产品专版 `prd-ai-template.md` 与 `ai_spec` 区块（模型路由降级、RAG 检索权限、Agent 工具确认、Token SLA 与数据飞轮），兼顾治理与研发可编码细节。
 3. **Brownfield 存量基线与影响面分析**：`baseline_extract.py` 自动扫描 OpenAPI / SQL DDL / Prisma / TS Interface / 路由与 `data-uc` 生成存量基线，`spec_diff.py` 精确算出影响半径与 `LIGHT / STANDARD / HEAVY` 变更定级。
 4. **独立 6 角色评审团 + 可执行攻击测试**：Stage 3 先由 Breaker / Bypasser / Arch 与按需的 `ai-eval-reviewer`、`compliance-reviewer` 实审规格与契约并生成 Pytest；Stage 4.5 再由 `ux-reviewer` 实审原型并生成 Playwright 攻击测试（Stage 5 统一实跑）。
@@ -151,8 +151,9 @@ AI 会自动完成需求访谈、行业库防呆检索、Spec-IR 建模编译与
 
 ## 📚 完整文档
 
-- **[产品经理使用手册 (`docs/USER-GUIDE.md`)](./docs/USER-GUIDE.md)**：全平台安装、Quick/Standard/Deep/AI 实战对话模板、Spec-IR 流水线与 28 份行业库速查。
+- **[产品经理使用手册 (`docs/USER-GUIDE.md`)](./docs/USER-GUIDE.md)**：全平台安装、Quick/Lite/Standard/Deep/AI 实战对话模板、Spec-IR 流水线与 28 份行业库速查。
 - **[五层架构与团队扩展指南 (`docs/ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)**：Spec-IR 编译器架构、双端自动 Lint Hook 原理、CI 回归与二次定制手册。
+- **[PM-OS 公共协议 (`docs/COMMON-PROTOCOLS.md`)](./docs/COMMON-PROTOCOLS.md)**：四档自适应分流、多需求工作区、单代理分级交付与白底四级上下文注释统一协议。
 - **[GitHub 互补开源插件与 MCP 清单 (`ecosystem/github-plugins.md`)](./ecosystem/github-plugins.md)**：如何叠加社区工具与 MCP。
 
 <details>

@@ -2,8 +2,8 @@
 """
 PM-OS 在线成品展厅构建脚本（零第三方依赖）
 基于纯净 B2B 销售转化型 SCRM（云效 SCRM）确定性编译组装展厅产物：
-  - showcase/b2b-scrm/prd.html       （交互式单文件 HTML PRD，内联 7 张纯中文 SVG）
-  - showcase/b2b-scrm/prototype.html （已注入真实 window.__PM_OS_SPEC__ 与 7 张 base64 SVG）
+  - showcase/b2b-scrm/prd.html       （交互式单文件 HTML PRD，动态内联纯中文 SVG：业务场景流程 + 结构与数据图）
+  - showcase/b2b-scrm/prototype.html （已注入真实 window.__PM_OS_SPEC__ 与分组纯中文 base64 SVG）
   - showcase/b2b-scrm/artifacts.html （OpenAPI 3.0.3 / TS Guard / Pytest & Playwright 攻击测试 / Spec）
 
 用法：
@@ -49,12 +49,13 @@ def _atomic_write_text(path: Path, content: str) -> None:
 
 def inject_proto_backlink(proto_html_path: Path) -> None:
     text = proto_html_path.read_text(encoding="utf-8")
-    if "pmos-proto-backlink" in text:
-        return
+    text = re.sub(r'<style id="pmos-backlink-pad">[\s\S]*?</style>\n?', '', text)
+    text = re.sub(r'<a id="pmos-proto-backlink"[\s\S]*?</a>\n?', '', text)
     badge = (
+        '<style id="pmos-backlink-pad">.sidebar{padding-bottom:46px !important;}</style>\n'
         '<a id="pmos-proto-backlink" href="../index.html" '
-        'style="position:fixed;left:12px;bottom:12px;z-index:990;padding:5px 11px;'
-        'border-radius:999px;background:rgba(12,36,93,0.88);color:#e2e8f0;font-size:11.5px;'
+        'style="position:fixed;left:12px;bottom:10px;z-index:990;padding:4px 11px;'
+        'border-radius:999px;background:rgba(12,36,93,0.92);color:#e2e8f0;font-size:11px;'
         'font-weight:600;text-decoration:none;border:1px solid rgba(165,180,252,0.35);'
         'box-shadow:0 4px 12px rgba(15,23,42,0.22);backdrop-filter:blur(6px);">'
         '← 返回展厅</a>\n'

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
-<meta name="pm-os-source-md" content="8ade48abfb14bcf3346b832eebbed6f14d7f66c93dcf9928a17ecb0b3513f1d8" />
+<meta name="pm-os-source-md" content="1762bd2dbc43ac41e9eafffab6b87a50827109d016f996f195dda405aa5dee83" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='13' font-weight='800' fill='white' font-family='sans-serif'%3EPM%3C/text%3E%3C/svg%3E" />
 <title>云效 SCRM — B2B 客户与销售管理平台 产品需求文档（深度版） — PM-OS HTML PRD</title>
@@ -91,7 +91,7 @@
 <a class="toc-l3" href="#sec-4">本期明确不做</a>
 <a class="toc-l3" href="#sec-5">必做需求与验收范围</a>
 <a class="toc-l3" href="#sec-6">存量兼容、灰度开关与回滚方案</a>
-<a class="toc-l2" href="#sec-7">2. 系统全景与七类核心业务视图</a>
+<a class="toc-l2" href="#sec-7">2. 系统全景与核心业务视图（基础图 + 场景泳道图）</a>
 <a class="toc-l3" href="#sec-8">DIAG-00：核心业务闭环流程图（含判断分支与下游承接）</a>
 <a class="toc-l3" href="#sec-9">FLOW-001：场景一：线索获客、公海领用与超时回收</a>
 <a class="toc-l3" href="#sec-10">FLOW-002：场景二：商机六阶段推进、报价与合同签约</a>
@@ -158,7 +158,7 @@
   </aside>
   <main>
     <div class="topbar">
-      <span>源文件：prd.md ｜ 生成时间：2026-12-27 12:28</span>
+      <span>源文件：prd.md ｜ 生成时间：2026-12-27 13:08</span>
       <div class="actions">
         <button class="btn" onclick="toggleTheme()">切换深浅色</button>
         <button class="btn" onclick="window.print()">打印 / 导出 PDF</button>
@@ -1252,8 +1252,8 @@
 <div class="table-wrap"><table><thead><tr><th>编号</th><th>需求</th><th>来源</th><th>确认人</th><th>用例与页面</th></tr></thead><tbody><tr><td>REQ-001</td><td>客户全生命周期档案、公海流转与批量导入判重</td><td>销售运营访谈</td><td>销售总监</td><td><span class="badge badge-id">UC-001</span> → customer-detail#btn-add-followup、<span class="badge badge-id">UC-002</span> → public-pool#btn-claim、<span class="badge badge-id">UC-003</span> → leads#btn-import</td></tr><tr><td>REQ-002</td><td>离职与在职客户资产交接</td><td>组织管理访谈</td><td>销售总监</td><td><span class="badge badge-id">UC-004</span> → inherit-jobs#btn-inherit</td></tr><tr><td>REQ-003</td><td>商机六阶段推进、产品报价与经营驾驶舱</td><td>售前管理访谈</td><td>销售总监</td><td><span class="badge badge-id">UC-005</span> → opportunity-detail#btn-next-stage、<span class="badge badge-id">UC-006</span> → dashboard#kpi-grid</td></tr><tr><td>REQ-004</td><td>订单分期回款、制审分离审批与系统参数治理</td><td>财务内控访谈</td><td>财务总监</td><td><span class="badge badge-id">UC-007</span> → approvals#btn-approve、<span class="badge badge-id">UC-008</span> → settings#btn-save-cfg</td></tr></tbody></table></div>
 <h3 id="sec-6">存量兼容、灰度开关与回滚方案</h3>
 <ul><li><strong>灰度开关</strong>：<code>b2b_scrm_v1_enabled</code></li><li><strong>存量兼容与迁移</strong>：历史 Excel 客户台账通过线索导入页面批量上传，按企业名称判重后归入销售或公海池</li><li><strong>一键回滚策略</strong>：关闭灰度开关后 1 分钟内切回只读降级态，已落库数据完整保留</li></ul>
-<h2 id="sec-7">2. 系统全景与七类核心业务视图</h2>
-<blockquote><strong>图表阅读说明</strong>：以下七类视图（核心业务闭环流程图、功能树与页面总账、跨角色职责与泳道图、核心交互时序图、系统边界与数据流架构图、核心实体关系图、状态机正逆流转图）已全部生成独立纯矢量 SVG 图片并直接内嵌展示，在任意 AI 工具与浏览器中均可直接清晰浏览。</blockquote>
+<h2 id="sec-7">2. 系统全景与核心业务视图（基础图 + 场景泳道图）</h2>
+<blockquote><strong>图表阅读说明</strong>：以下业务视图已按「业务场景流程 + 结构与数据图」分组生成 11 张独立纯矢量 SVG 图片并直接内嵌展示，在任意 AI 工具与浏览器中均可直接清晰浏览。</blockquote>
 <h3 id="sec-8">DIAG-00：核心业务闭环流程图（含判断分支与下游承接）</h3>
 <p><div class="inline-svg-box" style="margin:14px 0;padding:12px;background:#fff;border:1px solid var(--border);border-radius:10px;overflow-x:auto;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2506 1140" width="2506" height="1140" style="max-width:100%;height:auto;background:#ffffff;border-radius:12px;font-family:PingFang SC, Microsoft YaHei, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;">
 <defs>
