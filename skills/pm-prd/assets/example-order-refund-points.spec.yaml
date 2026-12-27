@@ -1,4 +1,11 @@
 meta:
+  value_review:
+    problem: "部分退款后权益和账簿可能不一致"
+    reuse: "复用原订单和账簿，补充冲回记录"
+    minimum: "按原单退回并对账"
+    excluded: "不重建支付渠道"
+    success: "上线一周逐日核对差额为零"
+    decision: "proceed"
   requirements:
     - id: "REQ-001"
       title: "退款同步扣回积分与逆分账"
@@ -473,6 +480,10 @@ business_rules:
 
 use_cases:
   - id: "UC-001"
+    operation: quantity
+    effect_sample: "计分商品实付10000分，已发100积分，首次退3000分"
+    effect_deltas: {refunded_fen: 3000, points: -30}
+    impact_labels: {refunded_fen: "累计退款（分）", points: "可用积分"}
     title: "买家发起部分/全额退款并自动联动积分扣回与逆分账"
     priority: "P0"
     role: "ROLE_BUYER"
@@ -490,6 +501,7 @@ use_cases:
         scenario: "退款金额 <= 0 或大于剩余可退金额"
         handling: "后端拦截并返回明确人话错误提示，不写入退款单"
       - category: "concurrency"
+        race_strategy: idempotent
         error_code: "ERR_REFUND_REPEAT"
         user_message: "退款已受理，请查看退款进度"
         scenario: "用户双击或双端并发提交退款 / 支付渠道重复回调"
@@ -500,6 +512,8 @@ use_cases:
         scenario: "篡改 order_id 试图操作他人订单（IDOR）"
         handling: "强制校验 order.user_id == session.user_id，越权直接拒绝并记审计日志"
       - category: "boundary"
+        expected_effect: compensated
+        effect_deltas: {refunded_fen: 3000, points: -30}
         error_code: "WARN_POINTS_DEBT"
         user_message: "积分已扣回，补足欠分后可恢复兑换"
         scenario: "用户已花光积分导致余额不足以扣回"
@@ -509,6 +523,9 @@ use_cases:
     events: ["EVT-002"]
 
   - id: "UC-002"
+    operation: quantity
+    effect_sample: "对账确认后追回500分欠款"
+    effect_deltas: {debt_fen: -500}
     title: "财务专员处理逆分账异常与商户欠款对账"
     priority: "P0"
     role: "ROLE_FINANCE_OP"
@@ -521,6 +538,8 @@ use_cases:
       - "审批通过后自动核销 ENT_MERCHANT_DEBT 并更新对账状态"
     exceptions:
       - category: "data"
+        expected_effect: manual
+        expected_state: {status: "pending"}
         error_code: "ERR_SPLIT_PENDING"
         user_message: "渠道流水尚未同步，请稍后重新核对"
         scenario: "关联渠道流水尚未入库导致对账缺失"
@@ -540,6 +559,9 @@ use_cases:
     events: ["EVT-002"]
 
   - id: "UC-003"
+    operation: quantity
+    effect_sample: "商品实付10000分，无运费或优惠"
+    effect_deltas: {paid_fen: 10000, points: 100}
     title: "买家下单支付、订单明细创建与售后期自动完成"
     priority: "P0"
     role: "ROLE_BUYER"
@@ -558,6 +580,7 @@ use_cases:
         scenario: "支付回调金额与订单实付金额不一致"
         handling: "拒绝推进订单状态，保持 pending_pay 并记录风控异常供人工复核"
       - category: "concurrency"
+        race_strategy: idempotent
         error_code: "ERR_ORDER_REPEAT"
         user_message: "订单已受理，请勿重复提交"
         scenario: "支付渠道重复回调或用户连点提交订单"
@@ -573,6 +596,9 @@ use_cases:
     events: ["EVT-001"]
 
   - id: "UC-004"
+    operation: quantity
+    effect_sample: "同一笔退款退回30成长值"
+    effect_deltas: {growth: -30}
     title: "会员账户等级预警、降级与降级后恢复升级"
     priority: "P1"
     role: "ROLE_BUYER"
@@ -590,6 +616,7 @@ use_cases:
       - category: concurrency
         scenario: 同一笔退款成功通知重复到达
         handling: 按退款单号去重，成长值和待回收权益数量保持不变
+        race_strategy: idempotent
         error_code: DUPLICATE_REFUND
         user_message: 该退款已处理
     postconditions: ["ENT_MEMBER_ACCOUNT 等级与成长值一致", "降级后仍保留合法恢复升级通道"]
@@ -597,6 +624,9 @@ use_cases:
     events: ["EVT-002"]
 
   - id: "UC-005"
+    operation: quantity
+    effect_sample: "核销500分欠款"
+    effect_deltas: {debt_fen: -500}
     title: "客服处理退款超时、人工干预与商户欠款账单核销"
     priority: "P0"
     role: "ROLE_CUSTOMER_SERVICE"
@@ -610,6 +640,8 @@ use_cases:
       - "渠道明确返回退款失败且此前无部分退款时回滚到 paid，渠道明确返回退款失败且已有部分退款时回滚到 partial_refunded"
     exceptions:
       - category: "data"
+        expected_effect: manual
+        expected_state: {status: "manual"}
         error_code: "ERR_CHANNEL_MISSING"
         user_message: "缺少渠道流水，请先核实退款进度"
         scenario: "退款单关联的渠道流水缺失"
@@ -630,6 +662,9 @@ use_cases:
     events: ["EVT-002"]
 
   - id: "UC-006"
+    operation: quantity
+    effect_sample: "复核通过并核销12000元欠款"
+    effect_deltas: {debt_fen: -1200000}
     title: "财务复核主管审批大额逆分账调账与商户欠款核销"
     priority: "P0"
     role: "ROLE_FINANCE_AUDITOR"
@@ -662,6 +697,7 @@ use_cases:
     events: ["EVT-002"]
 
   - id: "UC-007"
+    operation: read
     title: "订单全生命周期状态流转与对账巡检"
     priority: "P1"
     role: "ROLE_FINANCE_OP"

@@ -6,6 +6,13 @@
 # ============================================
 
 meta:
+  value_review:
+    problem: "员工查找制度与填单耗时"
+    reuse: "沿用文档访问控制和审批链"
+    minimum: "带引用检索并生成待确认草稿"
+    excluded: "不自动支付"
+    success: "试运行两周核对引用准确率与越权次数"
+    decision: "proceed"
   requirements:
     - id: "REQ-001"
       title: "有依据地生成请款草稿并独立审批"
@@ -448,6 +455,8 @@ business_rules:
 
 use_cases:
   - id: "UC-001"
+    operation: agent
+    expected_state: {draft_status: "pending_review"}
     title: "员工通过 RAG 检索报销制度并让 Agent 辅助生成请款草稿"
     priority: "P0"
     role: "ROLE_STAFF"
@@ -498,6 +507,7 @@ use_cases:
     events: ["EVT-001", "EVT-002"]
 
   - id: "UC-002"
+    operation: config
     title: "知识库管理员上传更新制度文档、配置 ACL 并失效下线"
     priority: "P0"
     role: "ROLE_KB_ADMIN"
@@ -530,6 +540,9 @@ use_cases:
     events: ["EVT-003", "EVT-004"]
 
   - id: "UC-003"
+    operation: quantity
+    effect_sample: "单租户配额增加100次"
+    effect_deltas: {quota: 100}
     title: "AI 评测运维专员归因 Badcase、回归黄金集并配置租户配额"
     priority: "P0"
     role: "ROLE_AI_EVAL_OP"
@@ -562,6 +575,8 @@ use_cases:
     events: ["EVT-003", "EVT-004"]
 
   - id: "UC-004"
+    operation: approval
+    expected_state: {draft_status: "approved"}
     title: "财务复核主管复核 AI 请款草稿并独立审批"
     priority: "P0"
     role: "ROLE_FINANCE_AUDITOR"

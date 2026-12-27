@@ -11,6 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "skills" / x / "scripts") for x in ("pm-prd", "pm-handoff")]
 from yaml_lite import loads_yaml, dumps_yaml
+from spec_to_prd import impact_runtime
 from build_handoff import _browser_proof, _required_cases
 
 # 独立业务夹具。只测试生成器、浏览器与证据校验链路，非真实 WMS。
@@ -26,7 +27,13 @@ byId('ship').onclick=()=>{
  const amount=Number(byId('qty').value);
  const error=byId('role').value!=='store'?'无权出库':
    (!Number.isInteger(amount)||amount<1||amount>count?'数量超限':'');
- if(!error){count-=amount;localStorage.setItem('count',count);byId('stock').textContent=count}
+ if(!error){
+   const before={units:count};
+   count-=amount;
+   localStorage.setItem('count',count);
+   byId('stock').textContent=count;
+   window.dispatchEvent(new CustomEvent('pm-os:impact',{detail:{uc:'UC-W',before,after:{units:count}}}));
+ }
  byId('result').textContent=error||'出库完成';
 };
 </script>"""
@@ -40,10 +47,14 @@ def stock_spec():
     ]:
         checks.append(dict(id=key, name=outcome, steps=[
             ["select","#role",role], ["fill","#qty",str(qty)], ["click","#ship"],
-            ["expect","#result",outcome], ["reload"], ["exact","#stock",str(remaining)]
+            ["expect","#result",outcome],
+            *([["exact","#pm-os-impact td:last-child",str(-qty)],["click","#pm-os-impact button"]]
+              if remaining != 10 else [["count","#pm-os-impact",0]]),
+            ["reload"], ["exact","#stock",str(remaining)]
         ]))
     return {"meta":{"id":"SPEC-WMS","title":"库存扣减"},
             "use_cases":[dict(id="UC-W",priority="P0",title="确认出库",role="store",
+                              operation="quantity",effect_sample="扣减三件",effect_deltas={"units":-3},
                               ui_target="warehouse#ship",browser_checks=checks)]}
 
 
@@ -161,7 +172,8 @@ def main():
         run_case(work/"scrm", scrm/"scrm-b2b.spec.yaml", (scrm/"prototype.html").read_bytes(),cli)
         spec = work/"stock.yaml"
         spec.write_text(dumps_yaml(stock_spec()))
-        run_case(work/"warehouse",spec,STOCK.encode(),cli)
+        html = STOCK + "<script>" + impact_runtime(stock_spec()) + "</script>"
+        run_case(work/"warehouse",spec,html.encode(),cli)
 
 
 if __name__ == "__main__":

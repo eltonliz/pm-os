@@ -4,17 +4,32 @@
 
 只读复核已有验收记录可运行 `python3 <pm-handoff>/scripts/build_handoff.py "$SPEC" --project-root "$FEATURE" --audit-demo`。FEATURE 指包含 docs 和 prototype 的需求目录。单代理自检加 `--mode single-agent`。输出 JSON，失败返回 1。此命令只检查 Demo，不签发正式件，不修改历史记录，正式交接仍需 `--strict`。
 
-更新已有项目时先归档旧报告和原始证据，再编译 Spec、测试清单并重新生成 Demo 模板。原始 Spec 无需改格式。识别依赖用例文本和规则，关键写操作请显式声明 high_risk。可量化场景在 use_cases 的单条用例中加入下列字段，示例为某一次退款的预期变化。
+更新已有项目时先归档旧报告和原始证据，再编译 Spec、测试清单并重新生成 Demo 模板。标准和深度档在 meta.value_review 写明问题 problem、已有方案及复用成本 reuse、最小闭环 minimum、明确不做 excluded、成功条件 success 和决策 decision。选择 proceed 或 reuse 再推进，defer 暂缓交接。已有信息直接复用，缺关键取舍再集中提问。
+
+按实际步骤声明 operation（read、write、quantity、approval、config 或 agent）、high_risk 和 cross_object。量化写入须给 effect_sample 和整数 effect_deltas，审批和代理执行须给 expected_state。识别依赖用例文本和规则，关键写操作请显式声明 high_risk。可量化场景在 use_cases 的单条用例中加入下列字段，示例为某一次退款的预期变化。
 
 ```yaml
 high_risk: true
+operation: quantity
+effect_sample: "本次退 300 分，每 10 分扣回 1 积分，冻结数不变"
+trace_count: 1
 effect_deltas:
   refunded_fen: 300
   points: -30
   held: 0
 ```
 
-以整数最小单位核算 after 减 before。未配置变化量时只检查通用一致性，不能推断业务计算公式。具体采集、双页签测试和日志格式见[实测指引](../skills/pm-demo-qa/assets/outcome-guide.md)。
+以整数最小单位核算 after 减 before。trace_count 约定同一业务键的流水数，balance_groups 声明需守恒的字段组。旧项目缺必要声明时严格交接会失败。
+
+异常预先声明 expected_effect，默认 blocked。rollback 要恢复原值，compensated、retry、manual 单列最终变化或状态。response 对照 user_message。
+
+race_strategy 支持 exclusive 互斥、idempotent 去重、reject_all 双拒绝、parallel 并行、merge 合并。互斥和去重沿用主路径变化量，双拒绝不得产生变动，并行与合并单列最终变化或状态。
+
+按 layout_plan 逐项测 page、action、state、width。桌面测 1280 和 1440，移动测 375 和 390。用 layout_actions 补充关键操作，用 layout_states 补充弹窗和注释展开状态。
+
+HTML 和 React 载入编译产物后，操作成功并读回数据时调用 `window.dispatchEvent(new CustomEvent("pm-os:impact", {detail: {uc, before, after}}))`。uc 为用例 ID，快照只传当前角色可见的整数，用 impact_labels 注明名称和单位。缺数据不填样例。切换用户、对象或授权范围时调用 `window.dispatchEvent(new Event("pm-os:scope-change"))` 清除旧值。
+
+具体采集、双页签测试和日志格式见[实测指引](../skills/pm-demo-qa/assets/outcome-guide.md)。
 
 
 > 面向产品经理、业务负责人与创业团队：不用背提示词，也不用懂代码。用日常中文对话，就能让 AI 陪你跑通**需求澄清 → 业务流程图与需求文档 → 独立评审挑刺 → 双击可点的交互原型 → 业务断言验收 → 研发交接包与上线复盘**。你也可以先点开 **[在线成品展厅（GitHub Pages）](https://eltonliz.github.io/pm-os/)** 直接体验真实成品。

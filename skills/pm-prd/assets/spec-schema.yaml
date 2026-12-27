@@ -9,6 +9,13 @@ meta:
   id: "SPEC-EXAMPLE-001"
   title: "<需求/系统名称>"
   version: "v1.0"
+  value_review: # 标准、深度档在正式交接前须完成。decision 可为 proceed / reuse / defer
+    problem: "多次部分退款后积分差额难核查"
+    reuse: "复用交易流水，增加关联退款单号"
+    minimum: "展示本次扣回金额和积分"
+    excluded: "不重做会员等级"
+    success: "试运行七天核对差异笔数为零"
+    decision: proceed
   tier: "deep" # quick | standard | deep
   product_type: "standard" # standard（普通软件/交易系统） | ai（LLM/RAG/Agent AI产品，需配套 ai_spec）
   owner: "产品负责人" # 可选：协作治理元信息
@@ -268,6 +275,13 @@ business_rules:
 
 use_cases:
   - id: "UC-001"
+    operation: quantity # read / write / quantity / approval / config / agent
+    effect_sample: "商品实付100元，首次退30元，按每元1分扣回"
+    effect_deltas: {refunded_fen: 3000, points: -30}
+    impact_labels: {refunded_fen: "累计退款（分）", points: "可用积分"}
+    trace_count: 1 # 本次业务键对应的主流水数
+    layout_states: ["annotation", "modal"]
+    # 异常逐项声明 expected_effect，或为并发异常指定 race_strategy
     title: "用户发起部分或全额退款并触发积分逆向扣回"
     priority: "P0"
     role: "ROLE_BUYER"
@@ -326,6 +340,9 @@ use_cases:
     rules: ["BR-002"]
     events: ["EVT-002"]
   - id: "UC-002"
+    operation: quantity
+    effect_sample: "实付100元，按每元1分发放"
+    effect_deltas: {paid_fen: 10000, points: 100}
     title: "用户下单支付、查看交易订单并确认收货完成"
     priority: "P1"
     role: "ROLE_BUYER"

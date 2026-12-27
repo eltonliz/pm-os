@@ -7,6 +7,8 @@ description: 产品版本规划、MVP 切片、VCU 价值闭环单元拆解、RI
 
 > 核心目标：把宏大需求切成**每期都能独立上线、独立跑通正逆闭环、研发容量不超载、依赖风险提前暴露**的迭代计划，杜绝“前端做完后端没闭环”或“把逆向/监控全丢到 v2.0”的伪 MVP。
 
+标准和深度档在 meta.value_review 写明问题 problem、已有方案及复用成本 reuse、最小闭环 minimum、明确不做 excluded、成功条件 success 和决策 decision。选择 proceed 或 reuse 再推进，defer 暂缓交接。已有信息直接复用，缺关键取舍再集中提问。
+
 ## 1. 启动检查与内置标准
 
 - **启动检查**：开工前先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage plan --brief` 与读取 `docs/99-memory/MEMORY.md`（若存在），确保切片与历史已拍板决策及避坑红线保持一致。

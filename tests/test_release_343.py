@@ -30,20 +30,27 @@ def simulate_outcomes(data):
     for row in data["cases"]:
         if "outcome" not in row:
             continue
-        mode = row["outcome_rule"]["mode"]
+        from outcome_checks import STRATEGIES
+        rule = row["outcome_rule"]
+        mode = rule["mode"]
         deltas = row["outcome_rule"].get("deltas", {"value": 1})
         before = {k: 100 for k in deltas}
-        after = {k: 100 + v for k, v in deltas.items()} if mode != "branch" else before
+        after = {k: 100 + v for k, v in deltas.items()}
+        for k, value in rule.get("state", {}).items():
+            before[k], after[k] = "initial", value
+        if rule.get("effect") in ("blocked", "rollback") or rule.get("strategy") == "reject_all":
+            after = dict(before)
         row["outcome"].update(level="prototype", source_id="sample", source_scope="A",
             target_id="A-1", target_scope="A", control_id="B-1",
             control_before={"value": 1}, control_after={"value": 1}, pages=["detail","history"],
             before=before, after=after, refresh=after, replay=after, trace_source="sample",
-            trace_scope="A", trace_count=1, replay_count=1, actors=["a","b"],
-            results=["applied","conflict"], conflict_message="stale", response="denied", effect="blocked")
+            trace_scope="A", trace_count=rule.get("traces",0), replay_count=rule.get("traces",0), actors=["a","b"],
+            results=STRATEGIES[rule.get("strategy", "exclusive")], conflict_message="stale",
+            response=rule.get("response","denied"), effect=rule.get("effect","blocked"))
     if "references" in data:
-        data["references"] = [dict(source_id="sample", target_id="A-1", source={"scope":"A"}, target={"scope":"A"})]
+        data["references"] = [dict(uc_id=uid,source_id="sample", target_id="A-1", source={"scope":"A"}, target={"scope":"A"}) for uid in data["reference_plan"]]
     if "layout" in data:
-        data["layout"] = [dict(width=w,left=600,right=700,clip_left=0,clip_right=w,unobstructed=True) for w in (1280,1440)]
+        data["layout"] = [dict(r,left=20,right=100,clip_left=0,clip_right=r["width"],unobstructed=True) for r in data["layout_plan"]]
 
 
 def fixture_log(data, row):

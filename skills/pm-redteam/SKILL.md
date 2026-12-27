@@ -12,6 +12,8 @@ description: 独立视角红队对抗审查（Stage 3 做 Spec 与契约红队�
 
 ## 3.8.0 业务结果校验
 
+race_strategy 支持 exclusive 互斥、idempotent 去重、reject_all 双拒绝、parallel 并行、merge 合并。互斥和去重沿用主路径变化量，双拒绝不得产生变动，并行与合并单列最终变化或状态。异常预先声明 expected_effect，默认 blocked。rollback 要恢复原值，compensated、retry、manual 单列最终变化或状态。response 对照 user_message。
+
 读取 outcome_rule，检查归属错配、前置事件未完成、数量错误、他人数据被改、重复入账及逆向释放。涉及竞争时为两页签配置 race.first / second 与 submit，不同按钮可用 second_submit。成功和冲突提示需可见且有文本，steps 中刷新并断言胜出结果。正常页面断言不能代替上述检查。
 
 ## 1. 确定性预检 + 4 视角攻防剧本

@@ -158,9 +158,10 @@ def test_yaml_and_spec_negative_gates() -> None:
         mob_spec = tdir / "mobile.spec.yaml"
         mob_spec.write_text(
             "meta:\n  id: MOB-1\n  title: 轻记小程序\n  tier: Standard\n"
+            "  value_review: {problem: 漏记, reuse: 沿用列表, minimum: 单笔记账, excluded: 不做预算, success: 当天能查到, decision: proceed}\n"
             "  systems:\n    - id: SYS_MP\n      name: 小程序\n      terminal: MINIPROGRAM\n"
             "roles:\n  - id: ROLE_USER\n    name: 用户\nentities:\n  - id: ENT_NOTE\n    name: 记录\n"
-            "use_cases:\n  - id: UC-001\n    priority: P0\n    title: 记一笔\n    role: ROLE_USER\n    postconditions: [记录已保存]\n    ui_target: home\n"
+            "use_cases:\n  - id: UC-001\n    priority: P0\n    title: 记一笔\n    effect_sample: 记录一元\n    effect_deltas: {amount: 100}\n    role: ROLE_USER\n    postconditions: [记录已保存]\n    ui_target: home\n"
             "    steps:\n      - 创建 ENT_NOTE 记录并保存\n      - 查询 ENT_NOTE 列表并核对金额\n"
             "    exceptions:\n"
             "      - category: data\n        error_code: ERR_DATA\n        scenario: 金额为空\n        user_message: 请输入金额\n        handling: 拦截\n"

@@ -131,6 +131,9 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
         bump(impact_lvl)
         changes.append({"op": op, "kind": kind, "id": item_id, "detail": detail, "impact": impact_lvl})
 
+    if (base.get("meta") or {}).get("value_review") != (target.get("meta") or {}).get("value_review"):
+        record("~", "value_review", "scope", "目标、成功标准或范围决策变化", "HEAVY")
+
     # 1. Roles / RBAC / Multi-tenant scope (HEAVY on permission/scope boundary change)
     b_roles = _index_by_id(base.get("roles") or [])
     t_roles = _index_by_id(target.get("roles") or [])
@@ -555,7 +558,8 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
             affected_ucs.add(ucid)
             if b_ucs[ucid].get("ui_target"):
                 affected_ui_targets.add(str(b_ucs[ucid]["ui_target"]))
-            record("-", "use_case", ucid, f"删除用例 {b_ucs[ucid].get('title')}", "STANDARD")
+            protected = any(b_ucs[ucid].get(k) for k in ("browser_checks", "effect_deltas", "high_risk", "race_strategy"))
+            record("-", "use_case", ucid, f"删除用例 {b_ucs[ucid].get('title')}", "HEAVY" if protected else "STANDARD")
         else:
             if b_ucs[ucid] != t_ucs[ucid]:
                 affected_ucs.add(ucid)
@@ -563,7 +567,13 @@ def diff_specs(base: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
                     affected_ui_targets.add(str(t_ucs[ucid]["ui_target"]))
                 keys = set(b_ucs[ucid]) | set(t_ucs[ucid])
                 changed = {k for k in keys if b_ucs[ucid].get(k) != t_ucs[ucid].get(k)}
-                if changed & {"role", "role_refs", "permissions", "data_scope", "approval_separation"}:
+                protected = {"role", "role_refs", "permissions", "data_scope", "approval_separation",
+                             "balance_groups", "effect_sample", "effect_deltas", "expected_state", "trace_count", "operation", "high_risk",
+                             "browser_checks", "race_strategy", "cross_object", "layout_actions", "layout_states"}
+                def branch_contract(uc):
+                    return [{k:v for k,v in ex.items() if k != "user_message"}
+                            for ex in uc.get("exceptions") or [] if isinstance(ex, dict)]
+                if changed & protected or branch_contract(b_ucs[ucid]) != branch_contract(t_ucs[ucid]):
                     lvl = "HEAVY"
                 elif changed <= {"title", "description", "summary"}:
                     lvl = "LIGHT"

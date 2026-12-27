@@ -96,11 +96,14 @@ def _template(root: Path, spec: Dict[str, Any], sha: str, stage: str) -> Dict[st
         for case in data["cases"]:
             if "outcome_rule" in case:
                 case["outcome"] = blank(case["outcome_rule"])
-        if any("outcome_rule" in c for c in data["cases"]):
+        from outcome_checks import layout_plan
+        refs = sorted({c["uc_id"] for c in data["cases"] if c.get("outcome_rule",{}).get("linked")})
+        if refs:
+            data["reference_plan"] = refs
             data["references"] = []
-            terminals = [str(u.get("terminal") or "") for u in spec.get("use_cases", [])]
-            terminals.extend(str(s.get("terminal") or "") for s in spec.get("meta", {}).get("systems", []))
-            if any(re.search(r"PC|后台|桌面|desktop|web", t, re.I) for t in terminals):
+        if any("outcome_rule" in c for c in data["cases"]) or spec.get("page_ledger"):
+            data["layout_plan"] = layout_plan(spec, data["cases"])
+            if data["layout_plan"]:
                 data["layout"] = []
     data["members"] = review_records.templates(spec, stage, data)
     return data
@@ -289,10 +292,12 @@ def _browser_proof(root: Path, path: Path, case: dict, sha: str) -> bool:
             or data.get("race_checked") is not bool(case.get("race"))):
         return False
     if case.get("race"):
+        from outcome_checks import STRATEGIES
+        wanted = STRATEGIES[case["outcome_rule"]["strategy"]]
         race = data.get("race_results")
         if (not isinstance(race, list) or len(race) != 2 or not all(isinstance(r, dict) for r in race)
                 or [r.get("actor") for r in race] != ["first", "second"]
-                or [r.get("result") for r in race] not in (["applied", "conflict"], ["conflict", "applied"])
+                or [r.get("result") for r in race] not in (wanted, wanted[::-1])
                 or not all(isinstance(r.get("message"), str) and r["message"].strip() for r in race)):
             return False
     proto = root / "prototype"
@@ -461,10 +466,15 @@ def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str, mode=
         return checks
 
     checks.append(("UX 复评通过", result.get("ux_status") == "passed"))
-    from outcome_checks import errors, layout_errors, reference_errors
+    from outcome_checks import errors, layout_errors, reference_errors, value_errors, operation, text
+    for uc in spec.get("use_cases", []):
+        if operation(uc) == "quantity" and not text(uc.get("effect_sample")):
+            checks.append((str(uc.get("id")) + " 量化用例缺少 effect_sample 输入样例", False))
+    checks.extend((issue, False) for issue in value_errors(spec))
     for key, check in (("references", reference_errors), ("layout", layout_errors)):
         if key in expected:
-            checks.extend((issue, False) for issue in check(result.get(key)))
+            plan = expected["reference_plan" if key == "references" else "layout_plan"]
+            checks.extend((issue, False) for issue in check(result.get(key), plan))
     rows = result.get("cases")
     required = {c["case_id"]: c for c in expected["cases"]}
     if not isinstance(rows, list):
@@ -510,6 +520,8 @@ def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str, mode=
             reason = "缺少浏览器证据"
         elif case.get("type") == "browser" and not _browser_proof(root, folder / evidence, case, sha):
             reason = "自动化观测记录与本轮规格、原型或断言不符，请重新运行浏览器测试"
+        elif case.get("race") and sorted(r["result"] for r in _read_json(folder / evidence)["race_results"]) != sorted(row["outcome"]["results"]):
+            reason = "并发提交结果与浏览器日志不符"
         elif (case.get("type") != "browser" and "outcome_rule" in case
               and not _outcome_log(folder / evidence, row, sha, expected["prototype_sha256"])):
             reason = "高风险分支需要唯一、同版本且与实测结果一致的 JSON 行日志"

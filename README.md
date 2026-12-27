@@ -1,6 +1,6 @@
 # <img src="./assets/logo.svg" width="32" align="absmiddle" alt="PM-OS" /> PM-OS 3.8.0 — 评审会之前，先让 AI 当一次“恶人”挑出边界漏洞
 
-**3.8.0 业务结果验收**　高风险写操作核对数据归属、变动、关联记录和重试结果。双页签竞争需刷新读回。旧项目升级请先看[迁移与验收说明](docs/USER-GUIDE.md#业务结果验收)。
+**3.8.0 业务结果验收**　高风险写操作核对数据归属、变动、关联记录和重试结果。量化操作按样例验算，并发按策略刷新读回，界面按页面和操作验收。旧项目升级请先看[迁移与验收说明](docs/USER-GUIDE.md#业务结果验收)。
 
 
 ![Version](https://img.shields.io/badge/version-v3.8.0-2563EB)

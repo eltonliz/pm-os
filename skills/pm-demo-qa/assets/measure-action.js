@@ -9,7 +9,9 @@ el => {
     clip_right = Math.min(clip_right, x + p.clientWidth);
   }
   const y = rect.top + rect.height / 2;
-  return {width: window.innerWidth, left: rect.left, right: rect.right, clip_left, clip_right,
-    unobstructed: rect.height > 0 && [0.25, 0.5, 0.75].every(f =>
+  return {page: el.closest('[data-page-id]')?.getAttribute('data-page-id'),
+    action: el.id || el.getAttribute('data-action-id'), state: el.getAttribute('data-layout-state') || 'default',
+    width: window.innerWidth, left: rect.left, right: rect.right, clip_left, clip_right,
+    unobstructed: rect.top >= 0 && rect.bottom <= window.innerHeight && rect.height > 0 && [0.25, 0.5, 0.75].every(f =>
       el.contains(document.elementFromPoint(rect.left + rect.width * f, y)))};
 }

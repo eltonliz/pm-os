@@ -2,6 +2,10 @@
 
 > 适用版本：**PM-OS 3.8.0**（收口跨多个 Skill 复用的高频协作协议，避免同一段规则反复复制导致版本漂移。）
 
+标准和深度档在 meta.value_review 写明问题 problem、已有方案及复用成本 reuse、最小闭环 minimum、明确不做 excluded、成功条件 success 和决策 decision。选择 proceed 或 reuse 再推进，defer 暂缓交接。已有信息直接复用，缺关键取舍再集中提问。
+
+范围决策、风险、量化样例、异常预期、并发策略或浏览器断言变动按 HEAVY 复评，重编清单，重测受影响分支。
+
 **交接底线**　两种评审模式都要核验红队报告、体验复评、验收报告与逐项证据。多代理在 `review.json` / `acceptance.json` 的 `members` 中单点记录各独立评审员结论（无需双写 `receipts/*.json` 镜像）；单代理豁免 `members`。有 `outcome_rule` 的非浏览器分支须提供同版本结构化实测日志。其余非自动化分支支持统一 QA 汇总日志（按 `case_id` 留痕）或同 UC 共享截图。入口冒烟与跳过均不计入业务通过数。
 
 ## 1. 四档自适应分流（Quick / Lite / Standard / Deep）

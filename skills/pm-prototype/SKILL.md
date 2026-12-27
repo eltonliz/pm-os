@@ -12,6 +12,8 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 
 ## 3.8.0 业务结果校验
 
+HTML 和 React 载入编译产物后，操作成功并读回数据时调用 `window.dispatchEvent(new CustomEvent("pm-os:impact", {detail: {uc, before, after}}))`。uc 为用例 ID，快照只传当前角色可见的整数，用 impact_labels 注明名称和单位。缺数据不填样例。切换用户、对象或授权范围时调用 `window.dispatchEvent(new Event("pm-os:scope-change"))` 清除旧值。
+
 用同一份关联数据渲染详情、列表、统计和审计。初始化逐条检查引用、归属、状态先后和数量守恒，将脱敏比对值留给 Demo 的 references。写入前先校验全部行，冲突整单拒绝并刷新。支持重复操作与逆向演示，按业务键去重。跨页签避免旧快照整份覆盖，模拟能力标注边界。
 
 ## 0. 启动检查与出口门禁

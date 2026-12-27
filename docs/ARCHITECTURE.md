@@ -2,7 +2,9 @@
 
 ## 业务结果校验
 
-由 pm-prd/scripts/outcome_checks.py 定义业务结果规则。spec_to_prd 编译到测试清单，build_handoff 从 Spec 独立重建必测项。验收记录绑定原型与报告指纹，结构化执行日志另由证据锁保护。复用基线要通过当前规则。页面选择器由各项目提供，核心校验器只消费声明式数据。
+由 pm-prd/scripts/outcome_checks.py 定义业务结果规则。spec_to_prd 编译到测试清单，build_handoff 从 Spec 独立重建必测项。验收记录绑定原型与报告指纹，结构化执行日志另由证据锁保护。复用基线要通过当前规则。页面选择器由各项目提供，核心校验器只消费声明式数据。按实际步骤声明 operation（read、write、quantity、approval、config 或 agent）、high_risk 和 cross_object。量化写入须给 effect_sample 和整数 effect_deltas，审批和代理执行须给 expected_state。
+
+HTML 和 React 载入编译产物后，操作成功并读回数据时调用 `window.dispatchEvent(new CustomEvent("pm-os:impact", {detail: {uc, before, after}}))`。uc 为用例 ID，快照只传当前角色可见的整数，用 impact_labels 注明名称和单位。缺数据不填样例。切换用户、对象或授权范围时调用 `window.dispatchEvent(new Event("pm-os:scope-change"))` 清除旧值。
 
 
 > 本文档面向技术型产品经理、研发负责人与效能工程师，说明 PM-OS 3.8 的 **Spec-IR 确定性编译引擎**、**五层业务闭环与四级上下文需求注释**、**双端壳内外隔离原型底座**、**五层插件架构**以及**二次定制扩展规范**。

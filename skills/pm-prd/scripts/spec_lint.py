@@ -141,6 +141,7 @@ class LintReport:
 
 WRITE_ACCESS = {"write", "write_high_risk", "mutate", "delete", "execute", "read_write"}
 RISK_TERM = re.compile(
+    r"权益|折扣|配额|额度|entitlement|discount|quota|"
     r"推广费|佣金|分佣|返佣|冲回|冲销|红冲|开票|发票|回款|退货|撤回|反审核|出库|入库|冻结|解冻|"
     r"可见|可查看|可访问|数据范围|全公司|全员|跨部门|导出|手机号|脱敏|绕过|跳过审核|"
     r"commission|reversal|invoice|visibility|data[_ -]?scope|warehouse|write[_ -]?access|"
@@ -157,6 +158,7 @@ RISK_TERM = re.compile(
 
 
 LITE_RISK_TERM = re.compile(
+    r"权益|折扣|配额|额度|entitlement|discount|quota|"
     r"推广费|佣金|分佣|返佣|冲回|冲销|红冲|开票|发票|回款|退货|反审核|出库|入库|冻结|解冻|"
     r"数据范围|可见范围|全公司|全员|跨部门|手机号|脱敏|绕过|跳过审核|跳过审批|批量删除|批量修改|批量导入|"
     r"commission|reversal|invoice|data[_ -]?scope|warehouse|write[_ -]?access|"
@@ -2326,10 +2328,14 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
     check_referential_integrity(spec, report)
     business_checks.validate(spec, report)
     business_checks.validate_browser_checks(spec, report)
-    from outcome_checks import validate_contract
+    from outcome_checks import validate_contract, value_errors, operation
+    for problem in value_errors(spec):
+        report.add("VALUE-01", "P1", "meta.value_review", problem + "，定稿前补齐")
     for uc in business_checks.objects(spec.get("use_cases")):
         try:
             validate_contract(uc)
+            if operation(uc) == "quantity" and not uc.get("effect_deltas"):
+                report.add("EFFECT-02", "P1", str(uc.get("id")), "量化操作缺少确认样例 effect_deltas，不能正式交接")
         except ValueError as exc:
             report.add("EFFECT-01", "P0", str(uc.get("id")), str(exc))
     triggered, triggered_reasons, waived_used = check_domain_assertions(spec, report)

@@ -32,7 +32,7 @@ def route(task, days=None):
     text = re.sub(r"\s+", "", task).lower()
     raw_low = task.lower()
     review = re.search(r"评审|审查|审一下|审核|体检|看看|看下|检查|挑刺|找出|有没有问题|有什么风险|有哪些问题", text)
-    material = re.search(r"原型|prd|需求(?:文档|方案|说明|规格)|方案|(?<![a-z0-9_])spec(?![a-z0-9_])", raw_low)
+    material = re.search(r"工作流|插件|原型|prd|需求(?:文档|方案|说明|规格)|方案|(?<![a-z0-9_])spec(?![a-z0-9_])", raw_low)
     writing = re.search(r"生成|新增|改写|重写|创建|修改(?!建议)|回写|实现|设计并|并设计|"
                         r"直接改|并改|帮我改|改一下|改成|调整|修复(?!方案|建议|项)|并做|开发|交接包|落地|更新|补写|补齐", text)
     # 评审意图位于素材之前（如“审一下这份 PRD，看看新增退款和修改密码有没有漏洞”）时，不把被审内容误判为写作动作。
@@ -48,6 +48,9 @@ def route(task, days=None):
         return "Standard", "评审包含后续修改，需核对变更范围和回归结果"
     if re.match(r"^(?:我想做|我要做|想做|做一个|帮我做|帮我从0到1设计|有个需求|我有个想法|想聊聊)", text):
         return "Discover", "先确认场景和范围，再按风险定档"
+    if re.search(r"(权益|折扣|配额|额度|积分|余额|佣金|库存|退款)", text) and re.search(
+            r"发放|扣减|翻倍|双倍|退回|计算规则|自动|扣回|销毁", text):
+        return "Standard", "涉及资产或规则变化，先核对业务预期"
     # 纯单点展示文案修改（如“只修改页面上的支付按钮文案为「立即付款」”）不被按钮文案里的业务词误杀。
     is_label_only = (text.startswith(("只改", "只修改", "只调整")) and quick_display(text)
                      and not re.search(r"跳过|绕过|放开|免审|免签|取消|扩大|开放|放行", text))

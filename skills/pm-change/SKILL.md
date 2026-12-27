@@ -9,6 +9,8 @@ description: 存量需求变更管理（Brownfield 基线提取 + 结构化 Spec
 
 > 核心铁律：**拒绝“用户说什么就盲目改什么，更严禁改 A 时误删改 B/C”。任何修改必须先经过意图与闭环裁决，改前锁定快照与白名单，改后 Spec → PRD → 原型 `PrdDrawer` 三端同源同步并通过 `change_scope_guard.py` 范围锁。**
 
+范围决策、风险、量化样例、异常预期、并发策略或浏览器断言变动按 HEAVY 复评，重编清单，重测受影响分支。
+
 ## 启动检查与出口门禁
 
 - **启动检查**：进入 Step 0 前先运行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage change --brief`，并读取 `docs/99-memory/MEMORY.md` 恢复既有决策。

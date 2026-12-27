@@ -12,6 +12,8 @@ description: 模拟人工 QA 测试官与逐 UC 交互式 Demo 验收：Playwrig
 
 ## 3.8.0 业务结果校验
 
+按 layout_plan 逐项测 page、action、state、width。桌面测 1280 和 1440，移动测 375 和 390。用 layout_actions 补充关键操作，用 layout_states 补充弹窗和注释展开状态。按 reference_plan 填 uc_id，按 linked 决定是否采集对照对象和第二视图。
+
 先按 [业务结果实测](assets/outcome-guide.md) 采集 references、layout 与 outcome。普通日志和截图复用仅适用于无 outcome_rule 的非浏览器分支。高风险操作用结构化日志，走完同一对象跨角色主流程、拒绝、补偿和刷新读回，区分原型实测、模拟、待联调及失败。
 
 ## 1. Stage 1：AI 自动化预检与红队套件实测（PM 介入前必跑）

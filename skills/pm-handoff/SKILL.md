@@ -12,6 +12,8 @@ description: 一键将 Markdown PRD 渲染为精美交互式单文件 HTML PRD�
 
 ## 3.8.0 业务结果校验
 
+严格交接从当前 Spec 重建预期和覆盖计划。旧版缺少样例、价值审查或逐项证据时先补齐并重测，保留旧报告。
+
 只读复核已有验收记录可运行 `python3 <pm-handoff>/scripts/build_handoff.py "$SPEC" --project-root "$FEATURE" --audit-demo`。FEATURE 指包含 docs 和 prototype 的需求目录。单代理自检加 `--mode single-agent`。输出 JSON，失败返回 1。此命令只检查 Demo，不签发正式件，不修改历史记录，正式交接仍需 `--strict`。
 
 严格交接按 Spec 重算 outcome_rule。核验关联数据、布局、同一业务键的前后变化、重试及并发刷新结果。旧验收缺项返回 QA 重测，禁止补写假观测或沿用旧结论。模板和日志说明见 pm-demo-qa/assets/outcome-guide.md。

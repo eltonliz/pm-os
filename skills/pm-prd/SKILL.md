@@ -12,6 +12,8 @@ description: 专业 PRD 撰写与 Spec-IR 确定性业务建模引擎，自带 2
 
 ## 3.8.0 业务结果校验
 
+按实际步骤声明 operation（read、write、quantity、approval、config 或 agent）、high_risk 和 cross_object。量化写入须给 effect_sample 和整数 effect_deltas，审批和代理执行须给 expected_state。异常预先声明 expected_effect，默认 blocked。rollback 要恢复原值，compensated、retry、manual 单列最终变化或状态。response 对照 user_message。
+
 涉及资金、库存、权益、审批、跨租户写入等风险时，在 UC 中声明 high_risk 为 true。可量化主路径把一组已确认输入写入前置条件，附 effect_deltas 字段映射，例如退款样例 refunded_fen 增加 300、points 减少 30、held 不变，对应整数 300、-30、0。说明范围归属、对照对象、流水、撤销与补偿。未明确数量时标待确认，禁止猜测变化量。
 
 ## 0. 启动检查与出口门禁

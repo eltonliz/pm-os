@@ -4,16 +4,16 @@
 
 ## 测试顺序
 
-1. 加载初始数据，逐条核对跨表引用与状态先后。顶层 references 每条填 source_id、target_id、source、target。后两者分别从两侧读取同一组关联键，如租户和业务编号。需要前置状态时加 requires、actual。合法跨账户转移按授权的目标账户比对，不能强行要求付款人与收款人相同。
-2. 有 layout 时，在 1280、1440 宽度下调用 Playwright 的 locator.evaluate，传入同目录 measure-action.js 的函数文本。垂直定位到操作行，不要先水平滚动或点击。每个关键按钮均测两档，追加注释展开和弹窗状态。把返回值组成数组，附页面和按钮名。
-3. 同一份数据从创建、执行到查询和撤销连续操作，按职责切角色。记录 source_id、target_id 和独立读取的 source_scope、target_scope，后两者表示本次操作应一致的授权边界。pages 至少包含两个不同视图，可为详情和历史。control_id 指同类无关对象，记录 control_before、control_after。
+1. 加载初始数据，逐条核对跨表引用与状态先后。按 reference_plan 核对用例，顶层 references 每条填 uc_id、 source_id、target_id、source、target。后两者分别从两侧读取同一组关联键，如租户和业务编号。需要前置状态时加 requires、actual。合法跨账户转移按授权的目标账户比对，不能强行要求付款人与收款人相同。
+2. 按 layout_plan 逐项测 page、action、state、width。桌面测 1280 和 1440，移动测 375 和 390。用 layout_actions 补充关键操作，用 layout_states 补充弹窗和注释展开状态。调用 Playwright 的 locator.evaluate，传入同目录 measure-action.js 的函数文本。垂直定位到操作行，不要先水平滚动或点击。每个关键按钮均测两档，追加注释展开和弹窗状态。把返回值组成数组，附页面和按钮名。
+3. 同一份数据从创建、执行到查询和撤销连续操作，按职责切角色。当 outcome_rule.linked 为真时记录 source_id、target_id 和独立读取的 source_scope、target_scope，后两者表示本次操作应一致的授权边界。pages 至少包含两个不同视图，可为详情和历史。control_id 指同类无关对象，记录 control_before、control_after。
 4. before、after、refresh 为目标操作前、后和刷新后的同字段字典，control 字典同理。字段值限非空文本或整数，金额用分。拒绝操作也要读回。按以下分支补充字段。
 
 | 模式 | 补充观测 |
 | --- | --- |
 | write | 按同一业务键重复发起后读 replay。trace_source、trace_scope 来自关联流水或审计记录，trace_count、replay_count 为本次业务键首次和重复提交后的关联记录总数。核对 effect_deltas 各字段，零值也要观察。 |
-| branch | 记录 response 和 effect。blocked 要求目标不变。compensated 需另填补偿记录的 trace_source、trace_scope。 |
-| race | 两个页签先读相同版本，交错提交并刷新。actors 按实际生效方、冲突方排列，results 对应 applied 和 conflict 或 deduplicated，conflict_message 记录真实提示。after 取首次成功后的数据，refresh 取第二次提交后重新读取的同一对象。反向顺序、断网重试按场景另测。 |
+| branch | 异常预先声明 expected_effect，默认 blocked。rollback 要恢复原值，compensated、retry、manual 单列最终变化或状态。response 对照 user_message。记录 response 和 effect。blocked 要求目标不变。compensated 需另填补偿记录的 trace_source、trace_scope。 |
+| race | race_strategy 支持 exclusive 互斥、idempotent 去重、reject_all 双拒绝、parallel 并行、merge 合并。互斥和去重沿用主路径变化量，双拒绝不得产生变动，并行与合并单列最终变化或状态。两个页签先读同一版本。actors 和 results 逐项对应，生效方优先，结果为 applied、conflict 或 deduplicated。记录提示 conflict_message，双方提交后读取 after，再刷新读取 refresh。 |
 
 ## 记录和交接
 

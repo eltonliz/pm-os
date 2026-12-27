@@ -10,6 +10,8 @@ description: 交互设计规范、C/B 端设计语言决策、信息架构、状
 
 ## 3.8.0 业务结果校验
 
+按 layout_plan 逐项测 page、action、state、width。桌面测 1280 和 1440，移动测 375 和 390。用 layout_actions 补充关键操作，用 layout_states 补充弹窗和注释展开状态。
+
 桌面端用 1280 和 1440 两档检查主操作、固定列、弹窗和需求注释并排。按 pm-demo-qa/assets/measure-action.js 测量容器裁切与遮挡，操作列超宽则固定或收起次要列。敏感页面在权限范围内提供来源、归属和流水追溯。
 
 ## 0. 启动检查与出口门禁

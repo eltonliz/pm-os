@@ -69,10 +69,14 @@ def compute_illegal_transitions(sm: Dict[str, Any]) -> List[Tuple[str, str]]:
 
 
 def generate_playwright_spec(spec: Dict[str, Any], source_sha: str = "") -> str:
-    scenarios = [dict(check, case_id=f"TC-{uc['id']}-WEB-{check['id']}")
+    scenarios = [dict(check, uc_id=uc['id'], case_id=f"TC-{uc['id']}-WEB-{check['id']}")
                  for uc in spec.get("use_cases") or [] if isinstance(uc, dict)
                  for check in uc.get("browser_checks") or []]
 
+    strategies = {u.get("id"): u.get("race_strategy", "exclusive") for u in spec.get("use_cases", []) if isinstance(u,dict)}
+    for scenario in scenarios:
+        if scenario.get("race"):
+            scenario["strategy"] = scenario["race"].get("race_strategy",strategies[scenario["uc_id"]])
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     p0_ucs = [
         u for u in (spec.get("use_cases") or [])
@@ -230,18 +234,21 @@ def generate_playwright_spec(spec: Dict[str, Any], source_sha: str = "") -> str:
         const button = scenario.race.submit;
         await Promise.all([page.locator(button).click(), peer.locator(scenario.race.second_submit || button).click()]);
         const pages = [page,peer];
+        const both = ['parallel','merge'].includes(scenario.strategy);
+        const winners = both ? 2 : scenario.strategy === 'reject_all' ? 0 : 1;
         for (const selector of [scenario.race.success,scenario.race.conflict]) {
-          await expect.poll(async()=> (await Promise.all(pages.map(p=>p.locator(selector).count()))).reduce((n,m)=>n+m,0)).toBe(1);
+          await expect.poll(async()=> (await Promise.all(pages.map(p=>p.locator(selector).count()))).reduce((n,m)=>n+m,0)).toBe(selector===scenario.race.success ? winners : 2-winners);
         }
         expect(await page.locator(scenario.race.success).count()+await page.locator(scenario.race.conflict).count()).toBe(1);
         for (const [index,p] of pages.entries()) {
           const applied = await p.locator(scenario.race.success).count() === 1;
           const result = p.locator(applied ? scenario.race.success : scenario.race.conflict);
           await expect(result).toBeVisible();
-          raceResults.push({actor:index === 0 ? 'first' : 'second',result:applied ? 'applied' : 'conflict',
+          raceResults.push({actor:index === 0 ? 'first' : 'second',result:applied ? 'applied' : scenario.strategy==='idempotent' ? 'deduplicated' : 'conflict',
                             message:await result.innerText()});
         }
         await peer.close();
+        if (!scenario.steps.some((s:any) => s[0]==='reload')) await page.reload();
       }
       await exercise(page, scenario.steps, observations);
       expect(errors).toEqual([]);

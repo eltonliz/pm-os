@@ -160,6 +160,15 @@ def compile_markdown(
         "",
     ]
 
+    if str(meta.get("tier","")).lower() in ("standard", "deep"):
+        from outcome_checks import VALUE_FIELDS
+        review = meta.get("value_review")
+        review = review if isinstance(review, dict) else {}
+        out.append("### 价值与范围审查")
+        for key, label in zip(VALUE_FIELDS, ("用户问题与依据","已有能力与复用成本","最小交付","本期排除","成功指标与观察周期","决策")):
+            out.append(f"- **{label}** {_md_cell(review.get(key) or '待确认')}")
+        out.append("")
+
     glossary = meta.get("glossary") or []
     if glossary:
         out.append("### 名词解释")
@@ -963,7 +972,13 @@ def compile_markdown(
             post_txt = "；".join(str(x) for x in (uc.get("postconditions") or [])) or "按本页规则返回结果"
             next_step = str(uc.get("next_step") or "").strip()
             out.append(f"- **后置条件（完成后结果）**：{post_txt}")
+            if uc.get("operation"):
+                label = {"read":"查询", "write":"写入", "config":"配置", "agent":"智能体执行",
+                         "approval":"审批", "quantity":"数量或金额变动"}.get(uc["operation"], "待确认")
+                out.append(f"- **操作类型** {label}")
             if uc.get("effect_deltas"):
+                if uc.get("effect_sample"):
+                    out.append(f"- **样例输入** {_md_cell(uc['effect_sample'])}")
                 values = "、".join(f"{_md_cell(k)} {v:+d}" for k, v in uc["effect_deltas"].items())
                 out.append(f"- **验收样例变化量** {values}。核对归属、对照对象、关联记录，刷新及重试后再次核对。")
             if next_step:
@@ -1854,6 +1869,20 @@ def build_generated_spec_payload(spec: Dict[str, Any], source_sha256: str = "") 
     }
 
 
+def impact_runtime(spec):
+    # Do not include sample values in the event renderer. Show only authorized live observations.
+    fields = {}
+    for uc in spec.get("use_cases") or []:
+        if not isinstance(uc, dict) or not uc.get("effect_deltas"):
+            continue
+        labels = uc.get("impact_labels") or {}
+        fields[uc["id"]] = {k: labels.get(k,k) for k in uc["effect_deltas"]}
+    if not fields:
+        return ""
+    js = Path(__file__).with_name("impact.js").read_text(encoding="utf-8")
+    return js.replace("PM_OS_IMPACT_FIELDS", json.dumps(fields, ensure_ascii=False).replace("<", r"\u003c"))
+
+
 def compile_js_bundle(spec: Dict[str, Any], source_sha256: str = "", *, inline_diagrams: bool = False) -> str:
     """编译单文件 HTML 可直接注入的 window.__PM_OS_SPEC__ 同源规格载荷。"""
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
@@ -1882,6 +1911,7 @@ def compile_js_bundle(spec: Dict[str, Any], source_sha256: str = "", *, inline_d
         f"({meta.get('version', 'v1.0')}) — Source Spec SHA256: {source_sha256 or 'unknown'}\n"
         f"// Do not edit manually; update *.spec.yaml and re-compile.\n"
         f"window.__PM_OS_SPEC__ = {body};\n"
+        + impact_runtime(spec)
     )
 
 
@@ -1988,6 +2018,7 @@ def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
     lines.append(f"export const GENERATED_DIAGRAM_CATALOG = {json.dumps([{'id': it['id'], 'file': it.get('filename') or it.get('file') or '', 'group': it.get('group', ''), 'name': it['name'], 'desc': it['desc']} for it in build_diagram_catalog(spec)], ensure_ascii=False, indent=2)};")
     lines.append("")
 
+    lines.append(impact_runtime(spec))
     return "\n".join(lines)
 
 
@@ -2051,7 +2082,13 @@ def compile_test_cases(spec: Dict[str, Any], source_sha256: str = "") -> Dict[st
             case["business_checks"] = rules
         if high_risk(ucs.get(uid, {}), rules):
             case["risk_required"] = True
-        rule = policy(ucs.get(uid, {}), case)
+        uc = ucs.get(uid, {})
+        branch = None
+        if case["type"].startswith("exception:"):
+            branch = uc["exceptions"][int(case["case_id"].rsplit("-", 1)[1])-1]
+        elif case.get("race"):
+            branch = case["race"]
+        rule = policy(uc, case, branch)
         if rule:
             case["risk_required"] = True
             case["outcome_rule"] = rule

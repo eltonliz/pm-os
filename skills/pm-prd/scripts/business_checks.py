@@ -192,7 +192,7 @@ def validate_browser_checks(spec, report):
             seen.add(key)
             if "race" in case and (not isinstance(race, dict)
                     or not all(check_steps(race.get(k), setup=True) for k in ("first", "second"))
-                    or race["first"] == race["second"]
+                    or (race["first"] == race["second"] and not race.get("second_submit") and race.get("race_strategy") != "idempotent")
                     or not all(isinstance(race.get(k), str) and race[k].strip() for k in ("submit","success","conflict"))
                     or ("second_submit" in race and not (isinstance(race["second_submit"], str) and race["second_submit"].strip()))
                     or race["success"] == race["conflict"]):

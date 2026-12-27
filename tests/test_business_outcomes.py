@@ -72,13 +72,106 @@ class Outcomes(unittest.TestCase):
         self.assertFalse(record.with_name("evidence.lock.json").exists())
         self.assertFalse((work/"docs/06-handoff/研发交接说明.md").exists())
 
+    def test_original_false_passes_cannot_finalize(self):
+        work, args, record, qa = self.prepare(base.ORDER)
+        for i, update, message in [
+            (0, dict(before={"refunded_fen":0,"points":100},after={"refunded_fen":-300,"points":130},
+                     trace_count=2,replay_count=2), "变化量与规格不符"),
+            (1, dict(effect="compensated",response="已成功退款",before={"paid":100},after={"paid":-50}), "异常处理方式"),
+            (2, dict(before={"refunded_fen":0,"points":100},after={"refunded_fen":3000,"points":40}), "points 变化量"),
+        ]:
+            with self.subTest(message=message):
+                data = json.loads(json.dumps(qa))
+                row = data["cases"][i]
+                row["outcome"].update(update, refresh=update["after"], replay=update["after"])
+                log = record.parent / row["evidence"]
+                log.write_text(base.fixture_log(data,row))
+                record.write_text(json.dumps(data))
+                self.assertIn(message,self.cli(*args,code=1))
+                self.assertFalse((work/"docs/06-handoff/研发交接说明.md").exists())
+                self.assertFalse(record.with_name("evidence.lock.json").exists())
+                log.write_text(base.fixture_log(qa,qa["cases"][i]))
+        record.write_text(json.dumps(qa))
+        self.cli(*args)
+
+    def test_structured_risk_and_changes(self):
+        from route_task import route
+        from copy import deepcopy
+        self.assertEqual(route("请对最新版的工作流进行挑刺")[0],"Review")
+        for title in ("新增会员权益发放","修改会员等级折扣"):
+            self.assertEqual(route(title,1)[0],"Standard")
+        a = dict(id="UC-1",title="发起退款",steps=["选择订单，提交原路退款"],postconditions=["退款完成"])
+        b = dict(a,title="查询订单后发起退款")
+        happy = dict(type="happy_path")
+        self.assertEqual(policy(a,happy),policy(b,happy))
+        self.assertTrue(policy(b,happy)["numeric"])
+        self.assertTrue(policy({"title":"查看并发放优惠券"},happy)["numeric"])
+        for key,v in (("effect_deltas",{"points":30}),("high_risk",False),("browser_checks",[])):
+            old = deepcopy(self.order)
+            old["use_cases"][0].update(high_risk=True,browser_checks=[{"id":"A"}])
+            new = deepcopy(old)
+            new["use_cases"][0][key]=v
+            diff = base.diff_specs(old,new)
+            self.assertEqual(diff["change_level"],"HEAVY")
+            self.assertTrue(diff["blast_radius"]["requires_redteam_rereview"])
+
+    def test_strategy_matrix(self):
+        from outcome_checks import STRATEGIES
+        for strategy, results in STRATEGIES.items():
+            with self.subTest(strategy=strategy):
+                branch = dict(race_strategy=strategy)
+                if strategy in ("merge","parallel"):
+                    branch.update(effect_deltas={"units":-2})
+                rule=policy(dict(operation="quantity",effect_deltas={"units":-1}),
+                            dict(type="exception:concurrency"),branch)
+                before={"units":10}
+                after={"units":10 if strategy=="reject_all" else 10+rule["deltas"]["units"]}
+                obs=dict(level="prototype",source_id="X",target_id="X",control_id="Y",
+                         source_scope="aa",target_scope="aa",trace_source="X",trace_scope="aa",
+                         trace_count=rule.get("traces",0),before=before,after=after,refresh=after,
+                         control_before=before,control_after=before,pages=["p","q"],actors=["A","B"],
+                         results=results,conflict_message="重复")
+                self.assertFalse(errors(rule,obs))
+                self.assertTrue(errors(rule,dict(obs,results=["invalid","invalid"])))
+                self.assertTrue(errors(rule,dict(obs,after={"units":1},refresh={"units":1})))
+
+    def test_simple_write_and_missing_math(self):
+        happy = dict(type="happy_path")
+        rule = policy({"operation":"config"},happy)
+        obs = dict(level="prototype",target_id="setting",pages=["settings"],
+                   before={"quota":1},after={"quota":2},refresh={"quota":2})
+        self.assertFalse(errors(rule,obs))
+        qty = policy({"operation":"quantity"},happy)
+        self.assertIn("effect_deltas",str(errors(qty,obs)))
+        validate_contract(dict(effect_deltas={"free":-1,"reserved":1},balance_groups=[["free","reserved"]]))
+        with self.assertRaises(ValueError):
+            validate_contract(dict(effect_deltas={"free":-1,"reserved":2},balance_groups=[["free","reserved"]]))
+
+    def test_scope_and_layout_coverage(self):
+        from outcome_checks import value_errors, layout_plan
+        self.assertTrue(value_errors({"meta":{"tier":"deep"}}))
+        self.assertFalse(value_errors({"meta":{"tier":"lite"}}))
+        work,args,record,data = self.prepare(base.ORDER)
+        self.assertTrue({375,390,1280,1440}.issubset({r["width"] for r in data["layout_plan"]}))
+        data["layout"].pop()
+        data["layout_plan"].pop()
+        data["references"].pop()
+        data["reference_plan"].pop()
+        record.write_text(json.dumps(data))
+        failed=self.cli(*args,code=1)
+        self.assertIn("缺测",failed)
+        self.assertIn("缺少关联样本",failed)
+        self.assertTrue(layout_errors([dict(width=w,left=1,right=2,clip_left=0,clip_right=w,unobstructed=True)
+                                       for w in (1280,1440)]))
+        self.assertTrue(reference_errors([dict(source_id="p",target_id="q",source={"a":1},target={"a":1})]))
+
     def test_seed_and_viewport(self):
-        edge=dict(source_id="refund",target_id="payment",source={"tenant":"A"},target={"tenant":"A"},
+        edge=dict(uc_id="UC-1",source_id="refund",target_id="payment",source={"tenant":"A"},target={"tenant":"A"},
                   requires="paid",actual="paid")
         self.assertFalse(reference_errors([edge]))
         self.assertTrue(reference_errors([dict(edge,actual="pending")]))
         self.assertTrue(reference_errors([dict(edge,target={"tenant":"B"})]))
-        rows=[dict(width=w,left=20,right=140,clip_left=10,clip_right=150,unobstructed=True) for w in (1280,1440)]
+        rows=[dict(page="detail",action="submit",state="default",width=w,left=20,right=140,clip_left=10,clip_right=150,unobstructed=True) for w in (1280,1440)]
         self.assertFalse(layout_errors(rows))
         for bad in [dict(clip_right=120),dict(unobstructed=False),dict(left=-1)]:
             self.assertTrue(layout_errors([rows[1],dict(rows[0],**bad)]))

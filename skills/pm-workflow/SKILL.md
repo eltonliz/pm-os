@@ -14,6 +14,8 @@ description: PM-OS 3.8 端到端全链路总控编排官：一句话想法自动
 
 ## 3.8.0 业务结果校验
 
+标准和深度档在 meta.value_review 写明问题 problem、已有方案及复用成本 reuse、最小闭环 minimum、明确不做 excluded、成功条件 success 和决策 decision。选择 proceed 或 reuse 再推进，defer 暂缓交接。已有信息直接复用，缺关键取舍再集中提问。按实际步骤声明 operation（read、write、quantity、approval、config 或 agent）、high_risk 和 cross_object。量化写入须给 effect_sample 和整数 effect_deltas，审批和代理执行须给 expected_state。
+
 阶段推进时检查 test-cases.json 的 outcome_rule。高风险主流程、异常与并发须在同一业务对象上核对前后结果。按 pm-demo-qa/assets/outcome-guide.md 留证。模拟、待联调、失败分列，严格交接失败则回到对应环节。
 
 ## 0. 启动检查与出口门禁（所有 Stage 强制挂载）
