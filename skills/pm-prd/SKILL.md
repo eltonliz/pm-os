@@ -23,7 +23,7 @@ description: 专业 PRD 撰写与 Spec-IR 确定性业务建模引擎，自带 2
 
 涉及资金、库存、权限等操作时按用例提供正向步骤、可观察结果和有处理方式的拒绝分支。对未被关键词识别的业务显式设置 \`high_risk: true\`。动作权限矩阵用 \`allowed_roles\` 与 \`denied_roles\` 明确互斥角色，需要保留矩阵的项目设置 \`meta.require_permission_matrix: true\`。联动和算法用 \`uc_refs\` 标明受影响用例。计算口径用 \`algorithm_ref\` 指向唯一公式，累计分摊用 \`allocation.examples\` 固定整数输入和逐次期望。
 
-为能在原型执行的用例补充 \`browser_checks\`，见 \`assets/spec-schema.yaml\`。每条给出唯一 id、名称 name、执行角色 role 和 steps。可用 click、fill、select、press、csv、reload，结尾用 exact 核对完整文本、count 核对数量或 expect 核对片段。金额和数量优先核对独立字段的完整值。
+为能在原型执行的用例补充 `browser_checks`，见 `assets/spec-schema.yaml`。每条给出唯一 id、名称 name、执行角色 role 和 steps。可用 click、fill、select、press、csv、reload，结尾用 exact 核对完整文本、count 核对数量或 expect 核对片段。金额和数量优先核对独立字段的完整值。
 
 ## 1. 动笔前双门禁（先查行业底座，再锁工程边界）
 
