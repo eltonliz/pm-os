@@ -22,13 +22,24 @@
 | :--- | :--- | :--- | :--- |
 | **云效 SCRM — B2B 客户与销售管理平台**（深藏青侧栏 + 靛蓝主色 + 冰灰画布） | [试玩原型](https://eltonliz.github.io/pm-os/b2b-scrm/prototype.html) | [在线看 PRD](https://eltonliz.github.io/pm-os/b2b-scrm/prd.html) | [OpenAPI + 攻击测试](https://eltonliz.github.io/pm-os/b2b-scrm/artifacts.html) |
 
-| 经营驾驶舱（6 KPI + Donut / 细柱 / 趋势面积图） | 客户 360° 详情 + 垂直时间轴 + 居中跟进弹窗 |
-| :---: | :---: |
-| ![云效 SCRM 经营驾驶舱](./assets/showcase/demo-dashboard.png) | ![云效 SCRM 客户 360 详情、居中跟进弹窗与白底需求注释](./assets/showcase/demo-customer-360.png) |
-
-| 商机横向 Chevron 6 阶段 + 报价清单 + 需求注释联动 | 同源编译交互式 HTML PRD + 10 张分组纯中文 SVG |
-| :---: | :---: |
-| ![云效 SCRM 商机阶段推进与需求注释抽屉](./assets/showcase/demo-opportunity.png) | ![云效 SCRM 交互式 HTML PRD 与流程图](./assets/showcase/demo-prd.png) |
+<table>
+  <tr>
+    <th width="50%">经营驾驶舱（6 KPI + Donut / 细柱 / 趋势面积图）</th>
+    <th width="50%">客户 360° 详情 + 居中跟进弹窗 + 白底需求注释</th>
+  </tr>
+  <tr>
+    <td><img src="./assets/showcase/v380-dashboard.png" width="100%" alt="云效 SCRM 经营驾驶舱" /></td>
+    <td><img src="./assets/showcase/v380-customer-360.png" width="100%" alt="云效 SCRM 客户 360 详情、居中跟进弹窗与白底需求注释" /></td>
+  </tr>
+  <tr>
+    <th>商机横向 Chevron 6 阶段 + 报价清单 + 白底需求注释</th>
+    <th>同源编译交互式 HTML PRD + 10 张分组纯中文 SVG</th>
+  </tr>
+  <tr>
+    <td><img src="./assets/showcase/v380-opportunity.png" width="100%" alt="云效 SCRM 商机阶段推进与白底需求注释抽屉" /></td>
+    <td><img src="./assets/showcase/v380-prd.png" width="100%" alt="云效 SCRM 交互式 HTML PRD 与 10 张纯中文 SVG 流程图" /></td>
+  </tr>
+</table>
 
 ---
 

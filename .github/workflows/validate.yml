@@ -393,6 +393,6 @@ jobs:
           assert "PM-OS 3.7" not in pj.get("description", "")
           be = Path("skills/pm-prototype/assets/backend/main.py").read_text(encoding="utf-8")
           assert "_create_item_for_entity" in be and 'entity_slug=entity_slug' in be
-          assert 'is_admin' in be and 'status_code=403' in be
+          assert 'PM_OS_ALLOW_RESET' in be and 'hmac.compare_digest' in be and 'status_code=403' in be
           print("Doc freshness and backend security guard checks PASSED!")
           PY

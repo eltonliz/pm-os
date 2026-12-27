@@ -426,10 +426,11 @@ def compile_markdown(
             out.append("")
 
     has_scenario_flows = bool([bf for bf in (spec.get("business_flows") or []) if isinstance(bf, dict)])
+    visible_svg_count = sum(1 for k in svg_map if str(k).upper() not in hidden_diags)
     out.append(next_h2("系统全景与核心业务视图（基础图 + 场景泳道图）" if has_scenario_flows else "系统全景与七类核心业务视图"))
     if has_scenario_flows and svg_map:
         diag_note = (
-            f"> **图表阅读说明**：以下业务视图已按「业务场景流程 + 结构与数据图」分组生成 {len(svg_map)} 张独立纯矢量 SVG 图片并直接内嵌展示，"
+            f"> **图表阅读说明**：以下业务视图已按「业务场景流程 + 结构与数据图」分组生成 {visible_svg_count} 张独立纯矢量 SVG 图片并直接内嵌展示，"
             "在任意 AI 工具与浏览器中均可直接清晰浏览。"
         )
     elif len(svg_map) >= 7:

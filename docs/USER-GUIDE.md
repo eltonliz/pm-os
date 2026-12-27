@@ -14,9 +14,9 @@
 
 | 你常用的 AI 工具 | 安装方式（复制粘贴运行） | 装完怎么开始用 |
 | :--- | :--- | :--- |
-| **Claude Code** | 先输入 `/plugin marketplace add eltonliz/pm-os`，再输入 `/plugin install pm-os` | 输入 `/pm-run` 或直接用中文说需求 |
-| **Google Antigravity** | 运行 `agy plugin install https://github.com/eltonliz/pm-os` | 输入 `/pm-run` 或直接用中文说需求 |
-| **OpenAI Codex** | 运行 `npx skills add eltonliz/pm-os` | 输入 `$pm-run` 或直接用中文说需求 |
+| **Claude Code** | 先输入 `/plugin marketplace add eltonliz/pm-os`，再输入 `/plugin install pm-os` | 输入 `/pm-run`（或其余 12 个 `/pm-*` 指令）或直接用中文说需求 |
+| **Google Antigravity** | 运行 `agy plugin install https://github.com/eltonliz/pm-os` | 直接用中文说需求（自动匹配 `pm-workflow` 等 15 个 Skills，无需记命令） |
+| **OpenAI Codex** | 运行 `npx skills add eltonliz/pm-os` | 输入 `$pm-workflow`（或其他 Skill 名）或直接用中文说需求 |
 | **Cursor / Windsurf** | 运行 `npx skills add eltonliz/pm-os`，或用下方一键脚本 | 在聊天框直接说中文需求即可 |
 | **字节 Trae / 腾讯 CodeBuddy · WorkBuddy / 阿里 Qoder** | 运行下方对应系统的一键安装脚本 | 打开任意文件夹直接说“帮我写需求文档 / 跑完整产品流程” |
 
