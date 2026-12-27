@@ -1,0 +1,161 @@
+# 模拟“裸用通用 AI 直接生成初稿”的常见写法（YAML 语法严格合法，但业务边界存在多处 P0/P1 漏洞）
+# 运行以下命令可确定性检出漏洞：
+#   python3 skills/pm-prd/scripts/spec_lint.py examples/refund-quickstart/v0-naive-draft.spec.yaml
+
+meta:
+  id: "SPEC-REFUND-NAIVE-000"
+  title: "电商订单退款与积分分账联动（AI 初稿未审查版）"
+  version: "v0.1"
+  tier: "deep"
+  domains: ["ecommerce", "member", "payment", "oms"]
+  background: "大促期间下单领积分后退款存在套利，且已分账订单异步退款易产生长短款。"
+  objective: "支持部分/全额退款时同步扣回积分并执行逆分账。"
+  out_of_scope:
+    - "跨境外币结算"
+    - "线下 POS 现金退款"
+
+roles:
+  - id: "ROLE_BUYER"
+    name: "C 端消费者"
+    permissions: ["提交订单", "支付订单", "申请退款"]
+    data_scope: "仅本人"
+  - id: "ROLE_FINANCE"
+    name: "财务人员"
+    permissions: ["查看退款对账", "处理逆分账异常"]
+    data_scope: "全量"
+
+entities:
+  - id: "ENT_ORDER"
+    name: "主交易订单"
+    fields:
+      - name: "order_id"
+        type: "string"
+        required: true
+        unique: true
+        description: "订单 ID"
+      - name: "user_id"
+        type: "string"
+        required: true
+        description: "买家 ID"
+      - name: "pay_amount"
+        type: "float"
+        required: true
+        description: "实付金额（元，浮点类型会导致精度尾差）"
+      - name: "refunded_amount"
+        type: "float"
+        required: true
+        description: "累计已退金额（元）"
+  - id: "ENT_REFUND_ORDER"
+    name: "退款申请单"
+    fields:
+      - name: "refund_no"
+        type: "string"
+        required: true
+        unique: true
+        description: "退款单 ID"
+      - name: "order_id"
+        type: "string"
+        required: true
+        description: "关联订单 ID"
+      - name: "refund_amount"
+        type: "float"
+        required: true
+        description: "申请退款金额（元）"
+  - id: "ENT_POINTS_LEDGER"
+    name: "积分流水"
+    fields:
+      - name: "ledger_id"
+        type: "string"
+        required: true
+        unique: true
+        description: "流水 ID"
+      - name: "user_id"
+        type: "string"
+        required: true
+        description: "用户 ID"
+      - name: "delta_points"
+        type: "int"
+        required: true
+        description: "积分变动值"
+
+state_machines:
+  - id: "SM_ORDER"
+    name: "订单退款状态机"
+    entity: "ENT_ORDER"
+    initial: "pending_pay"
+    terminals: ["completed", "cancelled", "refunded"]
+    states:
+      - id: "pending_pay"
+        label: "待支付（库存已锁）"
+        type: "intermediate"
+      - id: "paid"
+        label: "已支付"
+        type: "normal"
+      - id: "refunding"
+        label: "退款处理中"
+        type: "intermediate"
+      - id: "partial_refunded"
+        label: "部分已退款"
+        type: "normal"
+      - id: "completed"
+        label: "已完成"
+        type: "terminal"
+      - id: "cancelled"
+        label: "已取消"
+        type: "terminal"
+      - id: "refunded"
+        label: "已全额退款"
+        type: "terminal"
+    transitions:
+      - from: "pending_pay"
+        to: "paid"
+        trigger: "支付成功"
+      - from: "pending_pay"
+        to: "cancelled"
+        trigger: "取消订单"
+      - from: "paid"
+        to: "refunding"
+        trigger: "发起退款"
+      - from: "partial_refunded"
+        to: "refunding"
+        trigger: "再次发起退款"
+      - from: "refunding"
+        to: "partial_refunded"
+        trigger: "部分退款成功"
+      - from: "refunding"
+        to: "refunded"
+        trigger: "全额退款成功"
+      - from: "paid"
+        to: "completed"
+        trigger: "确认收货"
+      - from: "partial_refunded"
+        to: "completed"
+        trigger: "确认收货"
+
+events:
+  - id: "EVT-001"
+    name: "支付成功发放积分与触发分账"
+    direction: "forward"
+    trigger: "SM_ORDER 进入 paid"
+    state_machine: "SM_ORDER"
+    rules: ["BR-001"]
+
+business_rules:
+  - id: "BR-001"
+    title: "下单发放积分"
+    formula_or_constraint: "按实付金额每满 1 元发放 1 积分"
+    severity: "P0"
+
+use_cases:
+  - id: "UC-001"
+    title: "买家申请部分或全额退款"
+    priority: "P0"
+    role: "ROLE_BUYER"
+    terminal: "微信小程序 / H5"
+    preconditions: ["订单已支付"]
+    steps:
+      - "买家提交退款金额并创建 ENT_REFUND_ORDER"
+      - "退款成功后更新 ENT_ORDER 状态并扣回积分、处理会员降级"
+    postconditions: ["订单状态更新"]
+    rules: ["BR-001"]
+    events: ["EVT-001"]
