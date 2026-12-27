@@ -22,8 +22,8 @@
 
 ```mermaid
 flowchart TD
-    User["产品经理自然语言 / 斜杠命令"] --> L1["Layer 1: Commands (Claude Code 原生 13 命令)<br/>/pm-run (指向 pm-workflow) + 12 个单点快捷入口"]
-    User --> L3["Layer 3: Skills (全平台 15 个工程级技能 · pm-workflow 领衔)<br/>Spec-IR 同源引擎 / 变更范围锁 / 多格式学习 / 发布复盘 / 28行业库 / 双端原型底座"]
+    User["产品经理自然语言 / 斜杠命令"] --> L1["Layer 1: Commands (Claude Code 原生 13 命令)<br/>/pm-run (指向 pm-workflow) + 12 个单点快捷入口 (/pm-launch 等)"]
+    User --> L3["Layer 3: Skills (全平台 15 个工程级技能 · pm-workflow 领衔)<br/>Spec-IR 同源引擎 / 变更范围锁 / 多格式学习 / 发布复盘 (pm-launch) / 28行业库 / 双端原型底座"]
     L1 --> L3
     L1 --> L2["Layer 2: Subagents (6个只读专家评审官: 4常驻+2按需)<br/>Breaker / Bypasser / Arch / UX + AI Eval / Compliance 隔离审查"]
     L3 --> L4["Layer 4: Hooks (三护栏与自动避坑同步)<br/>prd_guard.py (动态加载全局避坑) + memory_sync.py + update_check.py"]
