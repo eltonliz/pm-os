@@ -963,6 +963,9 @@ def compile_markdown(
             post_txt = "；".join(str(x) for x in (uc.get("postconditions") or [])) or "按本页规则返回结果"
             next_step = str(uc.get("next_step") or "").strip()
             out.append(f"- **后置条件（完成后结果）**：{post_txt}")
+            if uc.get("effect_deltas"):
+                values = "、".join(f"{_md_cell(k)} {v:+d}" for k, v in uc["effect_deltas"].items())
+                out.append(f"- **验收样例变化量** {values}。核对归属、对照对象、关联记录，刷新及重试后再次核对。")
             if next_step:
                 out.append(f"- **下一步流转去向**：{next_step}")
             acs = uc.get("acceptance_criteria") or []
@@ -2037,6 +2040,7 @@ def compile_test_cases(spec: Dict[str, Any], source_sha256: str = "") -> Dict[st
     for req in meta.get("requirements", []):
         for uid in req["uc_refs"]:
             by_uc.setdefault(uid, []).append(req["id"])
+    from outcome_checks import policy
     from business_checks import obligations, high_risk
     constraints = obligations(spec)
     ucs = {u["id"]: u for u in spec.get("use_cases", []) if isinstance(u, dict) and u.get("id")}
@@ -2047,6 +2051,10 @@ def compile_test_cases(spec: Dict[str, Any], source_sha256: str = "") -> Dict[st
             case["business_checks"] = rules
         if high_risk(ucs.get(uid, {}), rules):
             case["risk_required"] = True
+        rule = policy(ucs.get(uid, {}), case)
+        if rule:
+            case["risk_required"] = True
+            case["outcome_rule"] = rule
         case["requirement_ids"] = by_uc.get(case["uc_id"], [])
     res: Dict[str, Any] = {
         "spec_id": meta.get("id", ""),

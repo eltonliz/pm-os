@@ -9,6 +9,11 @@ description: 独立视角红队对抗审查（Stage 3 做 Spec 与契约红队�
 
 > 核心纪律：**拒绝“自己写自己夸”，更拒绝“只写嘴炮建议”。Stage 3 先跑确定性图论/红线校验 → 并行拉起只读隔离 Spec & 契约红队（Breaker / Bypasser / Arch + 按需 AI/合规）实审 `*.spec.yaml`、PRD 与轻量 `openapi.yaml` 草案；仅当启用 `--with-backend` 或已有真实后端服务时生成 Pytest 在线攻击套件，纯前端原型无需空跑 `pytest.skip`；Stage 4.5 再由 `ux-reviewer` 对 `docs/04-ux/` 与真实原型做体验实审。**
 
+
+## 3.8.0 业务结果校验
+
+读取 outcome_rule，检查归属错配、前置事件未完成、数量错误、他人数据被改、重复入账及逆向释放。涉及竞争时为两页签配置 race.first / second 与 submit，不同按钮可用 second_submit。成功和冲突提示需可见且有文本，steps 中刷新并断言胜出结果。正常页面断言不能代替上述检查。
+
 ## 1. 确定性预检 + 4 视角攻防剧本
 
 1. **启动检查与静态/契约取证**：开工前先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage redteam --brief` 读取本项目避坑红线；若存在 `*.spec.yaml`，运行 `../pm-prd/scripts/spec_lint.py` 暴露状态机死锁/孤岛、中间态无超时、行业红线违例；Stage 3 必须同时读取 Stage 2 已产出的轻量 `docs/06-handoff/openapi.yaml` 草案核对路径/请求字段/响应码（不再等到原型完成后才第一次看到契约）。

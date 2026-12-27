@@ -92,6 +92,16 @@ def _template(root: Path, spec: Dict[str, Any], sha: str, stage: str) -> Dict[st
         data["ux_status"] = "pending"
         data["cases"] = [dict(c, status="pending", method="browser", actual="", evidence="")
                          for c in _required_cases(spec)]
+        from outcome_checks import blank
+        for case in data["cases"]:
+            if "outcome_rule" in case:
+                case["outcome"] = blank(case["outcome_rule"])
+        if any("outcome_rule" in c for c in data["cases"]):
+            data["references"] = []
+            terminals = [str(u.get("terminal") or "") for u in spec.get("use_cases", [])]
+            terminals.extend(str(s.get("terminal") or "") for s in spec.get("meta", {}).get("systems", []))
+            if any(re.search(r"PC|后台|桌面|desktop|web", t, re.I) for t in terminals):
+                data["layout"] = []
     data["members"] = review_records.templates(spec, stage, data)
     return data
 
@@ -159,6 +169,29 @@ def _proof_exists(folder: Path, value: str) -> bool:
                 return False
         return True
     except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def _outcome_log(path: Path, row: dict, spec_sha: str, proto_sha: str) -> bool:
+    """One independent observation per case in a shared JSONL execution log."""
+    if path.suffix.lower() not in (".log", ".txt"):
+        return False
+    matches = []
+    try:
+        with path.open(encoding="utf-8") as stream:
+            for line in stream:
+                if not line.lstrip().startswith("{"):
+                    continue
+                item = json.loads(line)
+                if isinstance(item, dict) and item.get("case_id") == row["case_id"]:
+                    matches.append(item)
+        if len(matches) != 1:
+            return False
+        item = matches[0]
+        return (item.get("source_spec_sha256") == spec_sha and item.get("prototype_sha256") == proto_sha
+                and item.get("actual") == row["actual"]
+                and json.dumps(item.get("outcome"), sort_keys=True) == json.dumps(row["outcome"], sort_keys=True))
+    except (OSError, ValueError, RecursionError):
         return False
 
 
@@ -255,6 +288,13 @@ def _browser_proof(root: Path, path: Path, case: dict, sha: str) -> bool:
             or data.get("source_spec_sha256") != sha or not case.get("expected")
             or data.get("race_checked") is not bool(case.get("race"))):
         return False
+    if case.get("race"):
+        race = data.get("race_results")
+        if (not isinstance(race, list) or len(race) != 2 or not all(isinstance(r, dict) for r in race)
+                or [r.get("actor") for r in race] != ["first", "second"]
+                or [r.get("result") for r in race] not in (["applied", "conflict"], ["conflict", "applied"])
+                or not all(isinstance(r.get("message"), str) and r["message"].strip() for r in race)):
+            return False
     proto = root / "prototype"
     if not (proto / "package.json").is_file():
         index = proto / "index.html"
@@ -391,6 +431,8 @@ def _reuse_candidates(root: Path, spec: dict, version: str, mode="multi-agent") 
             candidates[cid] = dict(case, status="reused", method="browser", actual=row["actual"],
                                    evidence=row["evidence"], reused_from=version,
                                    evidence_sha256=verified[cid])
+            if "outcome_rule" in case:
+                candidates[cid]["outcome"] = row["outcome"]
     return candidates
 
 
@@ -419,6 +461,10 @@ def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str, mode=
         return checks
 
     checks.append(("UX 复评通过", result.get("ux_status") == "passed"))
+    from outcome_checks import errors, layout_errors, reference_errors
+    for key, check in (("references", reference_errors), ("layout", layout_errors)):
+        if key in expected:
+            checks.extend((issue, False) for issue in check(result.get(key)))
     rows = result.get("cases")
     required = {c["case_id"]: c for c in expected["cases"]}
     if not isinstance(rows, list):
@@ -447,9 +493,13 @@ def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str, mode=
                 count += 1
                 continue
             reason = "复用记录过期或受变更影响，请重测"
+        elif isinstance(row.get("outcome"), dict) and row["outcome"].get("level") in ("failed","integration_pending","simulated"):
+            reason = "模拟、待联调或失败记录不能记为实测通过"
         elif row.get("status") != "passed":
             reason = row.get("status", "缺少记录")
-        elif any(row.get(k) != v for k, v in case.items() if k not in ("status", "actual", "evidence")):
+        elif "outcome_rule" in case and (issues := errors(case["outcome_rule"], row.get("outcome"))):
+            reason = "业务结果未通过：" + "、".join(issues)
+        elif any(row.get(k) != v for k, v in case.items() if k not in ("status", "actual", "evidence", "outcome")):
             reason = "用例、预期或执行方式不一致"
         elif not case.get("expected") or not isinstance(row.get("actual"), str) or not row["actual"].strip():
             reason = "缺少预期或实际结果"
@@ -460,7 +510,10 @@ def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str, mode=
             reason = "缺少浏览器证据"
         elif case.get("type") == "browser" and not _browser_proof(root, folder / evidence, case, sha):
             reason = "自动化观测记录与本轮规格、原型或断言不符，请重新运行浏览器测试"
-        elif (case.get("type") != "browser" and ev_sfx in (".log", ".txt")
+        elif (case.get("type") != "browser" and "outcome_rule" in case
+              and not _outcome_log(folder / evidence, row, sha, expected["prototype_sha256"])):
+            reason = "高风险分支需要唯一、同版本且与实测结果一致的 JSON 行日志"
+        elif (case.get("type") != "browser" and "outcome_rule" not in case and ev_sfx in (".log", ".txt")
               and not _text_proof(folder / evidence, cid, row["actual"])):
             reason = "文字证据需包含对应分支编号和实际结果"
         elif (case.get("type") != "browser" and ev_sfx in (".log", ".txt")
@@ -904,8 +957,12 @@ def build_handoff_markdown_with_status(
             for case in cases:
                 cid = case["case_id"]
                 status = results.get(cid, {}).get("status")
-                if status == "failed":
+                level = results.get(cid, {}).get("outcome")
+                level = level.get("level") if isinstance(level, dict) else None
+                if status == "failed" or level == "failed":
                     verdicts[cid] = "失败"
+                elif level in ("simulated", "integration_pending"):
+                    verdicts[cid] = "模拟验证" if level == "simulated" else "待联调"
                 elif status not in ("passed", "reused"):
                     verdicts[cid] = "待测"
                 elif failed:
@@ -915,9 +972,12 @@ def build_handoff_markdown_with_status(
             labels = list(verdicts.values())
             if failed:
                 summary = (f"交接未完成。记录失败 {labels.count('失败')} 条，待测 {labels.count('待测')} 条，"
-                           f"待核验 {labels.count('待核验')} 条。")
+                           f"待核验 {labels.count('待核验')} 条，模拟验证 {labels.count('模拟验证')} 条，"
+                           f"待联调 {labels.count('待联调')} 条。")
             else:
                 summary = f"本轮实测 {labels.count('通过')} 条，历史复用 {labels.count('复用')} 条，未通过 0 条。"
+            if any("outcome_rule" in case for case in cases):
+                summary += " 原型实测仅覆盖浏览器行为，服务端事务、权限和外部回调须另行联调。"
             lines.insert(len(lines) - 3, summary)
             for case in cases:
                 cid = case["case_id"]
@@ -1069,12 +1129,17 @@ def _run(targets) -> int:
     ap.add_argument("--reuse-from", help="生成 Demo 模板时指定同一需求的全量验收版本")
     ap.add_argument("--workspace", help="与编译时相同的项目根目录")
     ap.add_argument("--project-root", help="项目根目录（用于齐套性扫描，默认自动从输出/当前目录推断）")
+    ap.add_argument("--audit-demo", action="store_true", help="只读复核验收证据，不签发或撤回交接文件")
     ap.add_argument("--resume", action="store_true", help="只读检查工作区并显示下一步")
     ap.add_argument("--strict", action="store_true", help="严格交接门禁：任一齐套项缺失或目录不洁净则返回退出码 1")
     ap.add_argument("--mode", choices=["multi-agent", "single-agent"], default="multi-agent",
                     help="评审模式：multi-agent（默认，强验多 Subagent 隔离回传）/ single-agent（面向无 Subagent 的轻量 IDE，验全量确定性门禁并显式标注单代理自检）")
     args = ap.parse_args()
 
+    if args.audit_demo and (not args.spec or not (args.project_root or args.workspace)
+                            or args.output or args.quick_prd or args.template or args.resume
+                            or args.reuse_from or args.strict):
+        ap.error("--audit-demo 仅配合 Spec 与 --project-root 或 --workspace 使用")
     if args.resume and (not args.workspace or args.template or args.strict or args.reuse_from):
         ap.error("--resume 仅用于 <spec> --workspace <项目目录>")
     if args.reuse_from is not None and (not args.workspace or args.template != "demo"):
@@ -1098,11 +1163,20 @@ def _run(targets) -> int:
         if (root / "docs/02-prd/source.spec.yaml").read_bytes() != source:
             raise ValueError("规格已变更，请先重新编译当前工作区")
         args.project_root = root
-        if not args.template:
+        if not args.template and not args.audit_demo:
             filename = "研发交接说明.md" if args.strict else "研发交接草稿.md"
             args.output = root / "docs/06-handoff" / filename
             if args.output.is_symlink():
                 raise ValueError("交接文件不得为符号链接")
+    if args.audit_demo:
+        source = Path(args.spec)
+        spec = loads_yaml(source.read_text(encoding="utf-8"), strict=True)
+        checks = _review_checks(Path(args.project_root).resolve(), spec, _spec_sha256(source), "demo", args.mode)
+        failures = [name for name, ok in checks if not ok]
+        print(json.dumps({"stage": "demo", "mode": args.mode, "passed": not failures,
+                          "checks": [name for name, ok in checks if ok], "failures": failures},
+                         ensure_ascii=False, indent=2))
+        return int(bool(failures))
     if bool(args.template) == bool(args.output) or (args.template and (not args.spec or args.strict)):
         ap.error("交接需指定 -o，生成待填记录仅使用 <spec> --template redteam|demo")
     if bool(args.spec) == bool(args.quick_prd):

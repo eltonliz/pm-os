@@ -25,6 +25,33 @@ HANDOFF = SKILLS / "pm-handoff/scripts/build_handoff.py"
 GUARD = SKILLS / "pm-change/scripts/change_scope_guard.py"
 
 
+def simulate_outcomes(data):
+    """Synthetic observations for CLI fixtures only. Never read a real project."""
+    for row in data["cases"]:
+        if "outcome" not in row:
+            continue
+        mode = row["outcome_rule"]["mode"]
+        deltas = row["outcome_rule"].get("deltas", {"value": 1})
+        before = {k: 100 for k in deltas}
+        after = {k: 100 + v for k, v in deltas.items()} if mode != "branch" else before
+        row["outcome"].update(level="prototype", source_id="sample", source_scope="A",
+            target_id="A-1", target_scope="A", control_id="B-1",
+            control_before={"value": 1}, control_after={"value": 1}, pages=["detail","history"],
+            before=before, after=after, refresh=after, replay=after, trace_source="sample",
+            trace_scope="A", trace_count=1, replay_count=1, actors=["a","b"],
+            results=["applied","conflict"], conflict_message="stale", response="denied", effect="blocked")
+    if "references" in data:
+        data["references"] = [dict(source_id="sample", target_id="A-1", source={"scope":"A"}, target={"scope":"A"})]
+    if "layout" in data:
+        data["layout"] = [dict(width=w,left=600,right=700,clip_left=0,clip_right=w,unobstructed=True) for w in (1280,1440)]
+
+
+def fixture_log(data, row):
+    item = {k: data[k] for k in ("source_spec_sha256", "prototype_sha256")}
+    item.update({k: row.get(k) for k in ("case_id", "actual", "outcome")})
+    return json.dumps(item, ensure_ascii=False)
+
+
 def simulate_members(folder, data):
     """只为隔离测试写入模拟成员回传。"""
     inbox = folder / "receipts"
@@ -152,13 +179,14 @@ class Workflow(unittest.TestCase):
         qa = json.loads(self.cli(HANDOFF, self.spec, "--template", "demo"))
         simulate_members(self.rt, rt)
         simulate_members(self.qa, qa)
+        simulate_outcomes(qa)
         rt.update(status="passed", open_p0=0, report=red.name)
         qa.update(status="passed", open_p0=0, report=demo.name, ux_status="passed")
         for case in qa["cases"]:
             if case != qa["cases"][0]:
                 proof = self.qa / (case["case_id"] + ".txt")
-            proof.write_text(case["case_id"] + " 状态已更新")
             case.update(status="passed", method="browser", evidence=proof.name, actual="状态已更新")
+            proof.write_text(fixture_log(qa, case))
         def save():
             (self.rt / "review.json").write_text(json.dumps(rt))
             (self.qa / "acceptance.json").write_text(json.dumps(qa))

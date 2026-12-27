@@ -32,11 +32,12 @@ class Delivery(unittest.TestCase):
         (work / "docs/03-redteam/review.json").write_text(json.dumps(red))
         qa = json.loads(self.cli(*args, "--template", "demo"))
         base.simulate_members(work / "docs/05-demo", qa)
+        base.simulate_outcomes(qa)
         qa.update(status="passed", ux_status="passed", open_p0=0)
         demo = work / "docs/05-demo"
         for row in qa["cases"]:
             row.update(status="passed", actual="模拟浏览器检查结果", evidence=row["case_id"] + ".txt")
-            (demo / row["evidence"]).write_text(row["case_id"]+" "+row["actual"])
+            (demo / row["evidence"]).write_text(base.fixture_log(qa, row))
         record = demo / "acceptance.json"
         record.write_text(json.dumps(qa))
         return work, args + ["--strict"], record, qa

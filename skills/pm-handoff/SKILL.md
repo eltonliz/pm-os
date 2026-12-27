@@ -9,6 +9,13 @@ description: 一键将 Markdown PRD 渲染为精美交互式单文件 HTML PRD�
 
 > 核心目标：不是把一堆零散文件打包甩给研发，而是交付一套**打开即看、契约零歧义、研发可直接拆 Task、测试可直接写用例**的完整交接包。
 
+
+## 3.8.0 业务结果校验
+
+只读复核已有验收记录可运行 `python3 <pm-handoff>/scripts/build_handoff.py "$SPEC" --project-root "$FEATURE" --audit-demo`。FEATURE 指包含 docs 和 prototype 的需求目录。单代理自检加 `--mode single-agent`。输出 JSON，失败返回 1。此命令只检查 Demo，不签发正式件，不修改历史记录，正式交接仍需 `--strict`。
+
+严格交接按 Spec 重算 outcome_rule。核验关联数据、布局、同一业务键的前后变化、重试及并发刷新结果。旧验收缺项返回 QA 重测，禁止补写假观测或沿用旧结论。模板和日志说明见 pm-demo-qa/assets/outcome-guide.md。
+
 ## 1. 交付前完整性核查与一键编译交接包
 
 开工前先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage handoff --brief` 并读取 `docs/99-memory/MEMORY.md`（若存在）；整理交付包前运行 `scripts/build_handoff.py`（自动校验齐套性、源 Spec 指纹与目录洁净，并从 `*.spec.yaml` 提取研发/测试速查表生成 `docs/06-handoff/研发交接说明-v1.0.md`）：

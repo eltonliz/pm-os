@@ -307,6 +307,7 @@ jobs:
           python3 tests/test_release_371.py
           python3 tests/test_release_380.py
           python3 tests/test_release_381.py
+          python3 tests/test_business_outcomes.py
           echo "All CLI, Spec Engine, Brownfield Diff, RedTeam & Hook regression tests passed!"
 
       - name: Real-execution CI gates (Installed Layout, Hook Runner, OpenAPI 3.0.3, JS Syntax & Showcase)
@@ -378,7 +379,7 @@ jobs:
                   assert r.returncode == 0, f"JS syntax error in {rel}:\n{r.stderr}"
               finally:
                   tmp.unlink(missing_ok=True)
-          assert "PM-OS 3.8" in Path("showcase/index.html").read_text(encoding="utf-8")
+          assert "PM-OS " + Path("VERSION").read_text().strip() in Path("showcase/index.html").read_text(encoding="utf-8")
           prd_html = Path("showcase/b2b-scrm/prd.html").read_text(encoding="utf-8")
           assert "position:fixed;top:0;left:0;right:0;" in prd_html, "Showcase prd.html topbar layout regression"
           for rel in ("showcase/b2b-scrm/prd.html", "showcase/b2b-scrm/prototype.html", "showcase/b2b-scrm/artifacts.html"):

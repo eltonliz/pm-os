@@ -194,5 +194,6 @@ def validate_browser_checks(spec, report):
                     or not all(check_steps(race.get(k), setup=True) for k in ("first", "second"))
                     or race["first"] == race["second"]
                     or not all(isinstance(race.get(k), str) and race[k].strip() for k in ("submit","success","conflict"))
+                    or ("second_submit" in race and not (isinstance(race["second_submit"], str) and race["second_submit"].strip()))
                     or race["success"] == race["conflict"]):
                 report.add("WEB-RACE", "P0", key, "双页竞争需两个不同操作方的准备步骤、同一提交入口、成功和冲突断言")

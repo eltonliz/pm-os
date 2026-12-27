@@ -2326,6 +2326,12 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
     check_referential_integrity(spec, report)
     business_checks.validate(spec, report)
     business_checks.validate_browser_checks(spec, report)
+    from outcome_checks import validate_contract
+    for uc in business_checks.objects(spec.get("use_cases")):
+        try:
+            validate_contract(uc)
+        except ValueError as exc:
+            report.add("EFFECT-01", "P0", str(uc.get("id")), str(exc))
     triggered, triggered_reasons, waived_used = check_domain_assertions(spec, report)
     check_business_closure(spec, report, triggered_domains=set(triggered))
     closure_waived_used = list(report.stats.get("waived_assertions") or [])

@@ -220,6 +220,7 @@ def generate_playwright_spec(spec: Dict[str, Any], source_sha: str = "") -> str:
       watch(page);
       const response = await page.goto(QA_URL);
       const entry = createHash('sha256').update(await response!.body()).digest('hex');
+      const raceResults: any[] = [];
       if (scenario.race) {
         const peer = await page.context().newPage();
         watch(peer);
@@ -227,19 +228,26 @@ def generate_playwright_spec(spec: Dict[str, Any], source_sha: str = "") -> str:
         await peer.goto(QA_URL);
         await exercise(peer, scenario.race.second, []);
         const button = scenario.race.submit;
-        await Promise.all([page.locator(button).click(), peer.locator(button).click()]);
+        await Promise.all([page.locator(button).click(), peer.locator(scenario.race.second_submit || button).click()]);
         const pages = [page,peer];
         for (const selector of [scenario.race.success,scenario.race.conflict]) {
           await expect.poll(async()=> (await Promise.all(pages.map(p=>p.locator(selector).count()))).reduce((n,m)=>n+m,0)).toBe(1);
         }
         expect(await page.locator(scenario.race.success).count()+await page.locator(scenario.race.conflict).count()).toBe(1);
+        for (const [index,p] of pages.entries()) {
+          const applied = await p.locator(scenario.race.success).count() === 1;
+          const result = p.locator(applied ? scenario.race.success : scenario.race.conflict);
+          await expect(result).toBeVisible();
+          raceResults.push({actor:index === 0 ? 'first' : 'second',result:applied ? 'applied' : 'conflict',
+                            message:await result.innerText()});
+        }
         await peer.close();
       }
       await exercise(page, scenario.steps, observations);
       expect(errors).toEqual([]);
       expect(observations.length).toBeGreaterThan(0);
       const proof = {case_id:scenario.case_id,source_spec_sha256:SOURCE_SHA,entry_sha256:entry,
-                     status:'passed',race_checked:Boolean(scenario.race),observations};
+                     status:'passed',race_checked:Boolean(scenario.race),race_results:raceResults,observations};
       const file = info.outputPath('browser.log');
       writeFileSync(file, JSON.stringify(proof));
       await info.attach('browser.log',{path:file,contentType:'application/json'});

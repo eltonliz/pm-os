@@ -1,5 +1,8 @@
 # <img src="./assets/logo.svg" width="32" align="absmiddle" alt="PM-OS" /> PM-OS 3.8.0 — 评审会之前，先让 AI 当一次“恶人”挑出边界漏洞
 
+**3.8.0 业务结果验收**　高风险写操作核对数据归属、变动、关联记录和重试结果。双页签竞争需刷新读回。旧项目升级请先看[迁移与验收说明](docs/USER-GUIDE.md#业务结果验收)。
+
+
 ![Version](https://img.shields.io/badge/version-v3.8.0-2563EB)
 ![Python Deps](https://img.shields.io/badge/python%20deps-Zero%20Deps-10B981)
 ![Platforms](https://img.shields.io/badge/platforms-Claude%20Code%20%C2%B7%20Antigravity%20%C2%B7%20Cursor%20%C2%B7%20Codex%20%2B5-0F172A)

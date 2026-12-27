@@ -57,6 +57,9 @@ class Workflow(unittest.TestCase):
         old, work, args, record, qa = self.versions()
         data = json.loads(self.cli(*args[:-1], "--template", "demo", "--reuse-from", "v1.0"))
         self.assertEqual([r["case_id"] for r in data["cases"] if r["status"] == "pending"], ["TC-UC-001-EXC-01"])
+        for key in ("layout", "references"):
+            if key in qa:
+                data[key] = qa[key]
         data["members"] = qa["members"]
         data.update(status="passed", ux_status="passed", open_p0=0)
         record.write_text(json.dumps(data))

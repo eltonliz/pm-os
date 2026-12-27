@@ -2,7 +2,7 @@
 
 > 适用版本：**PM-OS 3.8.0**（收口跨多个 Skill 复用的高频协作协议，避免同一段规则反复复制导致版本漂移。）
 
-**交接底线**　两种评审模式都要核验红队报告、体验复评、验收报告与逐项证据。多代理在 `review.json` / `acceptance.json` 的 `members` 中单点记录各独立评审员结论（无需双写 `receipts/*.json` 镜像）；单代理豁免 `members`。非自动化分支支持统一 QA 汇总日志（按 `case_id` 留痕）或同 UC 共享截图。入口冒烟与跳过均不计入业务通过数。
+**交接底线**　两种评审模式都要核验红队报告、体验复评、验收报告与逐项证据。多代理在 `review.json` / `acceptance.json` 的 `members` 中单点记录各独立评审员结论（无需双写 `receipts/*.json` 镜像）；单代理豁免 `members`。有 `outcome_rule` 的非浏览器分支须提供同版本结构化实测日志。其余非自动化分支支持统一 QA 汇总日志（按 `case_id` 留痕）或同 UC 共享截图。入口冒烟与跳过均不计入业务通过数。
 
 ## 1. 四档自适应分流（Quick / Lite / Standard / Deep）
 

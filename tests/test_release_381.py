@@ -171,7 +171,7 @@ class Audit(unittest.TestCase):
         # 6. 统一 QA 日志可被同批多分支共享（按 case_id + actual 逐条核验），不同 UC 不可复用同一张截图
         work, args, record, qa = self.prepare(base.ORDER)
         demo_dir = record.parent
-        log_lines = [f"{c['case_id']} | {c['actual']}" for c in qa["cases"]]
+        log_lines = [base.fixture_log(qa, c) for c in qa["cases"]]
         (demo_dir / "qa-unified.log").write_text("\n".join(log_lines) + "\n", encoding="utf-8")
         for c in qa["cases"]:
             c["evidence"] = "qa-unified.log"
@@ -194,7 +194,7 @@ class Audit(unittest.TestCase):
         work, args, record, qa = self.prepare(base.ORDER)
         demo_dir = record.parent
         # 制造一个不存在的 DOM ID 选择器
-        log_lines = [f"{c['case_id']} | {c['actual']} | dashboard#btn-phantom-refresh" for c in qa["cases"]]
+        log_lines = [json.dumps(dict(json.loads(base.fixture_log(qa, c)), selector="dashboard#btn-phantom-refresh"), ensure_ascii=False) for c in qa["cases"]]
         (demo_dir / "qa-phantom.log").write_text("\n".join(log_lines) + "\n", encoding="utf-8")
         for c in qa["cases"]:
             c["evidence"] = "qa-phantom.log"
@@ -204,7 +204,7 @@ class Audit(unittest.TestCase):
         self.assertIn("dashboard#btn-phantom-refresh", err)
 
         # 换为原型中真实存在的选择器后可通过（不改动原型文件，避免影响 ux-reviewer 指纹）
-        log_lines_ok = [f"{c['case_id']} | {c['actual']} | dashboard#btn-toggle-prd" for c in qa["cases"]]
+        log_lines_ok = [json.dumps(dict(json.loads(base.fixture_log(qa, c)), selector="dashboard#btn-toggle-prd"), ensure_ascii=False) for c in qa["cases"]]
         (demo_dir / "qa-real.log").write_text("\n".join(log_lines_ok) + "\n", encoding="utf-8")
         for c in qa["cases"]:
             c["evidence"] = "qa-real.log"

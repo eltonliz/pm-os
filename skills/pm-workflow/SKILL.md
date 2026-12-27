@@ -11,6 +11,11 @@ description: PM-OS 3.8 端到端全链路总控编排官：一句话想法自动
 
 > 核心原则：**在用户当前任意工作目录开箱即用。用确定性脚本（`domain_match` → `spec_lint` → `spec_to_prd` → `gen_attack_tests` → `render_prd`）替代靠人工和提示词祈祷的质量控制，仅在「Stage 0 访谈建档 + 3 个核心阶段拍板点」暂停请 PM 决策。**
 
+
+## 3.8.0 业务结果校验
+
+阶段推进时检查 test-cases.json 的 outcome_rule。高风险主流程、异常与并发须在同一业务对象上核对前后结果。按 pm-demo-qa/assets/outcome-guide.md 留证。模拟、待联调、失败分列，严格交接失败则回到对应环节。
+
 ## 0. 启动检查与出口门禁（所有 Stage 强制挂载）
 
 - **启动检查**：每进入一个 Stage，先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage <当前阶段> --brief`，把项目级 `P0/P1` 避坑红线作为本轮前置约束；若读不到也不得静默跳过，需说明原因。

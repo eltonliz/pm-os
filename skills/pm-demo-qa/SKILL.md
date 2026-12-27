@@ -9,6 +9,11 @@ description: 模拟人工 QA 测试官与逐 UC 交互式 Demo 验收：Playwrig
 
 > 核心铁律：**一行运行时真操作 > 一百条纸面打勾。绝不把控制台报错、按钮点不动、刷新丢数据的半成品丢给 PM 体验；先跑自动化预检 + 红队攻击套件清零低级 Bug，再引导 PM 逐条拍板。**
 
+
+## 3.8.0 业务结果校验
+
+先按 [业务结果实测](assets/outcome-guide.md) 采集 references、layout 与 outcome。普通日志和截图复用仅适用于无 outcome_rule 的非浏览器分支。高风险操作用结构化日志，走完同一对象跨角色主流程、拒绝、补偿和刷新读回，区分原型实测、模拟、待联调及失败。
+
 ## 1. Stage 1：AI 自动化预检与红队套件实测（PM 介入前必跑）
 
 0. **启动检查**：开工前先执行 `python3 <PM-OS插件根目录>/scripts/pitfall_engine.py --project-root . --stage qa --brief` 并读取 `docs/99-memory/MEMORY.md`（若存在），把历史高发缺陷列入本轮优先验证项。
@@ -59,7 +64,7 @@ description: 模拟人工 QA 测试官与逐 UC 交互式 Demo 验收：Playwrig
 当期只保留一份 `docs/05-demo/Demo验收报告*.md`（单独一行写「交接结论：待确认 / 未通过 / 通过」），并通过 `build_handoff.py "$SPEC" --workspace . --template demo`（单需求用 `--project-root .`；增量复用可追加 `--reuse-from <基线版本>`）生成 `docs/05-demo/acceptance.json`：
 
 1. **自动化浏览器场景（`type=browser`）**：将 Playwright 输出的 `test-results/*/browser.log` 复制到 `docs/05-demo/evidence/<case_id>.log`，保留 `method=browser` 与真实观测值。
-2. **其他必测分支**：无需为每条异常分支拆出 30+ 份零碎文件——可写入**单份统一 QA 执行日志**（如 `docs/05-demo/qa-run.log`，逐条记录完整 `case_id` 与实际观察值 `actual`），或**同一 `uc_id` 下多个分支共用该用例的真实截图/录屏**（不同 UC 间仍禁止拿同一张图敷衍）。**严禁虚构 DOM 选择器**：`qa-run.log` 中与 `case_id` 同行出现的 `<page>#<element_id>` 或 `#<element-id>` 必须真实存在于原型源码（`build_handoff.py` 自动拦截幻觉 ID）。
+2. **无 outcome_rule 的其他必测分支**：无需为每条异常分支拆出 30+ 份零碎文件——可写入**单份统一 QA 执行日志**（如 `docs/05-demo/qa-run.log`，逐条记录完整 `case_id` 与实际观察值 `actual`），或**同一 `uc_id` 下多个分支共用该用例的真实截图/录屏**（不同 UC 间仍禁止拿同一张图敷衍）。**严禁虚构 DOM 选择器**：`qa-run.log` 中与 `case_id` 同行出现的 `<page>#<element_id>` 或 `#<element-id>` 必须真实存在于原型源码（`build_handoff.py` 自动拦截幻觉 ID）。
 3. **UX 独立复评**：多代理在 `acceptance.json` 的 `members["ux-reviewer"]` 单点记录结论与复审状态（无需双写 `receipts/` 镜像）；单代理显式使用 `--mode single-agent`。原型、规格或报告变化后必须重测并更新 `acceptance.json`。
 
 ## v3.8.0 增量 Playwright QA 硬断言
