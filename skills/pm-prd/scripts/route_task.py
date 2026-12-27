@@ -61,14 +61,26 @@ def route(task, days=None):
     return "Standard", "范围或工作量未明确，先核对缺口"
 
 
+def recommend_stack(page_count: int) -> tuple[str, str]:
+    """按页面规模给出原型技术栈建议，防止超大型系统硬塞单文件 HTML。"""
+    if page_count > 5:
+        return "react", "页面规模 > 5 页，优先使用 --stack react 按页拆文件并通过 inline-dist.mjs 离线单文件打包"
+    return "html-singlefile", "页面规模 ≤ 5 页，适用零构建单文件 HTML"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task")
     parser.add_argument("--days", type=float, help="已知人日")
+    parser.add_argument("--pages", type=int, default=None, help="预估或已确认页面数量")
     parser.add_argument("--known", default="{}", help="本次访谈已确认的内容，JSON 对象")
     args = parser.parse_args()
     path, reason = route(args.task, args.days)
     result = {"route": path, "reason": reason}
+    if args.pages is not None and args.pages >= 0:
+        stack, stack_reason = recommend_stack(args.pages)
+        result["prototype_stack"] = stack
+        result["stack_reason"] = stack_reason
     if path == "Discover":
         try:
             result["questions"] = questions(json.loads(args.known))

@@ -1450,9 +1450,137 @@ def _uc_page_id(uc: Dict[str, Any]) -> str:
     return str(uc.get("ui_target") or "").strip().split("#", 1)[0].strip()
 
 
+def _build_drawer_replacements(spec: Dict[str, Any]) -> List[Tuple[re.Pattern[str], str]]:
+    """从当前 Spec 构造面向业务抽屉的纯中文替换表（仅用于 pageSpecs 展示文案）。"""
+    mapping: Dict[str, str] = {
+        "Append-Only": "仅追加不可篡改",
+        "localStorage": "本地缓存",
+        "req_qty": "需求数量",
+        "tenant_id": "租户",
+        "warehouse_id": "仓库",
+        "owner_id": "货主",
+        "in_transit_qty": "在途数量",
+        "shipped_qty": "已调出数量",
+        "received_qty": "已调入数量",
+        "qty_on_hand": "现有量",
+        "qty_allocated": "预占量",
+        "qty_frozen": "冻结量",
+        "qty_damaged": "不良品量",
+        "source_no": "来源单号",
+        "dim_key": "库存维度",
+        "received_by": "收货人",
+        "picked_by": "拣货人",
+        "counted_by": "盘点录入人",
+        "approved_by": "审批人",
+        "created_by": "创建人",
+    }
+    for ent in spec.get("entities") or []:
+        if not isinstance(ent, dict):
+            continue
+        eid = str(ent.get("id") or "").strip()
+        ename = str(ent.get("name") or "").strip()
+        if eid and ename and re.fullmatch(r"ENT_[A-Z0-9_]+", eid):
+            mapping[eid] = ename
+        for fld in ent.get("fields") or []:
+            if not isinstance(fld, dict):
+                continue
+            fname = str(fld.get("name") or "").strip()
+            flabel = str(fld.get("label") or "").strip()
+            if fname and flabel and len(fname) >= 4 and "_" in fname:
+                mapping.setdefault(fname, flabel)
+    for role in spec.get("roles") or []:
+        if not isinstance(role, dict):
+            continue
+        rid = str(role.get("id") or "").strip()
+        rname = str(role.get("name") or "").strip()
+        if rid and rname and re.fullmatch(r"ROLE_[A-Z0-9_]+", rid):
+            mapping[rid] = rname
+    for sm in spec.get("state_machines") or []:
+        if not isinstance(sm, dict):
+            continue
+        sid = str(sm.get("id") or "").strip()
+        sname = str(sm.get("name") or "").strip()
+        if sid and sname and re.fullmatch(r"SM_[A-Z0-9_]+", sid):
+            mapping[sid] = sname
+
+    pairs: List[Tuple[re.Pattern[str], str]] = [
+        (re.compile(r"\s*==\s*ctx\.[a-z_]+"), ""),
+        (re.compile(r"\bctx\.[a-z_]+\b"), "当前登录范围"),
+        (re.compile(r"\bWHERE\s+"), "满足条件："),
+        (re.compile(r"\bWHERE\b"), "满足条件"),
+        (re.compile(r"拍板点\s*[①②③]"), "需求范围确认"),
+    ]
+    for token, zh in sorted(mapping.items(), key=lambda kv: len(kv[0]), reverse=True):
+        pairs.append((re.compile(rf"(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])"), zh))
+    return pairs
+
+
+def _humanize_drawer_text(text: Any, replace_pairs: List[Tuple[re.Pattern[str], str]]) -> str:
+    s = str(text if text is not None else "")
+    if not s:
+        return s
+    for pat, repl in replace_pairs:
+        s = pat.sub(repl, s)
+    return s
+
+
+def _sanitize_page_spec_for_drawer(
+    page_spec: Dict[str, Any], replace_pairs: List[Tuple[re.Pattern[str], str]]
+) -> Dict[str, Any]:
+    """仅清洗抽屉展示文案字段，保留主键/ucId/parentPage/entryFrom 等结构键原样。"""
+    hz = lambda v: _humanize_drawer_text(v, replace_pairs)
+    out = dict(page_spec)
+    for k in ("summary", "defaultState"):
+        if k in out and out[k]:
+            out[k] = hz(out[k])
+    for k in ("bizRules", "rbac", "acList", "testCases"):
+        if isinstance(out.get(k), list):
+            out[k] = [hz(x) for x in out[k]]
+    if isinstance(out.get("fields"), list):
+        out["fields"] = [
+            {
+                **f,
+                **{fk: hz(f[fk]) for fk in ("label", "source", "rule") if fk in f and f[fk] is not None},
+            }
+            if isinstance(f, dict) else f
+            for f in out["fields"]
+        ]
+    if isinstance(out.get("actions"), list):
+        act_keys = ("btn", "trigger", "precondition", "result", "postcondition", "nextStep", "downstreamEffect", "interactionNotes", "errorDisplay", "solution")
+        out["actions"] = [
+            {
+                **a,
+                **{ak: hz(a[ak]) for ak in act_keys if ak in a and a[ak] is not None},
+            }
+            if isinstance(a, dict) else a
+            for a in out["actions"]
+        ]
+    if isinstance(out.get("exceptions"), list):
+        out["exceptions"] = [
+            {
+                **e,
+                **{ek: hz(e[ek]) for ek in ("scene", "display", "solution") if ek in e and e[ek] is not None},
+            }
+            if isinstance(e, dict) else e
+            for e in out["exceptions"]
+        ]
+    if isinstance(out.get("buttonMatrix"), list):
+        bm_keys = ("btn", "roles", "state", "tx_effect", "guard", "rollback")
+        out["buttonMatrix"] = [
+            {
+                **b,
+                **{bk: hz(b[bk]) for bk in bm_keys if bk in b and b[bk] is not None},
+            }
+            if isinstance(b, dict) else b
+            for b in out["buttonMatrix"]
+        ]
+    return out
+
+
 def build_generated_spec_payload(spec: Dict[str, Any], source_sha256: str = "") -> Dict[str, Any]:
     """构造 React TS 与单文件 HTML 共用的 Spec-IR 同源编译载荷。"""
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+    drawer_repls = _build_drawer_replacements(spec)
     accepted_risks = [
         {
             "id": str(r.get("id") or f"RISK-{idx:03d}"),
@@ -1472,7 +1600,9 @@ def build_generated_spec_payload(spec: Dict[str, Any], source_sha256: str = "") 
         if not isinstance(br, dict) or not br.get("id"):
             continue
         text = str(
-            br.get("formula_or_constraint")
+            br.get("business_summary")
+            or br.get("drawer_text")
+            or br.get("formula_or_constraint")
             or br.get("rule")
             or br.get("description")
             or br.get("summary")
@@ -1480,7 +1610,7 @@ def build_generated_spec_payload(spec: Dict[str, Any], source_sha256: str = "") 
             or ""
         ).strip()
         if text:
-            rule_text_by_id[str(br["id"])] = text
+            rule_text_by_id[str(br["id"])] = _humanize_drawer_text(text, drawer_repls)
     for grp in spec.get("page_ledger") or []:
         if not isinstance(grp, dict):
             continue
@@ -1654,6 +1784,10 @@ def build_generated_spec_payload(spec: Dict[str, Any], source_sha256: str = "") 
         for grp in (spec.get("page_ledger") or [])
         if isinstance(grp, dict)
     ]
+    page_specs_map = {
+        pid: _sanitize_page_spec_for_drawer(ps, drawer_repls)
+        for pid, ps in page_specs_map.items()
+    }
     return {
         "sourceSha256": source_sha256,
         "stateMachines": spec.get("state_machines") or [],
@@ -2057,6 +2191,19 @@ def main() -> int:
 
     if args.workspace and spec_path != snapshot:
         snapshot.write_bytes(raw_bytes)
+    biz_pages = [
+        pg.get("id")
+        for grp in (spec.get("page_ledger") or [])
+        if isinstance(grp, dict)
+        for pg in (grp.get("pages") or [])
+        if isinstance(pg, dict) and pg.get("id") and str(pg.get("id")) != "blueprint"
+    ]
+    if len(biz_pages) > 5:
+        print(
+            f"💡 页面规模建议：当前 Spec 共 {len(biz_pages)} 个业务页面（> 5 页），"
+            "Stage 4 原型请优先选用 --stack react（按页拆文件 + inline-dist.mjs 离线单文件打包），"
+            "避免单文件 HTML 膨胀。"
+        )
     return 0
 
 

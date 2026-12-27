@@ -59,7 +59,7 @@ description: 模拟人工 QA 测试官与逐 UC 交互式 Demo 验收：Playwrig
 当期只保留一份 `docs/05-demo/Demo验收报告*.md`（单独一行写「交接结论：待确认 / 未通过 / 通过」），并通过 `build_handoff.py "$SPEC" --workspace . --template demo`（单需求用 `--project-root .`；增量复用可追加 `--reuse-from <基线版本>`）生成 `docs/05-demo/acceptance.json`：
 
 1. **自动化浏览器场景（`type=browser`）**：将 Playwright 输出的 `test-results/*/browser.log` 复制到 `docs/05-demo/evidence/<case_id>.log`，保留 `method=browser` 与真实观测值。
-2. **其他必测分支**：无需为每条异常分支拆出 30+ 份零碎文件——可写入**单份统一 QA 执行日志**（如 `docs/05-demo/qa-run.log`，逐条记录完整 `case_id` 与实际观察值 `actual`），或**同一 `uc_id` 下多个分支共用该用例的真实截图/录屏**（不同 UC 间仍禁止拿同一张图敷衍）。
+2. **其他必测分支**：无需为每条异常分支拆出 30+ 份零碎文件——可写入**单份统一 QA 执行日志**（如 `docs/05-demo/qa-run.log`，逐条记录完整 `case_id` 与实际观察值 `actual`），或**同一 `uc_id` 下多个分支共用该用例的真实截图/录屏**（不同 UC 间仍禁止拿同一张图敷衍）。**严禁虚构 DOM 选择器**：`qa-run.log` 中与 `case_id` 同行出现的 `<page>#<element_id>` 或 `#<element-id>` 必须真实存在于原型源码（`build_handoff.py` 自动拦截幻觉 ID）。
 3. **UX 独立复评**：多代理在 `acceptance.json` 的 `members["ux-reviewer"]` 单点记录结论与复审状态（无需双写 `receipts/` 镜像）；单代理显式使用 `--mode single-agent`。原型、规格或报告变化后必须重测并更新 `acceptance.json`。
 
 ## v3.8.0 增量 Playwright QA 硬断言
@@ -68,3 +68,5 @@ description: 模拟人工 QA 测试官与逐 UC 交互式 Demo 验收：Playwrig
 2. **DOM 溢出检测**：在 `1440×900` 视口实测 `.prd-body`、`.l3-tabs`、多列看板等容器，断言无意外裁切（`scrollWidth <= clientWidth + 1`、`scrollHeight <= clientHeight + 1`）。
 3. **四级上下文与跨模块闭环实测**：实测切换三级 Tab / 打开居中 Modal 时右侧「需求注释」同步切换且不遮挡；实测审批多级流转、驳回重提、反向阻断与触达频控。
 4. **7 张 SVG 完整性抽检**：逐张确认 `DIAG-00 ~ DIAG-06` 加载成功、中文清晰、`DIAG-01` 标题无截断、`DIAG-03` 首角色正确、`DIAG-06` 覆盖全部核心状态机且无严重压边。
+5. **反假原型 4 项自适应健康探针（已内置于 `gen_attack_tests.py`）**：① 状态下拉选中当前可见胶囊状态后不得返回 0 条数据；② 表格横向溢出容器不得使用 `overflow-x: hidden` 截断；③ 切页后不得残留红色错误 Toast；④ 多角色切换后点击驾驶舱可见待办/KPI 不得弹出「无权访问」。
+6. **离线 CSS 类完整性**：单文件 HTML 原型通过 `spec_lint.py` 的 `PROTO-CSS-01` 检查，不得引用未在 `<style>` 中定义的样式类。

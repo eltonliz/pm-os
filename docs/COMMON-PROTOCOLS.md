@@ -23,7 +23,7 @@
 
 - **`--mode multi-agent`（默认，Claude Code / Antigravity 原生支持）**：在 `review.json` / `acceptance.json` 中汇总 4 常驻 + 2 按需独立只读评审员结论与问题复审状态，以及真实浏览器证据。
 - **`--mode single-agent`（Cursor / Windsurf / Codex / Trae / CodeBuddy / WorkBuddy / Qoder）**：仍强验全部确定性工程门禁（Spec Lint 0 P0、PRD/HTML、OpenAPI、TS Guard、目录洁净、同源指纹、两份报告与逐项证据），不再因无 Subagent 隔离死锁，并在交接文档顶部显式标注 `single-agent` 自检模式。
-- **原型技术栈分水岭**：≤ 5 页轻量原型默认零构建单文件 HTML（`prototype-shell.html` / `mobile-shell.html`，均已开启 `// PM_OS_INLINE_DIAGRAMS` 自动内联 7+ 张 SVG）；**> 5 页中大型 B 端原型优先选用 React 工程栈（按页面拆文件 + `inline-dist.mjs` 打包离线单文件）**，避免单文件膨胀至 200KB+ 导致编辑困难且使 `change_scope_guard.py` 文件级范围锁真正生效。
+- **原型技术栈分水岭**：≤ 5 页轻量原型默认零构建单文件 HTML（`prototype-shell.html` / `mobile-shell.html`，均已开启 `// PM_OS_INLINE_DIAGRAMS` 自动内联 7+ 张 SVG）；**> 5 页中大型 B 端原型优先选用 React 工程栈（按页面拆文件 + `inline-dist.mjs` 打包离线单文件）**，避免单文件膨胀至 200KB+ 导致编辑困难且使 `change_scope_guard.py` 文件级范围锁真正生效；**> 15 页 B 端硬塞单文件 HTML 将触发 `PROTO-STACK-01` P0 拦截**（可通过 `route_task.py --pages N` 提前分流）。
 
 ## 4. 可选外部视觉增强解耦
 

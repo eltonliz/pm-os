@@ -190,5 +190,120 @@ class Audit(unittest.TestCase):
             record.write_text(json.dumps(qa), encoding="utf-8")
             self.cli(*args, code=1)
 
+    def test_qa_log_phantom_selector_blocked(self):
+        work, args, record, qa = self.prepare(base.ORDER)
+        demo_dir = record.parent
+        # 制造一个不存在的 DOM ID 选择器
+        log_lines = [f"{c['case_id']} | {c['actual']} | dashboard#btn-phantom-refresh" for c in qa["cases"]]
+        (demo_dir / "qa-phantom.log").write_text("\n".join(log_lines) + "\n", encoding="utf-8")
+        for c in qa["cases"]:
+            c["evidence"] = "qa-phantom.log"
+        record.write_text(json.dumps(qa), encoding="utf-8")
+        err = self.cli(*args, code=1)
+        self.assertIn("原型中不存在的元素", err)
+        self.assertIn("dashboard#btn-phantom-refresh", err)
+
+        # 换为原型中真实存在的选择器后可通过（不改动原型文件，避免影响 ux-reviewer 指纹）
+        log_lines_ok = [f"{c['case_id']} | {c['actual']} | dashboard#btn-toggle-prd" for c in qa["cases"]]
+        (demo_dir / "qa-real.log").write_text("\n".join(log_lines_ok) + "\n", encoding="utf-8")
+        for c in qa["cases"]:
+            c["evidence"] = "qa-real.log"
+        record.write_text(json.dumps(qa), encoding="utf-8")
+        self.cli(*args)
+
+    def test_stack_threshold_and_route_pages(self):
+        import subprocess, sys
+        rt_script = base.ROOT / "skills/pm-prd/scripts/route_task.py"
+        r4 = json.loads(subprocess.check_output([sys.executable, str(rt_script), "做个管理台", "--pages", "4"], text=True))
+        self.assertEqual(r4["prototype_stack"], "html-singlefile")
+        r12 = json.loads(subprocess.check_output([sys.executable, str(rt_script), "做个管理台", "--pages", "12"], text=True))
+        self.assertEqual(r12["prototype_stack"], "react")
+
+        def make_spec(page_count: int, allow_large: bool = False):
+            meta = {"id": "SPEC-STK", "title": "栈分流", "tier": "lite", "estimated_days": 2}
+            if allow_large:
+                meta["allow_singlefile_large"] = True
+            return {
+                "meta": meta,
+                "roles": [{"id": "ROLE_A", "name": "操作员"}],
+                "entities": [{"id": "ENT_A", "name": "记录", "fields": [{"name": "id", "type": "string"}]}],
+                "business_rules": [{"id": "BR-1", "formula_or_constraint": "非空"}],
+                "page_ledger": [{"l1": "主模块", "l2": "子模块", "pages": [
+                    {"id": f"p{i}", "name": f"页{i}", "priority": "P1", "uc_refs": ["UC-1"] if i == 1 else []}
+                    for i in range(1, page_count + 1)
+                ]}],
+                "use_cases": [{"id": "UC-1", "priority": "P1", "role": "ROLE_A", "title": "查看", "ui_target": "p1#btn", "steps": ["点击"], "postconditions": ["展示"], "exceptions": [{"category": "data", "error_code": "E1", "scenario": "空", "user_message": "空", "handling": "提示"}]}],
+            }
+
+        proto_dir = self.root / "stk_proto"
+        proto_dir.mkdir(exist_ok=True)
+        (proto_dir / "index.html").write_text("<html><body><main>ok</main></body></html>", encoding="utf-8")
+
+        for count, allow, exp_sev in [(4, False, None), (8, False, "P1"), (20, False, "P0"), (20, True, "P1")]:
+            self.spec.write_text(base.dumps_yaml(make_spec(count, allow)))
+            rep = base.lint_spec(self.spec, proto_dir=proto_dir)
+            hits = [f for f in rep.findings if f["code"] == "PROTO-STACK-01"]
+            if exp_sev is None:
+                self.assertEqual(hits, [], f"{count} pages should not trigger PROTO-STACK-01")
+            else:
+                self.assertEqual(len(hits), 1, rep.findings)
+                self.assertEqual(hits[0]["severity"], exp_sev, hits)
+
+    def test_drawer_humanize_and_lang_gate(self):
+        import spec_to_prd
+        raw_spec = {
+            "meta": {"id": "SPEC-HZ", "title": "纯中文清洗", "version": "v1.0"},
+            "roles": [{"id": "ROLE_WH", "name": "仓管员"}],
+            "entities": [{"id": "ENT_INBOUND_ORDER", "name": "入库单", "fields": [{"name": "qty_on_hand", "label": "现有量"}]}],
+            "business_rules": [{
+                "id": "BR-1",
+                "formula_or_constraint": "执行条件更新 WHERE qty_on_hand >= req_qty，关联 ENT_INBOUND_ORDER 且 approved_by 不得等于 created_by，流水为 Append-Only",
+            }],
+            "page_ledger": [{"l1": "入库", "l2": "作业", "pages": [{"id": "inbound", "name": "入库单", "priority": "P0", "uc_refs": ["UC-1"]}]}],
+            "use_cases": [{"id": "UC-1", "priority": "P0", "role": "ROLE_WH", "title": "提交入库", "ui_target": "inbound#btn-ok", "rules": ["BR-1"], "postconditions": ["更新 ENT_INBOUND_ORDER"], "exceptions": []}],
+        }
+        payload = spec_to_prd.build_generated_spec_payload(raw_spec, "sha123456789")
+        blob = json.dumps(payload["pageSpecs"], ensure_ascii=False)
+        for bad_tok in ("WHERE", "qty_on_hand", "req_qty", "ENT_INBOUND_ORDER", "approved_by", "created_by", "Append-Only"):
+            self.assertNotIn(bad_tok, blob)
+
+        proto_dir = self.root / "hz_proto"
+        proto_dir.mkdir(exist_ok=True)
+        (proto_dir / "index.html").write_text(
+            "<html><body><main></main><script>const PRD_PAGE_SPECS = { inbound: { bizRules: ['WHERE qty_on_hand >= 0 and ENT_ORDER'] } };</script></body></html>",
+            encoding="utf-8",
+        )
+        self.spec.write_text(base.dumps_yaml(raw_spec))
+        rep = base.lint_spec(self.spec, proto_dir=proto_dir)
+        self.assertTrue(any(f["code"] == "PROTO-LANG-01" for f in rep.findings), rep.findings)
+
+    def test_offline_css_gate_and_attack_probes(self):
+        import sys
+        rt_dir = str(base.ROOT / "skills/pm-redteam/scripts")
+        if rt_dir not in sys.path:
+            sys.path.insert(0, rt_dir)
+        import spec_lint, gen_attack_tests
+        # 1. 官方两个壳模板与 showcase 原型必须 0 条缺失 CSS 类
+        for rel in (
+            "skills/pm-prototype/assets/html-starter/prototype-shell.html",
+            "skills/pm-prototype/assets/html-starter/mobile-shell.html",
+            "showcase/b2b-scrm/prototype.html",
+        ):
+            src = (base.ROOT / rel).read_text(encoding="utf-8")
+            self.assertEqual(spec_lint._scan_missing_offline_css_classes(src), [], f"{rel} missing CSS classes")
+
+        # 2. 缺失类必须被 PROTO-CSS-01 捕获
+        bad_html = '<html><head><style>.bg-white{background:#fff}</style></head><body><main class="bg-white text-indigo-800 border-indigo-600"></main></body></html>'
+        missing = spec_lint._scan_missing_offline_css_classes(bad_html)
+        self.assertIn("text-indigo-800", missing)
+        self.assertIn("border-indigo-600", missing)
+
+        # 3. gen_attack_tests 生成脚本包含 4 项自适应健康探针
+        pw = gen_attack_tests.generate_playwright_spec(base.loads_yaml(base.ORDER.read_text(encoding="utf-8")), "sha")
+        self.assertIn("全局反假原型与体验健康探针", pw)
+        self.assertIn("select[data-tbl-status]", pw)
+        self.assertIn("#hdr-role-select", pw)
+        self.assertIn(".bg-rose-700", pw)
+
 if __name__ == "__main__":
     unittest.main()

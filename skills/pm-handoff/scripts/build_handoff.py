@@ -170,6 +170,83 @@ def _text_proof(path: Path, cid: str, actual: str) -> bool:
         return False
 
 
+_HEX_COLOR_RE = re.compile(r"^[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3}(?:[0-9a-fA-F]{2})?)?$")
+_SPEC_BUNDLE_BLOCK_RE = re.compile(
+    r"//\s*PM_OS_SPEC_BUNDLE_START[\s\S]*?//\s*PM_OS_SPEC_BUNDLE_END",
+    re.MULTILINE,
+)
+_IGNORE_DOM_DIRS = {".git", "node_modules", "dist", "build", "coverage", "playwright-report", "tests"}
+
+
+def _collect_prototype_dom_ids(proto_dir: Path) -> Tuple[set[str], set[str], str]:
+    """收集原型手写源码中的真实 DOM ID 与动态前缀；自动剥离编译注入的 Spec 载荷防止自我污染。"""
+    static_ids: set[str] = set()
+    dynamic_prefixes: set[str] = set()
+    source_parts: List[str] = []
+    if not proto_dir.is_dir():
+        return static_ids, dynamic_prefixes, ""
+    for fp in sorted(proto_dir.rglob("*")):
+        if not fp.is_file() or fp.is_symlink():
+            continue
+        rel = fp.relative_to(proto_dir)
+        if any(part in _IGNORE_DOM_DIRS for part in rel.parts):
+            continue
+        if rel.as_posix() in {"src/spec-generated.ts", "spec-bundle.js"}:
+            continue
+        if fp.suffix.lower() not in {".html", ".js", ".jsx", ".ts", ".tsx", ".vue"}:
+            continue
+        try:
+            raw = fp.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        cleaned = _SPEC_BUNDLE_BLOCK_RE.sub("", raw) if fp.suffix.lower() == ".html" else raw
+        source_parts.append(cleaned)
+        for m in re.finditer(r"""\bid\s*=\s*["']([A-Za-z][A-Za-z0-9_-]{1,})["']""", cleaned):
+            static_ids.add(m.group(1))
+        for m in re.finditer(r"""\bid\s*=\s*["'`]([A-Za-z][A-Za-z0-9_-]*-)\$\{""", cleaned):
+            dynamic_prefixes.add(m.group(1))
+    return static_ids, dynamic_prefixes, "\n".join(source_parts)
+
+
+def _phantom_selectors_in_text(text: str, cid: str, proto_dir: Path) -> List[str]:
+    """校验 QA 日志中与指定 case_id 同行的 DOM 选择器是否真实存在于原型中。"""
+    if not proto_dir.is_dir() or not text:
+        return []
+    cid_re = re.compile(r"(?<![A-Za-z0-9_-])" + re.escape(cid) + r"(?![A-Za-z0-9_-])")
+    matched_lines = [ln for ln in text.splitlines() if cid_re.search(ln)]
+    if not matched_lines:
+        return []
+    candidates: List[Tuple[str, str]] = []
+    seen_disp: set[str] = set()
+    for ln in matched_lines:
+        for m in re.finditer(r"(?<![A-Za-z0-9_/-])([a-z][a-z0-9_-]*#([A-Za-z][A-Za-z0-9_-]{2,}))", ln):
+            full_ref, elem_id = m.group(1), m.group(2)
+            if full_ref not in seen_disp:
+                seen_disp.add(full_ref)
+                candidates.append((full_ref, elem_id))
+        for m in re.finditer(r"(?<![A-Za-z0-9_/-])#([a-z][a-z0-9]*-[a-z0-9_-]{2,})", ln):
+            elem_id = m.group(1)
+            full_ref = f"#{elem_id}"
+            if _HEX_COLOR_RE.fullmatch(elem_id):
+                continue
+            if full_ref not in seen_disp and not any(d.endswith(full_ref) for d in seen_disp):
+                seen_disp.add(full_ref)
+                candidates.append((full_ref, elem_id))
+    if not candidates:
+        return []
+    static_ids, dynamic_prefixes, hand_source = _collect_prototype_dom_ids(proto_dir)
+    phantoms: List[str] = []
+    for full_ref, elem_id in candidates:
+        if elem_id in static_ids:
+            continue
+        if any(elem_id.startswith(pref) for pref in dynamic_prefixes):
+            continue
+        if re.search(rf"""['"`]{re.escape(elem_id)}['"`]""", hand_source):
+            continue
+        phantoms.append(full_ref)
+    return phantoms
+
+
 def _browser_proof(root: Path, path: Path, case: dict, sha: str) -> bool:
     """逐项比对 Playwright 实际观测值，不接受通用截图替代已声明的自动断言。"""
     data = _read_json(path)
@@ -385,6 +462,14 @@ def _review_checks(root: Path, spec: Dict[str, Any], sha: str, stage: str, mode=
         elif (case.get("type") != "browser" and ev_sfx in (".log", ".txt")
               and not _text_proof(folder / evidence, cid, row["actual"])):
             reason = "文字证据需包含对应分支编号和实际结果"
+        elif (case.get("type") != "browser" and ev_sfx in (".log", ".txt")
+              and (root / "prototype").is_dir()
+              and (phantoms := _phantom_selectors_in_text(
+                  (folder / evidence).read_text(encoding="utf-8", errors="ignore"),
+                  cid,
+                  root / "prototype",
+              ))):
+            reason = f"文字证据引用了原型中不存在的元素（{', '.join(phantoms[:3])}），请基于真实界面重测"
         elif case.get("type") == "browser" and ev_resolved in seen_browser_files:
             reason = "与其他浏览器场景复用同一证据文件"
         elif (case.get("type") != "browser" and ev_sfx not in (".log", ".txt")

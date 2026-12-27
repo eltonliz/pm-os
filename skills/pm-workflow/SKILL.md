@@ -79,7 +79,7 @@ description: PM-OS 3.8 端到端全链路总控编排官：一句话想法自动
    - **★ 拍板点 ②**：请 PM 对 `P0` 漏洞逐条拍板 → 回写 `*.spec.yaml` 并重跑 `spec_lint.py` 冻结最终业务基线。按 pm-redteam 要求保存当期 `docs/03-redteam/review.json`。
 4. **Stage 4：双端分流工程化原型施工（Pass 1 骨架与业务闭环 → Pass 2 独立视觉精修）**（`pm-ux` + `ui-ux-pro-max` + `pm-prototype` → `docs/04-ux/`、`prototype/`）
    - **Step 1 优先激活 `ui-ux-pro-max`（可选增强）并冻结页面总账**：宿主已安装 `ui-ux-pro-max` 时读取/执行并落盘 Design Token（未安装则无缝回退内置 `ux-standards.yml` Design Token，绝不阻断流程）；基于 `meta.systems[].terminal` 自动分流 B 端桌面工作台 vs C 端移动端/小程序，冻结《页面总账》与四级上下文白底平铺纵滑 ①~⑥「需求注释」。
-   - **Step 2 搭建壳内外隔离全局框架**：B 端复用 `prototype-shell.html`，C 端复用 `mobile-shell.html`（手机壳内 100% 纯净业务界面；壳外顶栏平铺「功能树 / 流程图 / 需求注释」+「更多」，壳外左侧提供可折叠「功能树 / 页面地图」，点「流程图」在壳外全宽画布展示 7 类 SVG；C 端 `accepted_risks` 仅在壳外顶栏「更多 → 范围与边界」弹窗展示，绝不进入 392px 手机壳内）。
+   - **Step 2 搭建壳内外隔离全局框架**：先按 `route_task.py --pages <页面数>` 分流——`≤ 5 页` 轻量原型可选单文件 HTML（B 端 `prototype-shell.html` / C 端 `mobile-shell.html`），**`> 5 页` 中大型 B 端优先选用 `--stack react`（按页拆文件 + `inline-dist.mjs` 离线打包），`> 15 页` 硬塞单文件会触发 `PROTO-STACK-01` P0 阻断**。C 端手机壳内 100% 纯净业务界面；壳外顶栏平铺「功能树 / 流程图 / 需求注释」+「更多」，壳外左侧提供可折叠「功能树 / 页面地图」，点「流程图」在壳外全宽画布展示 7 类 SVG；C 端 `accepted_risks` 仅在壳外顶栏「更多 → 范围与边界」弹窗展示，绝不进入 392px 手机壳内。
    - **Step 3 Pass 1 按业务闭环分批出原型**：按业务域分批补齐基础资料、上下游承接与每页完整 CRUD，补齐 5+1 产品人话版「需求注释」（空项自动隐藏，零技术/过程黑话）。
    - **Step 4 Pass 2 独立视觉精修**：专门一轮只聚焦 Design Token（已安装 `ui-ux-pro-max` 时优先使用，否则使用内置 `ux-standards.yml`）、线性 SVG 图标、卡片层级、触控热区、窄屏防挤压与微交互打磨，不与复杂业务逻辑混在同一轮糊完。
    - *过关门禁*：通过反假原型红线与 `spec_lint.py --prototype-dir prototype/`（含 `PROTO-TREE-01`、`PROTO-FLOW-01`、`PROTO-LANG-01`）`P0` 覆盖率 `100%`。

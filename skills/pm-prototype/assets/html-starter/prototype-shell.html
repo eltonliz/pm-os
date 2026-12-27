@@ -1096,6 +1096,8 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       }
       if (pageDirtyGuard && !confirm('当前页面有未保存内容，确认切换页面吗？')) return;
       pageDirtyGuard = false;
+      const tb = document.getElementById('toast-container');
+      if (tb) tb.innerHTML = '';
       if (!state.openTabs.includes(pageId)) state.openTabs.push(pageId);
       state.activeTab = pageId;
       state.activeSubTab = null;
@@ -1361,12 +1363,18 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     function clearAllTblSelections() {
       Object.values(state.tableState || {}).forEach(ts => { if (ts && Array.isArray(ts.selected)) ts.selected = []; });
     }
-    document.getElementById('hdr-role-select').onchange = (e) => { state.currentRole = e.target.value; clearAllTblSelections(); render(); };
+    document.getElementById('hdr-role-select').onchange = (e) => {
+      state.currentRole = e.target.value;
+      clearAllTblSelections();
+      const tb = document.getElementById('toast-container');
+      if (tb) tb.innerHTML = '';
+      render();
+    };
     document.getElementById('hdr-scope-select').onchange = (e) => { state.currentScope = e.target.value; clearAllTblSelections(); render(); };
     document.getElementById('btn-todo-nav').onclick = () => {
       const pending = getScopedOrders().filter(o => o.status === 'pending').length;
-      if (pending > 0) showToast(`当前范围共有 ${pending} 条待审批单据`, 'info');
       navigateTo('todos');
+      if (pending > 0) showToast(`当前范围共有 ${pending} 条待审批单据`, 'info');
     };
     document.getElementById('btn-toggle-prd').onclick = () => { state.prdOpen = !state.prdOpen; render(); };
     document.getElementById('btn-close-prd').onclick = () => { state.prdOpen = false; render(); };

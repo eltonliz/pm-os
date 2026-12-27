@@ -1230,6 +1230,125 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> Tuple[L
     return triggered, triggered_reasons, waived_used
 
 
+_DRAWER_TECH_LEAK_RE = re.compile(
+    r"\bWHERE\b|\b(?:ENT|SM)_[A-Z][A-Z0-9_]{2,}\b|Append-Only|"
+    r"\b(?:qty|created|updated|approved|received|picked|counted|tenant|warehouse|owner|in_transit|shipped|req|external|open)_[a-z_]+\b"
+)
+_OFFLINE_TW_CLASS_RE = re.compile(
+    r"^(?:(?:sm|md|lg|xl|hover|focus|disabled):)?"
+    r"(?:bg|text|border|ring|grid-cols|col-span|gap|p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|"
+    r"w|h|min-w|max-w|max-h|rounded|shadow|space-y|space-x|flex|items|justify|font|leading|overflow|z)-[a-z0-9_/\[\].-]+$"
+)
+_DRAWER_SKIP_KEYS = {"id", "ucId", "parentPage", "entryFrom", "name", "type", "key", "errorCodes", "contextType"}
+
+
+def _iter_drawer_strings(obj: Any, key_name: str = "") -> List[str]:
+    out: List[str] = []
+    if key_name in _DRAWER_SKIP_KEYS:
+        return out
+    if isinstance(obj, str):
+        out.append(obj)
+    elif isinstance(obj, list):
+        for it in obj:
+            out.extend(_iter_drawer_strings(it, key_name))
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            out.extend(_iter_drawer_strings(v, str(k)))
+    return out
+
+
+def _scan_drawer_tech_leaks(html_source: str) -> List[str]:
+    """仅扫描抽屉规格块（window.__PM_OS_SPEC__.pageSpecs 与 PRD_PAGE_SPECS），避免误伤正常 JS 变量名。"""
+    hits: List[str] = []
+    seen: Set[str] = set()
+    # 1. JSON 形式的 window.__PM_OS_SPEC__
+    m_spec = re.search(
+        r"window\.__PM_OS_SPEC__\s*=\s*(\{[\s\S]*?\});\s*(?:\n[ \t]*//\s*PM_OS_SPEC_BUNDLE_END|</script>)",
+        html_source,
+    )
+    if m_spec:
+        try:
+            payload = json.loads(m_spec.group(1))
+            ps = payload.get("pageSpecs") if isinstance(payload, dict) else None
+            if isinstance(ps, dict):
+                for txt in _iter_drawer_strings(ps):
+                    for tok in _DRAWER_TECH_LEAK_RE.findall(txt):
+                        if tok not in seen:
+                            seen.add(tok)
+                            hits.append(tok)
+        except Exception:
+            pass
+    # 2. JS 对象字面量形式的 const PRD_PAGE_SPECS = { ... };（仅扫描字符串字面量，跳过 errorCodes/键名）
+    m_prd = re.search(r"\b(?:const|let|var)\s+PRD_PAGE_SPECS\s*=\s*\{", html_source)
+    if m_prd:
+        pos = m_prd.end() - 1
+        depth = 0
+        in_str: str | None = None
+        escaped = False
+        end_pos = len(html_source)
+        for i in range(pos, len(html_source)):
+            ch = html_source[i]
+            if in_str:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == in_str:
+                    in_str = None
+                continue
+            if ch in ("'", '"', "`"):
+                in_str = ch
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    end_pos = i + 1
+                    break
+        prd_block = html_source[pos:end_pos]
+        prd_block = re.sub(r"errorCodes\s*:\s*\[[\s\S]*?\]", " ", prd_block)
+        for sm in re.finditer(r"(['\"`])((?:\\.|(?!\1)[^\\]){2,500})\1", prd_block):
+            lit = sm.group(2)
+            for tok in _DRAWER_TECH_LEAK_RE.findall(lit):
+                if tok not in seen:
+                    seen.add(tok)
+                    hits.append(tok)
+    return hits
+
+
+def _scan_missing_offline_css_classes(html_source: str) -> List[str]:
+    """检测离线单文件 HTML（无外部 CSS/Tailwind CDN）中引用但未在 <style> 定义的工具类。"""
+    if re.search(r"<script[^>]+src=[\"']https?://[^\"']*tailwind", html_source, flags=re.I):
+        return []
+    if re.search(r"<link[^>]+rel=[\"']stylesheet[\"'][^>]+href=[\"']https?://", html_source, flags=re.I):
+        return []
+    styles = "\n".join(re.findall(r"<style[^>]*>([\s\S]*?)</style>", html_source, flags=re.I))
+    if not styles.strip():
+        return []
+    defined: Set[str] = {
+        re.sub(r"\\(.)", r"\1", m.group(1))
+        for m in re.finditer(r"\.((?:\\.|[a-zA-Z0-9_-])+)", styles)
+    }
+    stripped = re.sub(r"<style[^>]*>[\s\S]*?</style>", "", html_source, flags=re.I)
+    stripped = re.sub(r"data:image/svg\+xml;base64,[A-Za-z0-9+/=]+", "", stripped)
+    used: Set[str] = set()
+    for m in re.finditer(r'class="([^"]+)"', stripped):
+        raw_cls = m.group(1)
+        # 静态 token
+        for tok in raw_cls.split():
+            if "${" in tok or "?" in tok or ":" in tok and not re.match(r"^(?:sm|md|lg|xl|hover|focus|disabled):", tok):
+                continue
+            if _OFFLINE_TW_CLASS_RE.match(tok):
+                used.add(tok)
+        # 三元表达式内的引号字面量 token
+        for expr in re.findall(r"\$\{([^}]+)\}", raw_cls):
+            for lit in re.findall(r"['\"]([^'\"]+)['\"]", expr):
+                for tok in lit.split():
+                    if _OFFLINE_TW_CLASS_RE.match(tok):
+                        used.add(tok)
+    return sorted(c for c in used if c not in defined)
+
+
 def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: LintReport, spec_path: Path | None = None) -> Dict[str, Any]:
     p0_ucs = [str(u.get("id")) for u in (spec.get("use_cases") or []) if isinstance(u, dict) and str(u.get("priority", "")).upper() == "P0"]
     found_ucs: Set[str] = set()
@@ -1286,6 +1405,35 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
     })
 
     if (proto_dir / "index.html").exists() and not (proto_dir / "package.json").exists():
+        excluded_for_stack = {str(x).strip() for x in (meta_obj.get("excluded_standard_modules") or []) if str(x).strip()}
+        biz_page_count = sum(
+            1
+            for grp in (spec.get("page_ledger") or [])
+            if isinstance(grp, dict)
+            for pg in (grp.get("pages") or [])
+            if isinstance(pg, dict)
+            and pg.get("id")
+            and str(pg["id"]).strip() not in excluded_for_stack
+            and str(pg["id"]).strip() != "blueprint"
+        )
+        if not is_mobile_only and biz_page_count > 5:
+            allow_large = bool(meta_obj.get("allow_singlefile_large"))
+            if biz_page_count > 15 and not allow_large:
+                report.add(
+                    "PROTO-STACK-01",
+                    "P0",
+                    str(proto_dir / "index.html"),
+                    f"当前 Spec 含 {biz_page_count} 个业务页面（> 15 页），禁止硬塞进单文件 HTML",
+                    "请改用 --stack react（按页拆文件 + inline-dist.mjs 离线单文件打包）；确需单文件演示时在 meta.allow_singlefile_large 设为 true。",
+                )
+            else:
+                report.add(
+                    "PROTO-STACK-01",
+                    "P1",
+                    str(proto_dir / "index.html"),
+                    f"当前 Spec 含 {biz_page_count} 个业务页面（> 5 页），中大型 B 端原型建议优先选用 React 工程栈",
+                    "使用 --stack react（按页拆文件 + inline-dist.mjs 离线单文件打包）以防单文件膨胀并让文件级范围锁生效。",
+                )
         has_flow_entry = any(
             tok in joined_proto
             for tok in ("id: 'blueprint'", 'id: "blueprint"', "openFlowViewer", "blueprint-modal", "flow-modal", "流程图")
@@ -1331,14 +1479,24 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 for em in re.findall(r"\bERR_[A-Z0-9_]{3,}\b", lit):
                     if em not in err_leaks_html:
                         err_leaks_html.append(em)
-        if process_leaks_html or err_leaks_html:
-            leak_sample = (process_leaks_html + err_leaks_html)[:3]
+        drawer_tech_leaks = _scan_drawer_tech_leaks(html_source)
+        if process_leaks_html or err_leaks_html or drawer_tech_leaks:
+            leak_sample = (process_leaks_html + err_leaks_html + drawer_tech_leaks)[:5]
             report.add(
                 "PROTO-LANG-01",
                 "P1",
                 str(proto_dir / "index.html"),
-                f"原型界面或需求注释中泄露了工作流内部过程术语或英文错误码（如 {leak_sample}）",
-                "将内部过程话术改为客观的产品范围与边界说明；面向用户的提示改为纯中文人话与解决方案，错误码仅留 PRD 附录/OpenAPI。",
+                f"原型界面或需求注释中泄露了工作流内部过程术语、英文错误码或技术字段（如 {leak_sample}）",
+                "将内部过程话术改为客观的产品范围与边界说明；面向用户的提示与需求注释改为纯中文人话，SQL/表名/字段名仅留 PRD 附录/OpenAPI。",
+            )
+        missing_css = _scan_missing_offline_css_classes(html_source)
+        if missing_css:
+            report.add(
+                "PROTO-CSS-01",
+                "P1",
+                str(proto_dir / "index.html"),
+                f"离线单文件 HTML 使用了 {len(missing_css)} 个未在 <style> 定义的样式类：{', '.join(missing_css[:10])}",
+                "在内联 <style> 中补齐缺失的工具类定义，或改用已存在的 Design Token 样式类。",
             )
         from html.parser import HTMLParser
         # 使用支持 JS 字符串跳过与忽略内联脚本的解析器，防止字符串里的 "</script>" 误截断触发假 P0
