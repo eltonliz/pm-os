@@ -1289,37 +1289,65 @@ def _render_diag06_statemachine(spec: Dict[str, Any]) -> str:
         sms = [{"name": "业务单据生命周期", "states": [{"id": "草稿", "label": "草稿"}, {"id": "处理中", "label": "处理中"}, {"id": "已完成", "label": "已完成"}], "transitions": [{"from": "草稿", "to": "处理中", "trigger": "提交"}, {"from": "处理中", "to": "已完成", "trigger": "审核通过"}]}]
 
     all_sm_raw = [sm for sm in (spec.get("state_machines") or []) if isinstance(sm, dict)]
-    block_h = 304
-    max_st = max(len([st for st in (sm.get("states") or []) if isinstance(st, dict)][:8]) for sm in sms)
     nw_std, min_gap = 152, 114
+    max_st = max(len([st for st in (sm.get("states") or []) if isinstance(st, dict)][:8]) for sm in sms)
     width = max(1120, 120 + max_st * nw_std + max(0, max_st - 1) * min_gap)
-    height = 84 + len(sms) * (block_h + 18) + (26 if len(all_sm_raw) > len(sms) else 0) + 20
-    body: List[str] = []
+    nh = 64
 
-    for s_idx, sm in enumerate(sms):
-        by = 80 + s_idx * (block_h + 18)
-        sm_name = str(sm.get("name") or sm.get("id") or "核心状态机")
-        cross_trig = _clean_text(sm.get("cross_trigger") or "")
-        body.append(f'<rect x="20" y="{by}" width="{width - 40}" height="{block_h}" rx="12" fill="#ffffff" stroke="#cbd5e1" filter="url(#card-shadow)"/>')
-        body.append(f'<text x="36" y="{by + 28}" fill="#0f172a" font-size="13.5" font-weight="700">{_esc(sm_name, 48)}</text>')
-        if cross_trig:
-            body.append(f'<text x="{width - 36}" y="{by + 27}" text-anchor="end" fill="#4f46e5" font-size="10.5" font-weight="600">{_esc("联动：" + cross_trig, 56)}</text>')
-
+    # 预计算每张状态机卡片的动态高度（每条跨步/逆向折线独占独立通道，杜绝压字重叠）
+    layouts: List[Dict[str, Any]] = []
+    cur_y = 80
+    for sm in sms:
         all_states_raw = [st for st in (sm.get("states") or []) if isinstance(st, dict)]
         states = all_states_raw[:8]
         all_trs_raw = [tr for tr in (sm.get("transitions") or []) if isinstance(tr, dict)]
-        if len(all_states_raw) > len(states) or len(all_trs_raw) > 16:
-            body.append(f'<text x="36" y="{by + block_h - 10}" fill="#64748b" font-size="10">注：已展示前 {len(states)} 个状态与前 16 条流转，其余详见正文状态机明细表</text>')
+        trs = all_trs_raw[:16]
+        idx_map = {str(st.get("id")): i for i, st in enumerate(states)}
+        n_fwd_jump = 0
+        n_rev = 0
+        for tr in trs:
+            fr, to = str(tr.get("from") or ""), str(tr.get("to") or "")
+            if fr not in idx_map or to not in idx_map or fr == to:
+                continue
+            if idx_map[to] > idx_map[fr]:
+                if idx_map[to] - idx_map[fr] > 1:
+                    n_fwd_jump += 1
+            else:
+                n_rev += 1
+        top_pad = 58 + n_fwd_jump * 26
+        bot_pad = 44 + n_rev * 26
+        sm_h = max(260, top_pad + nh + bot_pad + (18 if (len(all_states_raw) > len(states) or len(all_trs_raw) > len(trs)) else 0))
+        layouts.append({"sm": sm, "by": cur_y, "h": sm_h, "top_pad": top_pad, "states": states, "all_states_raw": all_states_raw, "trs": trs, "all_trs_raw": all_trs_raw})
+        cur_y += sm_h + 22
+    height = cur_y + 18
+    body: List[str] = []
+
+    for lay in layouts:
+        sm = lay["sm"]
+        by = lay["by"]
+        sm_h = lay["h"]
+        sm_name = str(sm.get("name") or sm.get("id") or "核心状态机")
+        cross_trig = _clean_text(sm.get("cross_trigger") or "")
+        body.append(f'<rect x="20" y="{by}" width="{width - 40}" height="{sm_h}" rx="12" fill="#ffffff" stroke="#cbd5e1" filter="url(#card-shadow)"/>')
+        body.append(f'<text x="36" y="{by + 28}" fill="#0f172a" font-size="14" font-weight="700">{_esc(sm_name, 48)}</text>')
+        if cross_trig:
+            body.append(f'<text x="{width - 36}" y="{by + 27}" text-anchor="end" fill="#4f46e5" font-size="10.5" font-weight="600">{_esc("联动：" + cross_trig, 56)}</text>')
+
+        all_states_raw = lay["all_states_raw"]
+        states = lay["states"]
+        all_trs_raw = lay["all_trs_raw"]
+        if len(all_states_raw) > len(states) or len(all_trs_raw) > len(lay["trs"]):
+            body.append(f'<text x="36" y="{by + sm_h - 10}" fill="#64748b" font-size="10">注：已展示前 {len(states)} 个状态与前 16 条流转，其余详见正文状态机明细表</text>')
         if not states:
             continue
         lbl_map = {str(st.get("id")): str(st.get("label") or st.get("id")) for st in states}
-        nw, nh = nw_std, 64
+        nw = nw_std
         gap = max(min_gap, (width - 120 - len(states) * nw) // max(1, len(states) - 1)) if len(states) > 1 else min_gap
         row_total = len(states) * nw + max(0, len(states) - 1) * gap
         start_x = (width - row_total) // 2
 
         pos: Dict[str, Tuple[int, int]] = {}
-        sy = by + 114
+        sy = by + lay["top_pad"]
         for idx, st in enumerate(states):
             sid = str(st.get("id"))
             sx = start_x + idx * (nw + gap)
@@ -1328,12 +1356,12 @@ def _render_diag06_statemachine(spec: Dict[str, Any]) -> str:
             fill = "#eff6ff" if stype == "initial" else ("#f0fdf4" if stype == "terminal" else "#ffffff")
             stroke = "#2563eb" if stype == "initial" else ("#16a34a" if stype == "terminal" else "#64748b")
             body.append(f'<rect x="{sx}" y="{sy}" width="{nw}" height="{nh}" rx="28" fill="{fill}" stroke="{stroke}" stroke-width="1.6"/>')
-            body.append(_render_multiline_text(sx + nw / 2, sy + nh / 2, _wrap_lines(lbl_map[sid], 18, 3), fill="#0f172a", font_size=10.8, font_weight="600", line_height=14))
+            body.append(_render_multiline_text(sx + nw / 2, sy + nh / 2, _wrap_lines(lbl_map[sid], 18, 3), fill="#0f172a", font_size=11.5, font_weight="600", line_height=15))
 
         rev_y_offset = 0
         fwd_jump_offset = 0
         adj_idx = 0
-        for tr in (sm.get("transitions") or [])[:16]:
+        for tr in lay["trs"]:
             if not isinstance(tr, dict):
                 continue
             fr, to = str(tr.get("from") or ""), str(tr.get("to") or "")
@@ -1353,7 +1381,7 @@ def _render_diag06_statemachine(spec: Dict[str, Any]) -> str:
                     adj_idx += 1
                     body.append(_render_label_pill((x1 + nw + x2) / 2, y1 + nh / 2 + pill_dy, trig, "#2563eb"))
                 else:
-                    arc_y = max(by + 48, sy - 22 - (fwd_jump_offset % 3) * 18)
+                    arc_y = sy - 26 - fwd_jump_offset * 26
                     fwd_jump_offset += 1
                     body.append(
                         f'<path d="M {x1 + nw // 2} {y1} L {x1 + nw // 2} {arc_y} L {x2 + nw // 2} {arc_y} L {x2 + nw // 2} {y2 - 2}" '
@@ -1361,7 +1389,7 @@ def _render_diag06_statemachine(spec: Dict[str, Any]) -> str:
                     )
                     body.append(_render_label_pill((x1 + x2 + nw) / 2, arc_y, trig, "#2563eb"))
             else:
-                arc_y = min(by + block_h - 24, sy + nh + 24 + (rev_y_offset % 4) * 19)
+                arc_y = sy + nh + 26 + rev_y_offset * 26
                 rev_y_offset += 1
                 body.append(
                     f'<path d="M {x1 + nw // 2} {y1 + nh} L {x1 + nw // 2} {arc_y} L {x2 + nw // 2} {arc_y} L {x2 + nw // 2} {y2 + nh + 2}" '

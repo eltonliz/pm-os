@@ -305,5 +305,149 @@ class Audit(unittest.TestCase):
         self.assertIn("#hdr-role-select", pw)
         self.assertIn(".bg-rose-700", pw)
 
+    def test_openapi_append_only_actions_and_error_enum(self):
+        import spec_to_prd
+        sp = {
+            "meta": {"id": "SPEC-OA", "title": "契约升级", "version": "v1.0"},
+            "entities": [
+                {"id": "ENT_AUDIT_LOG", "name": "审计日志", "fields": [{"name": "audit_id", "type": "string", "required": True}]},
+                {"id": "ENT_STOCK_LEDGER", "name": "库存台账", "fields": [{"name": "ledger_no", "type": "string"}]},
+                {"id": "ENT_CUSTOM_LOG", "name": "只读记录", "append_only": True, "fields": [{"name": "id", "type": "string"}]},
+                {"id": "ENT_INVENTORY", "name": "库存", "fields": [{"name": "qty", "type": "int"}]},
+            ],
+            "api_actions": [
+                {"entity": "ENT_INVENTORY", "action": "freeze", "summary": "冻结库存"},
+            ],
+            "use_cases": [{
+                "id": "UC-1", "title": "冻结", "priority": "P0",
+                "exceptions": [{"category": "data", "error_code": "ERR_FREEZE_QTY", "scenario": "超限", "user_message": "超限", "handling": "拦截"}],
+            }],
+        }
+        oa = spec_to_prd.compile_openapi(sp, "sha123")
+        self.assertNotIn("post", oa["paths"]["/api/v1/audit-log"])
+        self.assertNotIn("post", oa["paths"]["/api/v1/stock-ledger"])
+        self.assertNotIn("post", oa["paths"]["/api/v1/custom-log"])
+        self.assertIn("post", oa["paths"]["/api/v1/inventory"])
+        self.assertIn("/api/v1/inventory/{id}/freeze", oa["paths"])
+        self.assertEqual(oa["components"]["schemas"]["ErrorResponse"]["properties"]["code"]["enum"], ["ERR_FREEZE_QTY"])
+
+    def test_handoff_money_fields_and_receipt_refs(self):
+        work, args, record, qa = self.prepare(base.ORDER)
+        # 删除 receipts 目录，模拟单点记录模式
+        import shutil
+        for d in (work / "docs/03-redteam/receipts", work / "docs/05-demo/receipts"):
+            if d.exists():
+                shutil.rmtree(d)
+        self.cli(*args)
+        ho = (work / "docs/06-handoff/研发交接说明.md").read_text(encoding="utf-8")
+        self.assertNotIn("/receipts/", ho)
+        self.assertIn("#members.arch-reviewer", ho)
+
+        # 验证 total_qty / balance_after 不被误判为金额字段
+        import sys
+        ho_dir = str(base.ROOT / "skills/pm-handoff/scripts")
+        if ho_dir not in sys.path:
+            sys.path.insert(0, ho_dir)
+        import build_handoff
+        sp = {
+            "meta": {"id": "SPEC-M", "title": "数量非金额", "version": "v1.0"},
+            "entities": [{"id": "ENT_X", "name": "库存单", "fields": [
+                {"name": "total_qty", "type": "int"},
+                {"name": "balance_after", "type": "int"},
+                {"name": "unit_cost_fen", "type": "bigint", "precision": "fen"},
+                {"name": "pay_amount", "type": "bigint"},
+            ]}],
+            "roles": [], "use_cases": [],
+        }
+        sp_path = self.root / "money.spec.yaml"
+        sp_path.write_text(base.dumps_yaml(sp), encoding="utf-8")
+        md, _ = build_handoff.build_handoff_markdown_with_status(sp, sp_path, self.root, mode="single-agent")
+        self.assertNotIn("total_qty:int", md)
+        self.assertNotIn("balance_after:int", md)
+        self.assertIn("unit_cost_fen:bigint(fen)", md)
+        self.assertIn("pay_amount:bigint", md)
+
+    def test_review_records_rejects_empty_message_id(self):
+        import sys
+        ho_dir = str(base.ROOT / "skills/pm-handoff/scripts")
+        if ho_dir not in sys.path:
+            sys.path.insert(0, ho_dir)
+        import review_records
+        work, args, _, _ = self.prepare(base.ORDER)
+        rt = work / "docs/03-redteam/review.json"
+        data = json.loads(rt.read_text(encoding="utf-8"))
+        data["members"]["arch-reviewer"]["message_id"] = ""
+        rt.write_text(json.dumps(data), encoding="utf-8")
+        rec_path = work / "docs/03-redteam/receipts/arch-reviewer.json"
+        if rec_path.exists():
+            rec_path.write_text(json.dumps(data["members"]["arch-reviewer"]), encoding="utf-8")
+        self.cli(*args, code=1)
+
+    def test_race_role_and_spec_lang_gates(self):
+        sp = {
+            "meta": {"id": "SPEC-RG", "title": "门禁", "tier": "deep", "out_of_scope": ["独立待办（拍板点 ① 排除）"]},
+            "roles": [{"id": "ROLE_ADMIN", "name": "管理员"}, {"id": "ROLE_ERP", "name": "ERP 外部系统"}],
+            "entities": [{"id": "ENT_INV", "name": "库存", "fields": [{"name": "id", "type": "string"}]}],
+            "business_rules": [{"id": "BR-1", "formula_or_constraint": "扣减库存不得为负"}],
+            "use_cases": [{
+                "id": "UC-1", "priority": "P0", "role": "ROLE_ADMIN", "title": "库存扣减",
+                "ui_target": "inv#btn", "steps": ["扣减"], "postconditions": ["完成"],
+                "exceptions": [{"category": "concurrency", "error_code": "E1", "scenario": "并发扣减超卖", "user_message": "重试", "handling": "原子锁"}],
+                "browser_checks": [
+                    {"id": "OK", "name": "正常", "steps": [["click", "#a"], ["expect", "#b", "ok"]]},
+                    {"id": "DENY", "name": "拒绝", "steps": [["click", "#a"], ["expect", "#b", "no"]]},
+                ],
+            }],
+        }
+        proto_dir = self.root / "rg_proto"
+        proto_dir.mkdir(exist_ok=True)
+        (proto_dir / "index.html").write_text(
+            "<html><body><main></main><script>const ROLES = [{ id: 'ROLE_ADMIN' }, { id: 'ROLE_GHOST' }];</script></body></html>",
+            encoding="utf-8",
+        )
+        self.spec.write_text(base.dumps_yaml(sp), encoding="utf-8")
+        codes = {f["code"] for f in base.lint_spec(self.spec, proto_dir=proto_dir).findings}
+        self.assertIn("WEB-RACE-01", codes)
+        self.assertIn("SPEC-LANG-01", codes)
+        self.assertIn("PROTO-ROLE-01", codes)
+
+    def test_diag06_distinct_channel_y_and_trae_cn_support(self):
+        import diagram_svg, re
+        sp = {
+            "meta": {"id": "SPEC-SM", "title": "状态机间距"},
+            "state_machines": [{
+                "id": "SM_TEST", "name": "多回退状态机",
+                "states": [
+                    {"id": "s1", "label": "S1", "type": "initial"},
+                    {"id": "s2", "label": "S2"},
+                    {"id": "s3", "label": "S3"},
+                    {"id": "s4", "label": "S4"},
+                    {"id": "s5", "label": "S5", "type": "terminal"},
+                ],
+                "transitions": [
+                    {"from": "s1", "to": "s2", "trigger": "t1"},
+                    {"from": "s1", "to": "s5", "trigger": "jump1"},
+                    {"from": "s2", "to": "s5", "trigger": "jump2"},
+                    {"from": "s1", "to": "s4", "trigger": "jump3"},
+                    {"from": "s2", "to": "s4", "trigger": "jump4"},
+                    {"from": "s5", "to": "s1", "trigger": "rev1"},
+                    {"from": "s4", "to": "s1", "trigger": "rev2"},
+                    {"from": "s3", "to": "s1", "trigger": "rev3"},
+                    {"from": "s5", "to": "s2", "trigger": "rev4"},
+                    {"from": "s4", "to": "s2", "trigger": "rev5"},
+                ],
+            }],
+        }
+        svg = diagram_svg._render_diag06_statemachine(sp)
+        arc_ys = [int(y) for y in re.findall(r'L \d+ (\d+) L \d+ \1', svg)]
+        self.assertEqual(len(arc_ys), 9)
+        self.assertEqual(len(arc_ys), len(set(arc_ys)), f"overlapping arc Y coords: {arc_ys}")
+
+        self.assertIn(".trae-cn/skills", (base.ROOT / "install.sh").read_text(encoding="utf-8"))
+        ps1_bytes = (base.ROOT / "install.ps1").read_bytes()
+        self.assertTrue(ps1_bytes.startswith(b"\xef\xbb\xbf"))
+        self.assertIn(".trae-cn", ps1_bytes.decode("utf-8-sig"))
+        self.assertIn(".trae-cn", (base.ROOT / "scripts/pm_os_update.py").read_text(encoding="utf-8"))
+
 if __name__ == "__main__":
     unittest.main()

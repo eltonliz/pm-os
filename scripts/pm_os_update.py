@@ -4,7 +4,7 @@ PM-OS 零依赖自更新与自动升级引擎（仅使用 Python 标准库）
 支持安全解压（防路径穿越/链接攻击）、可选发布 Tag 与 SHA256 校验、覆盖前自动备份及 --rollback 一键回滚：
   1. Antigravity 原生插件目录 (~/.gemini/config/plugins/pm-os)
   2. Claude Code Marketplace 目录与缓存 (~/.claude/plugins/marketplaces/pm-os-marketplace & ~/.claude/plugins/installed_plugins.json)
-  3. 跨平台 IDE 技能/命令/代理目录 (~/.agents/skills, ~/.claude/skills|commands|agents, ~/.cursor/skills, ~/.codex/skills, ~/.codeium/windsurf/skills, ~/.trae/skills, ~/.codebuddy/skills, ~/.workbuddy/skills, ~/.qoder/skills)
+  3. 跨平台 IDE 技能/命令/代理目录 (~/.agents/skills, ~/.claude/skills|commands|agents, ~/.cursor/skills, ~/.codex/skills, ~/.codeium/windsurf/skills, ~/.trae/skills, ~/.trae-cn/skills, ~/.codebuddy/skills, ~/.workbuddy/skills, ~/.qoder/skills)
 """
 from __future__ import annotations
 
@@ -83,6 +83,7 @@ def _ide_skill_dirs() -> List[Path]:
         home / ".cursor" / "skills",
         home / ".codeium" / "windsurf" / "skills",
         home / ".trae" / "skills",
+        home / ".trae-cn" / "skills",
         home / ".codebuddy" / "skills",
         home / ".workbuddy" / "skills",
         home / ".qoder" / "skills",

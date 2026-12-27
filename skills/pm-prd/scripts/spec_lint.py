@@ -1643,6 +1643,36 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 "在原型 MENU_TREE 与页面路由中补齐缺失页面，或将明确不做的页面移入 meta.excluded_standard_modules。",
             )
 
+    # PROTO-ROLE-01: 原型 ROLES 与 Spec roles 双向一致性校验（排除虚拟/外部系统角色）
+    m_roles = re.search(r"\b(?:const|let|var)\s+ROLES\s*=\s*\[([\s\S]*?)\];", joined_proto)
+    if m_roles and isinstance(spec.get("roles"), list):
+        proto_roles = set(re.findall(r"""id\s*:\s*['"](ROLE_[A-Za-z0-9_]+)['"]""", m_roles.group(1)))
+        spec_ui_roles = {
+            str(r.get("id")).strip()
+            for r in (spec.get("roles") or [])
+            if isinstance(r, dict) and r.get("id") and not _is_virtual_role(r)
+        }
+        spec_all_roles = {
+            str(r.get("id")).strip()
+            for r in (spec.get("roles") or [])
+            if isinstance(r, dict) and r.get("id")
+        }
+        extra_in_proto = sorted(proto_roles - spec_all_roles)
+        missing_in_proto = sorted(spec_ui_roles - proto_roles)
+        if proto_roles and (extra_in_proto or missing_in_proto):
+            parts = []
+            if extra_in_proto:
+                parts.append(f"原型新增未回写 Spec：{', '.join(extra_in_proto)}")
+            if missing_in_proto:
+                parts.append(f"Spec 声明未在原型实现：{', '.join(missing_in_proto)}")
+            report.add(
+                "PROTO-ROLE-01",
+                "P1",
+                str(proto_dir),
+                f"角色定义双向不一致（{'；'.join(parts)}）",
+                "请保持 prototype ROLES 与 spec.roles 同源一致，新增或删除角色后同步回写 Spec。",
+            )
+
     missing = [u for u in p0_ucs if u not in found_ucs]
     for m_uc in missing:
         report.add(
@@ -2299,6 +2329,59 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
     triggered, triggered_reasons, waived_used = check_domain_assertions(spec, report)
     check_business_closure(spec, report, triggered_domains=set(triggered))
     closure_waived_used = list(report.stats.get("waived_assertions") or [])
+
+    # WEB-RACE-01: Deep 档高危并发场景必须至少包含 1 条双页竞态 race 实测
+    meta_tier = str((spec.get("meta") or {}).get("tier") or "").strip().lower()
+    all_bcs = [
+        bc
+        for uc in (spec.get("use_cases") or [])
+        if isinstance(uc, dict)
+        for bc in (uc.get("browser_checks") or [])
+        if isinstance(bc, dict)
+    ]
+    has_high_risk_conc = any(
+        str(uc.get("priority") or "").upper() == "P0"
+        and str(ex.get("category") or "").lower() == "concurrency"
+        and any(k in f"{uc.get('title','')} {ex.get('scenario','')} {ex.get('handling','')}" for k in ("库存", "资金", "余额", "预占", "扣减", "超卖", "退款", "分账", "积分"))
+        for uc in (spec.get("use_cases") or [])
+        if isinstance(uc, dict)
+        for ex in (uc.get("exceptions") or [])
+        if isinstance(ex, dict)
+    )
+    if meta_tier == "deep" and len(all_bcs) >= 2 and has_high_risk_conc and not any(bc.get("race") for bc in all_bcs):
+        report.add(
+            "WEB-RACE-01",
+            "P1",
+            "use_cases[].browser_checks",
+            "Deep 档包含资金/库存高危并发异常，但全部自动化浏览器检查均未配置双页竞态（race）实测",
+            "至少为 1 条核心防超卖/防重扣/防重退用例补充 race 双页并发提交断言。",
+        )
+
+    # SPEC-LANG-01: 拦截 meta.out_of_scope 与 business_rules 中残留的工作流过程词
+    jargon_re = re.compile(r"拍板点\s*[①②③]|盲区扫描")
+    meta_oos = (spec.get("meta") or {}).get("out_of_scope") or []
+    for idx, oos_item in enumerate(meta_oos):
+        if jargon_re.search(str(oos_item or "")):
+            report.add(
+                "SPEC-LANG-01",
+                "P1",
+                f"meta.out_of_scope[{idx}]",
+                f"Out of Scope 条目包含工作流内部过程术语：{str(oos_item)[:40]}",
+                "改为客观的产品范围说明（如「需求评审显式排除」），不要向研发/客户暴露「拍板点 ①」。",
+            )
+            break
+    for idx, br_item in enumerate(spec.get("business_rules") or []):
+        if isinstance(br_item, dict):
+            br_txt = " ".join(str(br_item.get(k) or "") for k in ("rule", "formula_or_constraint", "description", "summary"))
+            if jargon_re.search(br_txt):
+                report.add(
+                    "SPEC-LANG-01",
+                    "P1",
+                    f"business_rules[{idx}]",
+                    f"业务规则包含工作流内部过程术语（id={br_item.get('id', '-')}）",
+                    "改为客观的产品规则描述，去除「拍板点 ①/盲区扫描」等过程词。",
+                )
+                break
 
     # 校验集中配置表（configs）与全站统计指标口径表（metrics_catalog）
     for idx, cfg in enumerate(spec.get("configs") or []):

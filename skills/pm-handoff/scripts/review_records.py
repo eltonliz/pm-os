@@ -100,11 +100,11 @@ def check_members(folder: Path, expected, result):
                     pass
             receipt_ok = (raw == item)
         mid = str(item.get("message_id") or "").strip() if isinstance(item, dict) else ""
-        mid_ok = (not mid) or (mid not in seen)
+        mid_ok = bool(mid) and (mid not in seen)
         ok = (isinstance(item, dict) and receipt_ok
               and all(item.get(k) == v for k, v in template.items() if k not in
                       ("summary", "message_id", "issues", "status"))
-              and item.get("status") == "passed" and _filled(item, ("summary", "version"))
+              and item.get("status") == "passed" and _filled(item, ("summary", "version", "message_id"))
               and mid_ok and issues_closed(item.get("issues")))
         if ok and mid:
             seen.add(mid)

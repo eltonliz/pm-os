@@ -1268,18 +1268,28 @@ def compile_markdown(
                     out.append(f"| {_md_cell(c.get('name', '-'))} | `{_md_cell(c.get('key', '-'))}` | `{_md_cell(c.get('value_type', '-'))}` |")
             out.append("")
 
-    return "\n".join(out)
+    return re.sub(r"拍板点\s*[①②③]", "需求评审确认", "\n".join(out))
 
 
 def compile_openapi(spec: Dict[str, Any], source_sha256: str = "") -> Dict[str, Any]:
     """编译 OpenAPI 3.0.3 接口契约草案，直接供后端研发、Swagger 与前端 Mock 共享。"""
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
+    error_codes = sorted({
+        str(ex.get("error_code")).strip()
+        for uc in (spec.get("use_cases") or [])
+        if isinstance(uc, dict)
+        for ex in (uc.get("exceptions") or [])
+        if isinstance(ex, dict) and str(ex.get("error_code") or "").strip()
+    })
+    code_prop: Dict[str, Any] = {"type": "string", "description": "业务错误码"}
+    if error_codes:
+        code_prop["enum"] = error_codes
     schemas: Dict[str, Any] = {
         "ErrorResponse": {
             "type": "object",
             "required": ["code", "message"],
             "properties": {
-                "code": {"type": "string", "description": "业务错误码"},
+                "code": code_prop,
                 "message": {"type": "string", "description": "面向用户的业务人话错误提示"},
             },
         }
@@ -1335,9 +1345,19 @@ def compile_openapi(spec: Dict[str, Any], source_sha256: str = "") -> Dict[str, 
             schema_obj["required"] = req
         if ent.get("idempotency_key"):
             schema_obj["x-idempotency-key"] = str(ent["idempotency_key"])
+        is_append_only = (
+            ent.get("read_only") is True
+            or ent.get("append_only") is True
+            or (
+                bool(re.search(r"(?:AUDIT_LOG|STOCK_LEDGER|LEDGER|EVENT_LOG)$", eid, re.I))
+                and ent.get("writable") is not True
+            )
+        )
+        if is_append_only:
+            schema_obj["x-append-only"] = True
         schemas[eid] = schema_obj
 
-        paths[f"/api/v1/{slug}"] = {
+        ent_ops: Dict[str, Any] = {
             "get": {
                 "summary": f"查询{ent.get('name', eid)}列表",
                 "operationId": f"list_{slug.replace('-', '_')}",
@@ -1357,7 +1377,9 @@ def compile_openapi(spec: Dict[str, Any], source_sha256: str = "") -> Dict[str, 
                     }
                 },
             },
-            "post": {
+        }
+        if not is_append_only:
+            ent_ops["post"] = {
                 "summary": f"创建{ent.get('name', eid)}",
                 "operationId": f"create_{slug.replace('-', '_')}",
                 "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}],
@@ -1370,8 +1392,8 @@ def compile_openapi(spec: Dict[str, Any], source_sha256: str = "") -> Dict[str, 
                     "400": {"description": "参数校验失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}},
                     "409": {"description": "幂等冲突或并发状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}},
                 },
-            },
-        }
+            }
+        paths[f"/api/v1/{slug}"] = ent_ops
 
     sms = [s for s in (spec.get("state_machines") or []) if isinstance(s, dict)]
     ent_sm_counts: Dict[str, int] = {}
@@ -1414,6 +1436,35 @@ def compile_openapi(spec: Dict[str, Any], source_sha256: str = "") -> Dict[str, 
                     },
                 }
             }
+
+    for act in spec.get("api_actions") or []:
+        if not isinstance(act, dict) or not act.get("action"):
+            continue
+        ent_id = str(act.get("entity") or "ENT_ITEM")
+        slug = _entity_slug(ent_id, seen_slugs)
+        action_name = re.sub(r"[^A-Za-z0-9_-]+", "-", str(act["action"])).strip("-").lower() or "action"
+        method = str(act.get("method") or "post").lower()
+        if method not in {"get", "post", "put", "patch", "delete"}:
+            method = "post"
+        path_key = str(act.get("path") or f"/api/v1/{slug}/{{id}}/{action_name}")
+        if not all(ord(c) < 128 for c in path_key):
+            path_key = f"/api/v1/{slug}/{{id}}/{hashlib.sha256(action_name.encode('utf-8')).hexdigest()[:8]}"
+        op_id = _uniq_op_id(f"action_{slug.replace('-', '_')}_{action_name.replace('-', '_')}")
+        op_obj: Dict[str, Any] = {
+            "summary": str(act.get("summary") or f"执行 {act.get('action')}"),
+            "operationId": op_id,
+            "parameters": [
+                {"name": "id", "in": "path", "required": True, "schema": {"type": "string"}},
+                {"$ref": "#/components/parameters/IdempotencyKey"},
+            ] if "{id}" in path_key else [{"$ref": "#/components/parameters/IdempotencyKey"}],
+            "responses": {
+                "200": {"description": "操作成功"},
+                "400": {"description": "参数校验失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}},
+                "403": {"description": "无权限操作（防 IDOR）", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}},
+                "409": {"description": "前置条件不满足或并发冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}},
+            },
+        }
+        paths.setdefault(path_key, {})[method] = op_obj
 
     info_obj: Dict[str, Any] = {
         "title": f"{meta.get('title', 'PM-OS')} API Contract",

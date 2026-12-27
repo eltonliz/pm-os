@@ -22,7 +22,8 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-MONEY_FIELD_RE = re.compile(r"(amount|price|fee|balance|cost|money|fen|yuan|pay|refund|total)", re.IGNORECASE)
+MONEY_FIELD_RE = re.compile(r"(amount|price|fee|cost|money|fen|yuan|pay|refund|amt)", re.IGNORECASE)
+_QTY_FIELD_RE = re.compile(r"(?:^|_)(?:qty|count|num|days|size|limit)$|^balance_after$", re.IGNORECASE)
 
 
 def _cell(val: Any) -> str:
@@ -770,7 +771,13 @@ def build_handoff_markdown_with_status(
         money_flds = [
             f"{f.get('name')}:{f.get('type')}({f.get('precision', '-')})"
             for f in (ent.get("fields") or [])
-            if isinstance(f, dict) and (f.get("precision") or MONEY_FIELD_RE.search(str(f.get("name", ""))))
+            if isinstance(f, dict) and (
+                f.get("precision")
+                or (
+                    MONEY_FIELD_RE.search(str(f.get("name", "")))
+                    and not _QTY_FIELD_RE.search(str(f.get("name", "")))
+                )
+            )
         ]
         rel_events = [
             e for e in events
@@ -872,7 +879,9 @@ def build_handoff_markdown_with_status(
             item = members.get(reviewer)
             if not isinstance(item, dict):
                 continue
-            lines.append(f"- {reviewer} · {_cell(item.get('summary'))} · {folder.name}/receipts/{reviewer}.json")
+            receipt_rel = f"{folder.name}/receipts/{reviewer}.json"
+            ref_loc = receipt_rel if (folder / "receipts" / f"{reviewer}.json").is_file() else f"{folder.name}/{filename}#members.{reviewer}"
+            lines.append(f"- {reviewer} · {_cell(item.get('summary'))} · {ref_loc}")
             issues = item.get("issues")
             for issue in issues if isinstance(issues, list) else []:
                 if isinstance(issue, dict):
