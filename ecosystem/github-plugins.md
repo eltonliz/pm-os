@@ -14,9 +14,9 @@ PM-OS 3.8 已经自带了**28 份实战行业领域知识库（覆盖 24 类活�
   npx skills add phuryn/pm-skills
   ```
 
-### `nextlevelbuilder/ui-ux-pro-max-skill`（设计智能引擎与多栈 UI/UX 规范）
+### `nextlevelbuilder/ui-ux-pro-max-skill`（设计智能引擎 · 可选增强，未安装自动回退）
 - **GitHub**：https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
-- **核心价值**：内置 80 套视觉风格、194 份行业配色与推理规则、74 组字体配对、141 条 UX 准则及 23 种技术栈指南，配合 `pm-ux` 与 `pm-prototype` 可显著拉高原型视觉上限。
+- **核心价值**：内置 80 套视觉风格、194 份行业配色与推理规则、74 组字体配对、141 条 UX 准则及 23 种技术栈指南，配合 `pm-ux` 与 `pm-prototype` 可显著拉高原型视觉上限。**未安装时自动回退内置 `ux-standards.yml` Design Token，不阻断 PM-OS 3.8 任何流程。**
 - **安装方式**：
   ```bash
   # Claude Code 插件市场
@@ -27,9 +27,9 @@ PM-OS 3.8 已经自带了**28 份实战行业领域知识库（覆盖 24 类活�
   npx skills add nextlevelbuilder/ui-ux-pro-max-skill
   ```
 
-### `cathrynlavery/diagram-design`（出版级单文件 HTML+SVG 架构图与流程图）
+### `cathrynlavery/diagram-design`（出版级单文件 HTML+SVG 架构图 · 可选增强，未安装自动回退）
 - **GitHub**：https://github.com/cathrynlavery/diagram-design
-- **核心价值**：支持 54 种编辑级图表类型，直接输出高清晰度单文件 HTML + SVG（告别简陋 Mermaid 草图），非常适合与 `pm-prd`、`pm-handoff` 联动输出汇报级架构图与状态流程图。
+- **核心价值**：支持 54 种编辑级图表类型，直接输出高清晰度单文件 HTML + SVG（告别简陋 Mermaid 草图），非常适合与 `pm-prd`、`pm-handoff` 联动输出汇报级架构图与状态流程图。**未安装时无缝回退内置 `diagram_svg.py` 确定性纯中文 SVG 引擎，不装也能跑完完整流水线。**
 - **安装方式**：
   ```bash
   # 跨平台 CLI（Claude Code / Cursor / Codex / Windsurf / Qoder 等）

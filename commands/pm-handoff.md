@@ -6,7 +6,7 @@ argument-hint: <PRD文件路径（留空则自动查找 docs/02-prd/ 下最新 P
 请激活并遵循 `pm-handoff` 技能：
 1. 确认目标需求和版本。仅导出 HTML 时，调用 `<PM-OS插件根目录>/skills/pm-handoff/scripts/render_prd.py` 渲染指定 PRD，不标记为已交接。
 2. 正式交接前执行目录洁净检查。只报告无关改动，不自动删除已有文件。Standard / Deep 先同源编译 Markdown、HTML、OpenAPI、原型与测试集，核对红队和 Demo 验收证据。
-3. 运行 `<PM-OS插件根目录>/skills/pm-handoff/scripts/build_handoff.py <spec> -o docs/06-handoff/研发交接说明-v1.0.md --strict`。Quick 改用 `--quick-prd <一页纸PRD.md>`，脚本先校验风险再渲染。非零退出时列明阻断项，不得使用上次交接结果。
+3. 运行 `<PM-OS插件根目录>/skills/pm-handoff/scripts/build_handoff.py <spec> -o docs/06-handoff/研发交接说明-v1.0.md --strict`。无独立子代理的轻量宿主可追加 `--mode single-agent` 分级交付（保留全部确定性门禁并显式标注单代理自检模式）。Quick 改用 `--quick-prd <一页纸PRD.md>`，脚本先校验风险再渲染。非零退出时列明阻断项，不得使用上次交接结果。
 4. 结合 `<PM-OS插件根目录>/skills/pm-handoff/assets/handoff-template.md` 补全技术评审级《研发与测试交接说明》（含后端唯一键/事务/精度/越权清单、前端四态与错误码清单、QA 回归重点、存量兼容与 1 分钟回滚及 Out of Scope）及防复发《项目复盘经验》；出口门禁前增量同步 `docs/99-memory/MEMORY.md`。
 
 目标文件：$ARGUMENTS

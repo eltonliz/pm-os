@@ -34,3 +34,8 @@
 
 - **动态分组流程图**：`business_flows` 非空时，HTML PRD 与原型蓝图页按**「业务场景流程（`FLOW-*` + `DIAG-00`）+ 结构与数据图（`DIAG-01..06`）」**动态分组展示，离线直显且经过 SVG XSS 安全净化。
 - **清爽白底四级上下文需求注释**：B 端（`prototype-shell.html`）、C 端（`mobile-shell.html`）与 React（`PrdDrawer.tsx`）统一采用白底文档头与平铺纵滑 `①~⑥` 排版，支持 `一级页 › 详情 › 子页签 › 弹窗` 面包屑上下文回跳；弹窗居中显示，与右侧注释并排不遮挡；业务界面与注释中严禁泄露英文技术 ID、变量名或字段键名（`queryRules` 映射为纯中文标签）。
+
+## 7. 双轨入口规范（15 个 Skills ↔ 13 个 Commands）
+
+- **Skills 为全平台主入口（15 个）**：原冗余 `skills/pm-run/` 已于 v3.8.0 合并至 `pm-workflow`；Antigravity / Cursor / Codex / Trae / CodeBuddy / WorkBuddy / Qoder 均统一通过自然语言或 15 个 Skill 名触发（含 `pm-workflow`、`pm-plan`、`pm-ux`）。
+- **Commands 为 Claude Code 原生快捷入口（13 个）**：`commands/pm-run.md` 保留作为 `/pm-run` 斜杠别名并直达 `pm-workflow`，其余 12 个 `/pm-*` 命令对应高频单点场景；`pm-plan` 与 `pm-ux` 暂无独立斜杠命令，通过自然语言或 Skill 名直接激活。

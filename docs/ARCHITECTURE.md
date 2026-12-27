@@ -22,8 +22,9 @@
 
 ```mermaid
 flowchart TD
-    User["产品经理自然语言 / 斜杠命令"] --> L1["Layer 1: Commands (13个快捷入口)<br/>/pm-run 总控 · /pm-learn 学习诊断 · /pm-launch 发布复盘 · /pm-pitfalls 避坑 · /pm-upgrade"]
-    L1 --> L3["Layer 3: Skills (15个工程级技能)<br/>Spec-IR 同源引擎 / 变更范围锁 / 多格式学习 / 发布与复盘 / 28行业库 / 单文件双栈原型套件"]
+    User["产品经理自然语言 / 斜杠命令"] --> L1["Layer 1: Commands (Claude Code 原生 13 命令)<br/>/pm-run (指向 pm-workflow) + 12 个单点快捷入口"]
+    User --> L3["Layer 3: Skills (全平台 15 个工程级技能 · pm-workflow 领衔)<br/>Spec-IR 同源引擎 / 变更范围锁 / 多格式学习 / 发布复盘 / 28行业库 / 双端原型底座"]
+    L1 --> L3
     L1 --> L2["Layer 2: Subagents (6个只读专家评审官: 4常驻+2按需)<br/>Breaker / Bypasser / Arch / UX + AI Eval / Compliance 隔离审查"]
     L3 --> L4["Layer 4: Hooks (三护栏与自动避坑同步)<br/>prd_guard.py (动态加载全局避坑) + memory_sync.py + update_check.py"]
     L3 --> L5["Layer 5: MCP (浏览器与文档外挂)<br/>Playwright MCP 真点击测原型 + Context7 MCP 查框架文档"]
@@ -54,9 +55,9 @@ flowchart TD
 4. `skills/pm-change/scripts/baseline_extract.py`：存量代码/OpenAPI/SQL/Prisma/TS/`data-uc` 自动提取为 `baseline.spec.yaml`。
 5. `skills/pm-change/scripts/spec_diff.py`：结构化 Spec Diff、自动定级与 OpenSpec Delta 生成。
 6. `skills/pm-redteam/scripts/gen_attack_tests.py`：基于 Spec 自动推导非法状态跳转对、幂等键与越权契约，先切换 `[data-nav-id]` 目标页再编译 Playwright 与 Pytest 攻击套件。
-7. `skills/pm-handoff/scripts/render_prd.py`：零依赖单文件交互式 HTML PRD 渲染器（目录/全文检索/Mermaid 深浅色渲染/打印 PDF）。
+7. `skills/pm-handoff/scripts/render_prd.py`：零依赖单文件交互式 HTML PRD 渲染器（目录/全文检索/纯中文 SVG 图库离线直显/SVG XSS 安全净化/深浅色与打印 PDF）。
 8. `skills/pm-handoff/scripts/build_handoff.py`：从 Spec-IR 自动核查交付物齐套性、`目录洁净`（拦截临时脚本与空 `backend/` 目录）并编译《研发与测试交接说明》。
-9. `scripts/pm_os_update.py`：零依赖 GitHub 版本比对与跨端自升级引擎（同步更新 Antigravity 插件、Claude Code Marketplace/Cache、`installed_plugins.json` 与 8 类 IDE Skills 目录）。
+9. `scripts/pm_os_update.py`：零依赖 GitHub 版本比对与跨端自升级引擎（同步更新 Antigravity 插件、Claude Code Marketplace/Cache、`installed_plugins.json` 与 8 类 IDE Skills 目录；自动清理旧 `pm-run`，且检测到 Antigravity 原生插件时默认跳过 `~/.agents/skills/` 双写去重，支持 `--force-agents`）。
 10. `scripts/pitfall_engine.py`：自动避坑指南引擎，管理全局 `~/.pm-os/pitfalls.yml` 与项目 `PITFALLS.yml`，支持去重强化、阶段摘要注入与动态正则/文本门禁扫描。
 11. `skills/pm-change/scripts/change_scope_guard.py` & `skills/pm-domain-learn/scripts/doc_ingest.py`：改前快照与白名单防误伤校验（含指定文件恢复与 Spec/PRD/TS 同源校验）；零依赖解析 Word/Excel/PPT/XMind/PDF 并生成 5 板块《资料学习与缺陷诊断报告》。
 
@@ -64,6 +65,7 @@ flowchart TD
 - 每次提交自动执行：`bash -n install.sh`、真实临时目录安装卸载验证、PowerShell AST 语法校验、全仓 YAML 严格解析（含无 PyYAML 零依赖测试）、JSON 清单与共享文件（含 `react-kit/` 全组件）SHA256 一致性校验、13 Commands + 6 只读 Agent + 15 Skills 引用完整性校验、文档版本/计数一致性校验（`VERSION`、`README.md`、`docs/ARCHITECTURE.md`、`docs/USER-GUIDE.md`），以及全部核心引擎与 3 个 Hooks 回归测试。
 - **每次发版升级同步清单**：改动功能或升级版本时，必须同步更新 `VERSION`、`plugin.json`、`.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`、`docs/ARCHITECTURE.md`、`docs/USER-GUIDE.md`、`README.md` 与 `.github/workflows/validate.yml`，推送后再同步更新本机插件与 IDE 目录。
 - 轻量宿主分级交付：Cursor / Windsurf / Codex / Trae / CodeBuddy / WorkBuddy / Qoder 等无 Subagent 隔离环境可使用 `build_handoff.py --strict --mode single-agent`，保留全部确定性门禁并在文档顶部显式标注单代理自检模式。详见 [`COMMON-PROTOCOLS.md`](./COMMON-PROTOCOLS.md)。
+- 跨平台辅助与展厅流水线：`hooks/run_hook.mjs` 提供跨平台 Node Python 启动器（防止 WindowsApps 空壳解释器与 TTY 阻塞）；`scripts/build_showcase.py` 同源编译 B2B SCRM 在线成品展厅，由 `.github/workflows/pages.yml` 自动部署至 GitHub Pages。
 
 ---
 

@@ -2,7 +2,7 @@
 
 ![Version](https://img.shields.io/badge/version-v3.8.0-2563EB)
 ![Python Deps](https://img.shields.io/badge/python%20deps-Zero%20Deps-10B981)
-![Platforms](https://img.shields.io/badge/platforms-Claude%20Code%20%C2%B7%20Antigravity%20%C2%B7%20Cursor%20%C2%B7%20Codex-0F172A)
+![Platforms](https://img.shields.io/badge/platforms-Claude%20Code%20%C2%B7%20Antigravity%20%C2%B7%20Cursor%20%C2%B7%20Codex%20%2B5-0F172A)
 ![License](https://img.shields.io/badge/license-MIT-64748B)
 
 给产品经理用的 **AI 工程级工作流插件**：先拉 **6 个独立只读评审专家** 帮你挑刺防漏坑，再同源产出 **交互式 HTML PRD + 多张纯中文 SVG 矢量流程图（7 类基础图 + 场景泳道图）+ 真可点的单文件原型 + 研发接口契约与测试**。零第三方 Python 依赖，支持 **Claude Code · Google Antigravity · Cursor · Windsurf · Trae · Codex · CodeBuddy · WorkBuddy · Qoder**。
@@ -90,7 +90,7 @@ npx skills add eltonliz/pm-os
 1. **Claude Code Marketplace 原生自动更新**：通过 `/plugin marketplace add eltonliz/pm-os` + `/plugin install pm-os` 安装后，可在 `/plugin` → **Marketplaces** → `pm-os-marketplace` 中打开 **Auto-update** 开关。作者递增 `VERSION` / `plugin.json` / `marketplace.json` 并推送 GitHub 后，Claude Code 启动时会自动拉取同步。
 2. **Antigravity / Cursor / Codex / Trae 一键与 24h 自动升级**：
    - 安装时加 `--auto-update` 参数：`curl -fsSL https://raw.githubusercontent.com/eltonliz/pm-os/main/install.sh | bash -s -- --auto-update`
-   - 或安装后输入 `/pm-upgrade --enable-auto`（会在 `~/.pm-os-update.json` 开启自动同步开关）。
+   - 或安装后在 Claude Code 输入 `/pm-upgrade --enable-auto`（Antigravity / Cursor / Codex 等工具直接说“开启 pm-os 自动升级”即可触发 `pm-upgrade` Skill，会在 `~/.pm-os-update.json` 开启自动同步开关）。
    - 开启后内置的 `hooks/update_check.py` 每隔 **24 小时** 静默对比一次 GitHub `VERSION`（2 秒超时，离线零卡顿），检测到新版即后台更新全部已安装插件与技能目录，下一对话生效；未开启时仅提醒一行，绝不擅自覆写用户文件。
 
 </details>
@@ -103,9 +103,9 @@ npx skills add eltonliz/pm-os
 
 | 层级 | 组件 | 核心职责 |
 | :--- | :--- | :--- |
-| **Layer 1 · Commands** | **13 个快捷命令** | `/pm-run` 端到端编排 + 12 个单点命令（覆盖脑暴、PRD、红队、原型、QA、变更、学习、避坑、交接、上线、记忆、升级） |
+| **Layer 1 · Commands** | **Claude Code 原生 13 个快捷命令** | `/pm-run`（指向 `pm-workflow` 全链路总控）+ 12 个单点斜杠命令；Antigravity / Codex / Cursor 等工具通过 15 个 Skills 与自然语言直接触发 |
 | **Layer 2 · Subagents** | **6 个独立只读评审官** | 4 常驻（`redteam-breaker` / `redteam-bypasser` / `arch-reviewer` / `ux-reviewer`）+ 2 按需（`ai-eval-reviewer` / `compliance-reviewer`），隔离上下文拒绝自写自审 |
-| **Layer 3 · Skills** | **15 个工程级 Skills** | Spec-IR 确定性编译（PRD / 场景化纯中文 SVG / OpenAPI / TS / 测试）、28 份行业库、45 条红线、变更范围锁与双端壳内外隔离原型底座 |
+| **Layer 3 · Skills** | **15 个工程级 Skills** | 以 `pm-workflow` 为全链路总控（原冗余 `skills/pm-run/` 已于 v3.8.0 合并收敛），内置 Spec-IR 确定性编译、28 份行业库、45 条红线、变更范围锁与双端壳内外隔离原型底座 |
 | **Layer 4 · Hooks** | **3 个自动化护栏** | `prd_guard.py` 写作质量拦截、`memory_sync.py` 跨会话自动记忆、`update_check.py` 24h 版本检查 |
 | **Layer 5 · MCP** | **Playwright + Context7** | 真浏览器自动化点击验收原型 + 实时检索最新技术文档 |
 
@@ -116,30 +116,34 @@ npx skills add eltonliz/pm-os
 ### 方式 A：一句话跑通全链路（推荐）
 打开任意空白文件夹或存量项目目录，输入：
 
-> **`/pm-run 帮我做一套电商会员积分与退款逆分账体系，走 Deep 档`**  
-> （不支持斜杠命令的 IDE 直接说人话即可自动激活 `pm-workflow`）
+> **Claude Code**：`/pm-run 帮我做一套电商会员积分与退款逆分账体系，走 Deep 档`  
+> **OpenAI Codex**：`$pm-workflow 帮我做一套电商会员积分与退款逆分账体系，走 Deep 档`  
+> **Antigravity / Cursor / Trae / WorkBuddy 等**：直接用中文说需求即可自动激活 `pm-workflow`（无需记命令）
 
 AI 会自动完成需求访谈、行业库防呆检索、Spec-IR 建模编译与原型验收，并只在 **3 个核心拍板点** 停下来请你决策：
 1. **拍板点 ①**：确认 `P0` 范围（VCU 最小闭环）、本期不做清单与核心方案分歧。
 2. **拍板点 ②**：Stage 3 红队评审漏洞拍板（回写 `*.spec.yaml` 重编产物）+ Stage 4.5 UX 体验评审。
 3. **拍板点 ③**：原型跑通冒烟与攻击测试后，逐条 `UC-xxx` 体验验收并导出交付包。
 
-### 方式 B：单点高频快捷入口
+### 方式 B：15 个核心 Skills 与命令全量速查
 
-| 命令 / 自然语言 | 核心能力 | 核心产物 |
-| :--- | :--- | :--- |
-| `/pm-brainstorm` / “帮我脑暴” | 按缺口提问选择题澄清 + 证据分级 OST + 4 视角对抗脑暴 | `docs/00-discover/` |
-| `/pm-prd` / “写份 PRD” | 检索 28 份行业库 + 区分普通/AI PRD + 编译 PRD / OpenAPI / TS / 测试 | `docs/02-prd/` |
-| `/pm-redteam` / “拉红队挑刺” | Stage 3 Spec & 契约红队 + Stage 4.5 UX 评审 + 生成攻击测试 | `docs/03-redteam/` |
-| `/pm-prototype` / “做成能点的原型” | 默认单文件 HTML / React+Tailwind，直连 `spec-generated.ts` 与纯中文需求注释 | `prototype/` |
-| `/pm-qa` / “模拟人工测试” | Playwright 真浏览器 6 项冒烟 + 探索性乱点剧本与截图留证 | `docs/05-demo/` |
-| `/pm-change` / “需求改了 / 报 Bug” | 变更裁判 + `change_scope_guard.py` 范围锁防误伤 + 同源重编 | `docs/99-changes/` |
-| `/pm-learn` / “学习这份文档” | 多格式（Word/Excel/PPT/XMind/MD/代码）解析与闭环诊断报告 | `docs/00-discover/` |
-| `/pm-pitfalls` / “避坑指南” | 查看/沉淀避坑红线（默认项目级 P1；确认后可升全局自动拦截） | `PITFALLS.yml` |
-| `/pm-handoff` / “导出 HTML PRD” | 交付完整性核验 + 单文件交互式 HTML PRD + 研发交接包 | `docs/06-handoff/` |
-| `/pm-launch` / “准备上线 / 复盘” | GTM 发布协同、过审红线、灰度观察、客服 SOP 与 7/14/30 天复盘 | `docs/07-launch/` |
-| `/pm-save` / “保存记忆” | 去重提炼常青主记忆 `MEMORY.md`（≤200 行）+ 当日工作日志 | `docs/99-memory/` |
-| `/pm-upgrade` / “升级 pm-os” | 检查远端新版、一键更新本机插件/Skills，或开启 24h 自动更新 | 本机插件目录 |
+| Skill（全平台） | Claude Code 命令 | 自然语言触发示例 | 核心能力 | 核心产物 |
+| :--- | :--- | :--- | :--- | :--- |
+| **`pm-workflow`** | `/pm-run` | “跑完整产品流程 / 从 0 到 1 做个产品” | 端到端全链路总控编排（Stage 0 访谈 + 6 阶段门禁） | 全套项目产物 |
+| `pm-discover` | `/pm-brainstorm` | “帮我脑暴 / 梳理想法” | 按缺口提问选择题澄清 + 证据分级 OST + 4 视角对抗脑暴 | `docs/00-discover/` |
+| `pm-plan` | — | “切个 MVP / 排优先级” | VCU 价值闭环切片 + RICE/MoSCoW 排序 + 迭代路线图 | `docs/01-plan/` |
+| `pm-prd` | `/pm-prd` | “写份 PRD / 做业务建模” | 检索 28 份行业库 + 普通/AI PRD + 编译 PRD/SVG/OpenAPI/TS | `docs/02-prd/` |
+| `pm-redteam` | `/pm-redteam` | “拉红队挑刺 / 审一下 PRD” | Stage 3 Spec & 契约红队 + Stage 4.5 UX 评审 + 攻击测试生成 | `docs/03-redteam/` |
+| `pm-ux` | — | “出交互方案 / 做 UX 规范” | C/B 端设计语言、信息架构、四态兜底与 UC-页面锚点映射 | `docs/04-ux/` |
+| `pm-prototype` | `/pm-prototype` | “做成能点的原型” | 默认单文件 HTML / React+Tailwind，直连白底四级上下文注释 | `prototype/` |
+| `pm-demo-qa` | `/pm-qa` | “模拟人工测试 / 验收原型” | Playwright 真浏览器 6 项冒烟 + 探索性乱点剧本与截图留证 | `docs/05-demo/` |
+| `pm-change` | `/pm-change` | “需求改了 / 报 Bug” | 变更裁判 + `change_scope_guard.py` 范围锁防误伤 + 同源重编 | `docs/99-changes/` |
+| `pm-domain-learn` | `/pm-learn` | “学习这份文档 / 沉淀知识库” | 多格式（Word/Excel/PPT/XMind/MD/代码）解析与闭环诊断报告 | `docs/00-discover/` |
+| `pm-pitfalls` | `/pm-pitfalls` | “避坑指南 / 记住这个坑” | 查看/沉淀避坑红线（默认项目级 P1；确认后可升全局拦截） | `PITFALLS.yml` |
+| `pm-handoff` | `/pm-handoff` | “导出 HTML PRD / 研发交接” | 交付完整性核验 + 单文件交互式 HTML PRD + 研发交接包 | `docs/06-handoff/` |
+| `pm-launch` | `/pm-launch` | “准备上线 / 上线复盘” | GTM 发布协同、过审红线、灰度观察、客服 SOP 与 7/14/30 天复盘 | `docs/07-launch/` |
+| `pm-memory` | `/pm-save` | “保存记忆 / 今天先到这” | 去重提炼常青主记忆 `MEMORY.md`（≤200 行）+ 当日工作日志 | `docs/99-memory/` |
+| `pm-upgrade` | `/pm-upgrade` | “升级 pm-os / 开启自动升级” | 检查远端新版、一键更新本机插件/Skills，或开启 24h 自动更新 | 本机插件目录 |
 
 ---
 
@@ -162,8 +166,8 @@ AI 会自动完成需求访谈、行业库防呆检索、Spec-IR 建模编译与
 
 ## 📚 完整文档
 
-- **[产品经理使用手册 (`docs/USER-GUIDE.md`)](./docs/USER-GUIDE.md)**：全平台安装、Quick/Lite/Standard/Deep/AI 实战对话模板、Spec-IR 流水线与 28 份行业库速查。
-- **[五层架构与团队扩展指南 (`docs/ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)**：Spec-IR 编译器架构、双端自动 Lint Hook 原理、CI 回归与二次定制手册。
+- **[产品经理使用手册 (`docs/USER-GUIDE.md`)](./docs/USER-GUIDE.md)**：全平台安装、15 个核心能力对照、Quick/Lite/Standard/Deep/AI 实战对话模板、增量验收与 28 份行业库速查。
+- **[五层架构与团队扩展指南 (`docs/ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)**：Spec-IR 编译器、15 Skills / 13 Commands 双轨架构、三 Hooks 与跨平台 Node 启动器、16 组共享镜像与二次扩展指南。
 - **[PM-OS 公共协议 (`docs/COMMON-PROTOCOLS.md`)](./docs/COMMON-PROTOCOLS.md)**：四档自适应分流、多需求工作区、单代理分级交付与白底四级上下文注释统一协议。
 - **[GitHub 互补开源插件与 MCP 清单 (`ecosystem/github-plugins.md`)](./ecosystem/github-plugins.md)**：如何叠加社区工具与 MCP。
 

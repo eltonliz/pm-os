@@ -1,6 +1,6 @@
 ---
 description: 启动 PM-OS 3.8 端到端全链路产品工作流：先以单选/多选题（每题自动带“其他”自由输入）深挖你的真实痛点与个性化需求，再串联「探索规划→Spec-IR建模与确定性编译→独立只读评审团→UX与原型→UX与原型体验评审→真浏览器QA验收→HTML交接包」。
-argument-hint: "<一句话描述你的产品想法或迭代需求> [--tier quick|standard|deep]"
+argument-hint: "<一句话描述你的产品想法或迭代需求> [--tier quick|lite|standard|deep]"
 ---
 
 请激活并遵循 `pm-workflow` 技能，作为 PM-OS 总控编排官严格按「Stage 0 个性化选择题访谈 + 六阶段门禁流水线」执行：
