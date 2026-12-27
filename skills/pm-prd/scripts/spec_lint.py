@@ -229,9 +229,21 @@ def check_schema_structure(spec: Dict[str, Any], report: LintReport) -> None:
             if not isinstance(flds, list):
                 report.add("SPEC-SCHEMA-06", "P0", f"entities.{eid}.fields", f"实体 '{eid}' 的 fields 必须为列表")
             else:
+                _valid_field_types = {
+                    "string", "str", "varchar", "char", "text", "int", "integer", "int32", "int64",
+                    "bigint", "smallint", "tinyint", "decimal", "numeric", "float", "double", "number",
+                    "bool", "boolean", "date", "datetime", "timestamp", "time", "enum", "json", "jsonb",
+                    "object", "array", "list", "map", "uuid", "bytes", "binary", "file", "url", "email", "phone",
+                }
                 for fidx, fld in enumerate(flds):
                     if not isinstance(fld, dict) or not isinstance(fld.get("name"), str) or not str(fld.get("name") or "").strip():
                         report.add("SPEC-SCHEMA-06", "P0", f"entities.{eid}.fields[{fidx}]", f"实体 '{eid}' 的字段项必须为含 name 的对象")
+                    else:
+                        raw_ftype = str(fld.get("type") or "").strip()
+                        if raw_ftype:
+                            base_ft = re.split(r"[\s(\[<]", raw_ftype, maxsplit=1)[0].strip().lower()
+                            if base_ft and base_ft not in _valid_field_types:
+                                report.add("SPEC-ENUM-01", "P0", f"entities.{eid}.fields.{fld['name']}.type", f"非法字段类型 '{raw_ftype}'（基础类型 '{base_ft}' 不在白名单内）")
 
     for idx, sm in enumerate(spec.get("state_machines") or []):
         if not isinstance(sm, dict):
@@ -249,6 +261,9 @@ def check_schema_structure(spec: Dict[str, Any], report: LintReport) -> None:
             continue
         if not isinstance(ev.get("id"), str) or not str(ev.get("id") or "").strip():
             report.add("SPEC-SCHEMA-08", "P0", f"events[{idx}].id", "事件缺少非空字符串 id")
+        edir = str(ev.get("direction") or "").strip()
+        if edir and edir not in ("forward", "reverse"):
+            report.add("SPEC-ENUM-05", "P0", f"events.{ev.get('id') or idx}.direction", f"非法事件方向 '{edir}'，仅允许 forward / reverse")
         erules = ev.get("rules")
         if erules is not None and (not isinstance(erules, list) or any(not isinstance(x, str) for x in erules)):
             report.add("SPEC-SCHEMA-08", "P0", f"events[{idx}].rules", "事件 rules 必须为规则 ID 字符串列表")
@@ -274,8 +289,18 @@ def check_schema_structure(spec: Dict[str, Any], report: LintReport) -> None:
     for idx, uc in enumerate(spec.get("use_cases") or []):
         if not isinstance(uc, dict):
             continue
+        uid = str(uc.get("id") or f"#{idx}")
         if not isinstance(uc.get("id"), str) or not str(uc.get("id") or "").strip():
             report.add("SPEC-SCHEMA-11", "P0", f"use_cases[{idx}].id", "用例缺少非空字符串 id")
+        prio = str(uc.get("priority") or "").strip()
+        if prio and prio not in ("P0", "P1", "P2", "P3"):
+            report.add("SPEC-ENUM-03", "P0", f"use_cases.{uid}.priority", f"非法优先级 '{prio}'，仅允许 P0/P1/P2/P3")
+        _valid_exc_cats = {"permission", "concurrency", "boundary", "data", "network", "state", "timeout", "security", "compliance", "business", "system"}
+        for eidx, ex in enumerate(uc.get("exceptions") or []):
+            if isinstance(ex, dict):
+                ecat = str(ex.get("category") or "").strip().lower()
+                if ecat and ecat not in _valid_exc_cats:
+                    report.add("SPEC-ENUM-04", "P0", f"use_cases.{uid}.exceptions[{eidx}].category", f"非法异常分类 '{ecat}'，请使用标准枚举")
         rrefs = uc.get("role_refs")
         if rrefs is not None and not isinstance(rrefs, list):
             report.add("SPEC-SCHEMA-11", "P0", f"use_cases[{idx}].role_refs", "用例 role_refs 必须为角色 ID 列表")
@@ -292,7 +317,7 @@ def check_schema_structure(spec: Dict[str, Any], report: LintReport) -> None:
             report.add("TIER-SCOPE-01", "P1", "meta", "人日或单点展示改动未确认，不能据此直接快速交接")
         if risk:
             report.add("TIER-RISK-01", "P0", "meta.tier", f"涉及{risk}，至少按 Standard 建模和复审")
-    if tier in ("standard", "deep"):
+    if tier in ("lite", "standard", "deep"):
         missing_core = [
             sec for sec in ("entities", "use_cases", "business_rules")
             if not isinstance(spec.get(sec), list) or len(spec.get(sec) or []) == 0
@@ -367,13 +392,17 @@ def check_placeholders_and_ids(spec: Dict[str, Any], report: LintReport) -> None
 
 def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
     entity_ids = {str(e.get("id")) for e in (spec.get("entities") or []) if isinstance(e, dict) and e.get("id")}
+    tier = str((spec.get("meta") or {}).get("tier") or "standard").strip().lower()
+    _valid_state_types = {"initial", "normal", "intermediate", "warning", "terminal"}
     for sm in spec.get("state_machines") or []:
         if not isinstance(sm, dict):
             continue
         sm_id = str(sm.get("id") or "SM_UNKNOWN")
         loc = f"state_machines.{sm_id}"
-        ent = sm.get("entity")
-        if ent and ent not in entity_ids:
+        ent = str(sm.get("entity") or "").strip()
+        if not ent and tier in ("standard", "deep"):
+            report.add("SM-ENTITY-01", "P0", loc, f"状态机 '{sm_id}' 缺少必填关联实体 entity", "显式绑定 entities 中已定义的实体 ID。")
+        elif ent and ent not in entity_ids:
             report.add("SM-REF-01", "P0", loc, f"状态机关联了未定义的实体：{ent}")
 
         states = sm.get("states") or []
@@ -385,6 +414,9 @@ def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
             if sid in state_map:
                 report.add("SM-DUP-01", "P0", f"{loc}.states.{sid}", f"状态机内存在重复的状态 ID：{sid}")
                 continue
+            stype = str(st.get("type") or "").strip()
+            if stype and stype not in _valid_state_types:
+                report.add("SPEC-ENUM-02", "P0", f"{loc}.states.{sid}.type", f"非法状态类型 '{stype}'，仅允许 initial/normal/intermediate/warning/terminal")
             state_map[sid] = st
 
         initial = str(sm.get("initial") or "")
@@ -519,9 +551,10 @@ def check_state_machines(spec: Dict[str, Any], report: LintReport) -> None:
 def _check_scope(spec: Dict[str, Any], pages: Set[str], report: LintReport) -> None:
     meta = spec["meta"]
     for key in ("requirements", "user_custom_features", "excluded_standard_modules"):
-        if key in meta and not isinstance(meta[key], list):
+        val = meta.get(key)
+        if key in meta and val is not None and not isinstance(val, list):
             report.add("REQ-FORMAT", "P0", f"meta.{key}", "必须使用列表")
-            return
+            continue
     ucs = {u["id"]: u for u in spec.get("use_cases") or [] if isinstance(u, dict) and isinstance(u.get("id"), str)}
     for algo in spec.get("algorithms") or []:
         if isinstance(algo, dict) and "uc_refs" in algo:
@@ -534,11 +567,11 @@ def _check_scope(spec: Dict[str, Any], pages: Set[str], report: LintReport) -> N
     for flow in spec.get("business_flows") or []:
         if isinstance(flow, dict):
             active.update(str(s.get("page") or "") for s in flow.get("steps") or [] if isinstance(s, dict))
-    for pid in meta.get("excluded_standard_modules", []):
+    for pid in (meta.get("excluded_standard_modules") or []):
         if str(pid).strip() and str(pid).strip() in active:
             report.add("SCOPE-CONFLICT", "P0", "meta.excluded_standard_modules", f"已排除页面 {pid} 仍在页面总账、用例或流程中，请确认范围")
     seen, titles = set(), set()
-    for i, req in enumerate(meta.get("requirements", [])):
+    for i, req in enumerate(meta.get("requirements") or []):
         loc = f"meta.requirements[{i}]"
         if not isinstance(req, dict) or not all(isinstance(req.get(k), str) and req[k].strip()
                                                 for k in ("id", "title", "source", "confirmed_by")):
@@ -615,13 +648,13 @@ def _check_paths(steps: List[dict], fid: str, report: LintReport) -> None:
 def check_referential_integrity(spec: Dict[str, Any], report: LintReport) -> None:
     raw_tier = str((spec.get("meta") or {}).get("tier") or "Standard")
     tier = raw_tier.lower()
-    if tier not in ("quick", "standard", "deep"):
+    if tier not in ("quick", "lite", "standard", "deep"):
         report.add(
             "META-TIER-01",
             "P0",
             "meta.tier",
-            f"meta.tier 值 '{raw_tier}' 不在合法枚举 Quick / Standard / Deep 内",
-            "请设置为 Quick、Standard 或 Deep。",
+            f"meta.tier 值 '{raw_tier}' 不在合法枚举 Quick / Lite / Standard / Deep 内",
+            "请设置为 Quick、Lite、Standard 或 Deep。",
         )
     role_ids = {str(r.get("id")) for r in (spec.get("roles") or []) if isinstance(r, dict) and r.get("id")}
     br_ids = {str(b.get("id")) for b in (spec.get("business_rules") or []) if isinstance(b, dict) and b.get("id")}
@@ -1091,7 +1124,7 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> Tuple[L
         elif ctype == "require_dual_role_review":
             roles = [r for r in (spec.get("roles") or []) if isinstance(r, dict)]
             has_sep = any(str(r.get("approval_separation") or "").strip() not in ("", "无", "-") for r in roles)
-            if len(roles) < 2 and not has_sep:
+            if len(roles) < 2 or not has_sep:
                 report.add(rid, sev, "roles", rule["description"], rule.get("fix_hint", ""))
 
         elif ctype == "require_gov_sla_pause_rule":
@@ -1101,13 +1134,23 @@ def check_domain_assertions(spec: Dict[str, Any], report: LintReport) -> Tuple[L
             ).lower()
             has_pause = any(k in sm_rules_text for k in ("暂停", "中止", "扣除时限", "不计入", "挂起计时"))
             roles = [r for r in (spec.get("roles") or []) if isinstance(r, dict)]
-            has_sep = len(roles) >= 2 or any(str(r.get("approval_separation") or "").strip() not in ("", "无", "-") for r in roles)
+            has_sep = len(roles) >= 3 or any(str(r.get("approval_separation") or "").strip() not in ("", "无", "-") for r in roles)
             if not has_pause or not has_sep:
                 report.add(rid, sev, "state_machines/business_rules/roles", rule["description"], rule.get("fix_hint", ""))
 
         elif ctype == "require_guardrail_terms":
             required_any = [str(k) for k in (rule.get("required_any") or []) if str(k).strip()]
-            if required_any and not any(_match_keyword(k, signal_text) for k in required_any):
+            def _hit_positive(kw: str) -> bool:
+                if not _match_keyword(kw, signal_text):
+                    return False
+                neg_pat = r"(?:不支持|不做|无需|暂不|不提供|禁止开启).{0,6}" + re.escape(kw.lower())
+                if re.search(neg_pat, signal_text.lower()):
+                    # 若仅在否定语境中出现，不算满足护栏口径
+                    pos_hits = len(re.findall(re.escape(kw.lower()), signal_text.lower()))
+                    neg_hits = len(re.findall(neg_pat, signal_text.lower()))
+                    return pos_hits > neg_hits
+                return True
+            if required_any and not any(_hit_positive(k) for k in required_any):
                 report.add(
                     rid,
                     sev,
@@ -1170,7 +1213,9 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
     meta_obj = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     systems_decl = [s for s in (meta_obj.get("systems") or []) if isinstance(s, dict)]
     terminals = {str(s.get("terminal") or "").upper() for s in systems_decl if s.get("terminal")}
-    is_mobile_only = bool(terminals) and terminals.issubset({"MINIPROGRAM", "H5", "APP", "MOBILE"})
+    is_mobile_only = bool(terminals) and terminals.issubset({
+        "MINIPROGRAM", "MINI_PROGRAM", "H5", "H5_MOBILE", "MOBILE_H5", "APP", "MOBILE", "IOS", "ANDROID",
+    })
 
     if (proto_dir / "index.html").exists() and not (proto_dir / "package.json").exists():
         has_flow_entry = any(
@@ -1228,7 +1273,7 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 "将内部过程话术改为客观的产品范围与边界说明；面向用户的提示改为纯中文人话与解决方案，错误码仅留 PRD 附录/OpenAPI。",
             )
         from html.parser import HTMLParser
-        html_only = re.sub(r"<script\b[^>]*>[\s\S]*?</script>", "", html_source, flags=re.I)
+        # 使用支持 JS 字符串跳过与忽略内联脚本的解析器，防止字符串里的 "</script>" 误截断触发假 P0
         class _TagGuard(HTMLParser):
             def __init__(self):
                 super().__init__()
@@ -1245,7 +1290,7 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                     else:
                         self.stack.pop()
         tg = _TagGuard()
-        tg.feed(html_only)
+        tg.feed(html_source)
         if tg.errors or tg.stack:
             report.add(
                 "PROTO-DOM-01",
@@ -1265,7 +1310,7 @@ def check_prototype_coverage(spec: Dict[str, Any], proto_dir: Path, report: Lint
                 "PROTO-PRD-01",
                 "P1",
                 str(proto_dir),
-                "React/Vue 工程原型缺少标杆级 5+1「需求注释」PrdDrawer（含前后置条件、异常方案、导出文档与权限矩阵）",
+                "React/Vue 工程原型缺少全量产品语言「需求注释」PrdDrawer（含前后置条件、异常方案、导出文档与权限矩阵）",
                 "复用 skills/pm-prototype/assets/react-kit/PrdDrawer.tsx 并补全每页 PAGE_SPECS。",
             )
         dist_html = proto_dir / "dist" / "index.html"
@@ -1502,14 +1547,18 @@ def check_business_closure(
 
     def add_closure(code: str, severity: str, location: str, message: str, hint: str = "") -> None:
         if code in waived_map:
-            entry = f"{code}({waived_map[code]})"
-            if entry not in waived_used_here:
-                waived_used_here.append(entry)
-            return
+            if severity == "P0" and code in ("FLOW-CLOSURE-01", "CLOSURE-03"):
+                report.add("WAIVER-02", "P0", location, f"结构性 P0 闭环规则 {code} 不可通过 waived_assertions 豁免", "请直接修复流程断链或实体冷启动闭环问题。")
+            else:
+                entry = f"{code}({waived_map[code]})"
+                if entry not in waived_used_here:
+                    waived_used_here.append(entry)
+                return
         report.add(code, severity, location, message, hint)
 
+    # Lite 档定位：无高风险轻敏捷迭代，business_flows 为可选（若显式声明则仍严格校验结构性闭环）
     if tier in ("standard", "deep") and not flows:
-        if "CLOSURE-05" not in waived_map and "FLOW-CLOSURE-01" not in waived_map:
+        if tier == "deep" or ("CLOSURE-05" not in waived_map and "FLOW-CLOSURE-01" not in waived_map):
             report.add(
                 "FLOW-CLOSURE-01",
                 "P0" if tier == "deep" else "P1",
@@ -1532,10 +1581,17 @@ def check_business_closure(
             continue
         step_ids = {str(s.get("id") or "").strip() for s in steps if str(s.get("id") or "").strip()}
         has_branch_or_exc = False
+        _valid_step_kinds = {"start", "action", "decision", "handoff", "exception", "end"}
         for s in steps:
             sid = str(s.get("id") or "?")
-            if str(s.get("kind") or "") in ("decision", "exception"):
+            skind = str(s.get("kind") or "").strip()
+            if skind and skind not in _valid_step_kinds:
+                report.add("SPEC-ENUM-06", "P0", f"business_flows/{fid}/{sid}.kind", f"非法流程节点类型 '{skind}'，仅允许 start/action/decision/handoff/exception/end")
+            if skind in ("decision", "exception"):
                 has_branch_or_exc = True
+            ret_to = str(s.get("return_to") or "").strip()
+            if ret_to and ret_to not in step_ids:
+                report.add("FLOW-CLOSURE-01", "P0", f"business_flows/{fid}/{sid}.return_to", f"流程节点 {sid} 的回退目标 '{ret_to}' 不存在")
             spage = str(s.get("page") or "").strip()
             if ledger_ids and spage and spage not in ledger_ids:
                 report.add(
@@ -2019,6 +2075,96 @@ def lint_spec(spec_path: Path, proto_dir: Path | None = None) -> LintReport:
                     f"metrics_catalog[{idx}]",
                     f"统计指标口径项缺少 name 或精确 formula（id={met.get('id', '-')}）",
                     "明确每个看板/报表指标的分子分母计算公式与统计粒度，防止口径争议。",
+                )
+
+    # v3.8 业务闭环与四级交互门禁（仅在声明对应结构或满足条件时触发，兼容旧 Spec）
+    role_ids = {str(r.get("id")) for r in (spec.get("roles") or []) if isinstance(r, dict) and r.get("id")}
+    page_ids = {
+        str(pg.get("id"))
+        for grp in (spec.get("page_ledger") or []) if isinstance(grp, dict)
+        for pg in (grp.get("pages") or []) if isinstance(pg, dict) and pg.get("id")
+    }
+    linkages = [lk for lk in (spec.get("cross_module_linkages") or []) if isinstance(lk, dict)]
+    for idx, lk in enumerate(linkages):
+        if not str(lk.get("trigger") or "").strip() or not (lk.get("page_reactions") or []):
+            report.add(
+                "SPEC-LINKAGE-01",
+                "P1",
+                f"cross_module_linkages[{idx}]",
+                f"跨模块联动条目缺少 trigger 或 page_reactions（id={lk.get('id', '-')}）",
+                "补齐触发动作、本页与跨页状态反应、下游解锁或反向阻断说明。",
+            )
+        elif not str(lk.get("downstream_unlock") or "").strip() and not str(lk.get("reverse_block") or "").strip():
+            report.add(
+                "SPEC-LINKAGE-01",
+                "P1",
+                f"cross_module_linkages[{idx}]",
+                f"跨模块联动条目缺少下游解锁或反向阻断说明（id={lk.get('id', '-')}）",
+                "明确「改 A 后解锁什么下游操作，或阻断什么逆向操作」，形成完整流程闭环。",
+            )
+
+    for grp in (spec.get("page_ledger") or []):
+        if not isinstance(grp, dict):
+            continue
+        for pg in (grp.get("pages") or []):
+            if not isinstance(pg, dict):
+                continue
+            for md in (pg.get("modals") or []):
+                if isinstance(md, dict) and not (md.get("fields") or []) and not (md.get("submit_linkage") or "").strip():
+                    report.add(
+                        "SPEC-MODAL-01",
+                        "P1",
+                        f"page_ledger.{pg.get('id')}.modals.{md.get('id', '?')}",
+                        f"弹窗「{md.get('name') or md.get('id')}」缺少表单字段校验(fields)与提交联动(submit_linkage)",
+                        "补全弹窗 fields（含必填与校验规则）和 submit_linkage，确保研发可直接开发。",
+                    )
+
+    meta_tier = str((spec.get("meta") or {}).get("tier") or "standard").lower()
+    if meta_tier == "deep" and linkages:
+        for sm in (spec.get("state_machines") or []):
+            if not isinstance(sm, dict) or sm.get("allow_terminal_reject"):
+                continue
+            sm_id = str(sm.get("id") or "")
+            if not any(k in sm_id.upper() for k in ("ORDER", "CONTRACT", "APPROVAL")):
+                continue
+            terms = {str(t) for t in (sm.get("terminals") or [])}
+            if terms & {"rejected", "returned"}:
+                has_resubmit = any(
+                    isinstance(tr, dict) and str(tr.get("from")) in {"rejected", "returned"}
+                    for tr in (sm.get("transitions") or [])
+                )
+                if not has_resubmit:
+                    report.add(
+                        "SPEC-TERMINAL-01",
+                        "P1",
+                        f"state_machines.{sm_id}",
+                        f"状态机 {sm_id} 将驳回/退回态设为终态且无修改重提边，易导致单据死锁",
+                        "取消 rejected/returned 终态并补充「修改后重新提交审批」回流边（确需终态请设 allow_terminal_reject: true）。",
+                    )
+
+    for idx, row in enumerate(spec.get("action_permission_matrix") or []):
+        if not isinstance(row, dict):
+            continue
+        pg_ref = str(row.get("page") or "")
+        if pg_ref and page_ids and pg_ref not in page_ids:
+            report.add(
+                "SPEC-RULE-DEAD-01",
+                "P1",
+                f"action_permission_matrix[{idx}]",
+                f"权限矩阵引用的页面 {pg_ref} 未在 page_ledger 中声明",
+                "核对页面 ID 与 page_ledger 保持一致。",
+            )
+        for rid in (row.get("allowed_roles") or []):
+            if str(rid) in role_ids or not role_ids:
+                continue
+            # 支持写中文角色名或 ROLE_ID，仅对明显是 ROLE_* 格式却不存在的报错
+            if str(rid).startswith("ROLE_"):
+                report.add(
+                    "SPEC-RULE-DEAD-01",
+                    "P1",
+                    f"action_permission_matrix[{idx}]",
+                    f"权限矩阵引用的角色 {rid} 未在 roles 中声明",
+                    "核对角色 ID 与 roles 定义保持一致。",
                 )
 
     # PROTO-DIAGRAM-01: 检查同目录 PRD 文档与 diagrams/*.svg 直显合规性

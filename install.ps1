@@ -1,4 +1,4 @@
-﻿# PM-OS 3.7 Windows 一键安装脚本（PowerShell）
+﻿# PM-OS 3.8 Windows 一键安装脚本（PowerShell）
 # 用法：
 #   irm https://raw.githubusercontent.com/eltonliz/pm-os/main/install.ps1 | iex
 #   .\install.ps1 [-All] [-DryRun] [-Uninstall]
@@ -7,6 +7,7 @@ param(
     [string]$Repo = $(if ($env:PM_OS_REPO) { $env:PM_OS_REPO } else { "eltonliz/pm-os" }),
     [string]$Branch = $(if ($env:PM_OS_BRANCH) { $env:PM_OS_BRANCH } else { "main" }),
     [switch]$All,
+    [switch]$ForceAgents,
     [switch]$AutoUpdate,
     [switch]$DryRun,
     [switch]$Uninstall
@@ -33,10 +34,12 @@ $PmOsSkills = @(
     "pm-prd",
     "pm-prototype",
     "pm-redteam",
-    "pm-run",
     "pm-upgrade",
     "pm-ux",
     "pm-workflow"
+)
+$PmOsLegacySkills = @(
+    "pm-run"
 )
 $PmOsCommands = @(
     "pm-brainstorm.md",
@@ -81,7 +84,7 @@ if ($Uninstall) {
             if ($DryRun) {
                 Write-Host "   [dry-run] 将清理 $($t.Label) ($($t.Path) 下的 PM-OS $($PmOsSkills.Count) 个技能)"
             } else {
-                foreach ($skillName in $PmOsSkills) {
+                foreach ($skillName in ($PmOsSkills + $PmOsLegacySkills)) {
                     $SkillDst = Join-Path $t.Path $skillName
                     if (Test-Path $SkillDst) {
                         Remove-Item -Path $SkillDst -Recurse -Force
@@ -91,7 +94,7 @@ if ($Uninstall) {
             }
         }
     }
-    $ExtraPaths = @((Join-Path (Join-Path $HOME ".agents") "pm-os-rules.md"))
+    $ExtraPaths = @((Join-Path (Join-Path $HOME ".agents") "pm-os-rules.md"), (Join-Path $HOME ".pm-os-update.json"))
     foreach ($cmdFile in $PmOsCommands) {
         $ExtraPaths += (Join-Path (Join-Path (Join-Path $HOME ".claude") "commands") $cmdFile)
     }
@@ -157,7 +160,7 @@ try {
     }
 
     $VerFile = Join-Path $SrcRoot "VERSION"
-    $PmOsVer = if (Test-Path $VerFile) { (Get-Content $VerFile -Raw).Trim() } else { "3.7" }
+    $PmOsVer = if (Test-Path $VerFile) { (Get-Content $VerFile -Raw).Trim() } else { "3.8" }
     Write-Host "`n🚀 正在安装 PM-OS $PmOsVer 跨端核心套件 ($($SkillDirs.Count) Skills；Claude Code 同步 Commands + Subagents)..."
     foreach ($t in $Targets) {
         $Parent = Split-Path -Parent $t.Path
@@ -165,11 +168,31 @@ try {
             Write-Host "   ⏭  跳过 $($t.Label)（未检测到 $Parent）"
             continue
         }
+        $NativeAgySkill = Join-Path (Join-Path (Join-Path (Join-Path (Join-Path (Join-Path (Join-Path $HOME ".gemini") "config") "plugins") "pm-os") "skills") "pm-prd") "SKILL.md"
+        $AgentsSkillsDir = Join-Path (Join-Path $HOME ".agents") "skills"
+        if (-not $All -and -not $ForceAgents -and $t.Path -eq $AgentsSkillsDir -and (Test-Path $NativeAgySkill)) {
+            if ($DryRun) {
+                Write-Host "   [dry-run] 检测到 Antigravity 原生插件，跳过双写 $($t.Path) 并清理重复 pm-* 副本"
+            } else {
+                if (Test-Path $t.Path) {
+                    foreach ($skillName in ($PmOsSkills + $PmOsLegacySkills)) {
+                        $Dup = Join-Path $t.Path $skillName
+                        if (Test-Path $Dup) { Remove-Item -Recurse -Force $Dup }
+                    }
+                }
+                Write-Host "   ⏭  已检测到 Antigravity 原生插件，跳过双写 $($t.Path) 并清理重复副本（如需强制双写请加 -ForceAgents）"
+            }
+            continue
+        }
         if ($DryRun) {
             Write-Host "   [dry-run] $($t.Label) -> $($t.Path) ($($SkillDirs.Count) skills)"
             continue
         }
         New-Item -ItemType Directory -Path $t.Path -Force | Out-Null
+        foreach ($legacy in $PmOsLegacySkills) {
+            $LegacyDst = Join-Path $t.Path $legacy
+            if (Test-Path $LegacyDst) { Remove-Item -Recurse -Force $LegacyDst }
+        }
         foreach ($sd in $SkillDirs) {
             $Dst = Join-Path $t.Path $sd.Name
             if (Test-Path $Dst) { Remove-Item -Recurse -Force $Dst }
@@ -249,12 +272,21 @@ try {
                 Copy-Item -Force $VersionSrc (Join-Path $UpdaterDir "VERSION")
             }
             if ($AutoUpdate) {
-                $Py = if (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" } elseif (Get-Command python -ErrorAction SilentlyContinue) { "python" } else { $null }
-                if ($Py) {
-                    & $Py (Join-Path $UpdaterDir "pm_os_update.py") --enable-auto
+                $PyCmd = $null
+                $PyArgs = @()
+                foreach ($cand in @(@("py", "-3"), @("python"), @("python3"))) {
+                    $cmdInfo = Get-Command $cand[0] -ErrorAction SilentlyContinue
+                    if ($cmdInfo -and ($cmdInfo.Source -notmatch "WindowsApps")) {
+                        $PyCmd = $cmdInfo.Source
+                        if ($cand.Count -gt 1) { $PyArgs = $cand[1..($cand.Count - 1)] }
+                        break
+                    }
+                }
+                if ($PyCmd) {
+                    & $PyCmd @PyArgs (Join-Path $UpdaterDir "pm_os_update.py") --enable-auto
                     if ($LASTEXITCODE -ne 0) { Write-Warning "自动更新策略写入失败（exit=$LASTEXITCODE），可稍后运行 pm_os_update.py --enable-auto 重试。" }
                 } else {
-                    Write-Warning "未找到 Python，无法写入自动更新策略。"
+                    Write-Warning "未找到有效 Python（已跳过 WindowsApps 空壳），无法写入自动更新策略。"
                 }
             }
             Write-Host "   ✅ 自更新器 -> $UpdaterDir"

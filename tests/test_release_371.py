@@ -28,7 +28,7 @@ class Release(unittest.TestCase):
         page.write_bytes((base.SKILLS / "pm-prototype/assets/html-starter/mobile-shell.html").read_bytes())
         self.build(base.ORDER)
         content = page.read_bytes()
-        self.assertEqual(content.count(b"data:image/svg+xml;base64,PHN2Zy"), 7)
+        self.assertGreaterEqual(content.count(b"data:image/svg+xml;base64,PHN2Zy"), 7)
         self.build(base.ORDER)
         self.assertEqual(content, page.read_bytes())
 

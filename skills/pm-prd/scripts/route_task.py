@@ -2,6 +2,12 @@
 import argparse
 import json
 import re
+import sys
+from pathlib import Path
+
+_SELF_DIR = str(Path(__file__).resolve().parent)
+if _SELF_DIR not in sys.path:
+    sys.path.insert(0, _SELF_DIR)
 
 from spec_lint import quick_risk, quick_display
 
@@ -24,18 +30,33 @@ def questions(known):
 def route(task, days=None):
     task = task.strip()
     text = re.sub(r"\s+", "", task).lower()
+    raw_low = task.lower()
     review = re.search(r"评审|审查|审一下|审核|体检|看看|看下|检查|挑刺|找出|有没有问题|有什么风险|有哪些问题", text)
-    material = re.search(r"原型|prd|需求(?:文档|方案|说明|规格)|方案|spec\b", text)
+    material = re.search(r"原型|prd|需求(?:文档|方案|说明|规格)|方案|(?<![a-z0-9_])spec(?![a-z0-9_])", raw_low)
     writing = re.search(r"生成|新增|改写|重写|创建|修改(?!建议)|回写|实现|设计并|并设计|"
                         r"直接改|并改|帮我改|改一下|改成|调整|修复(?!方案|建议|项)|并做|开发|交接包|落地|更新|补写|补齐", text)
-    if review and material and not writing:
+    # 评审意图位于素材之前（如“审一下这份 PRD，看看新增退款和修改密码有没有漏洞”）时，不把被审内容误判为写作动作。
+    review_only = bool(
+        review and material and (
+            not writing
+            or re.search(r"(?:看看|看下|检查|评审|审查|审一下|挑刺).*(?:有没有|是否|有无|漏洞|风险|问题)", text)
+        )
+    )
+    if review_only and not re.search(r"帮我(?:改|写|生成|实现|补|修)|直接(?:改|修复|更新)|输出交接包|生成交接包", text):
         return "Review", "直接评审现有材料，不生成交接包"
     if re.match(r"^(?:我想做|我要做|想做|做一个|帮我做|帮我从0到1设计|有个需求|我有个想法|想聊聊)", text):
         return "Discover", "先确认场景和范围，再按风险定档"
-    if quick_risk(task):
+    # 纯单点展示文案修改（如“只修改页面上的支付按钮文案为「立即付款」”）不被按钮文案里的业务词误杀。
+    is_label_only = bool(
+        re.search(r"只(?:改|修改|调整).*(?:文案|文字|提示语?|标题|按钮名|颜色|字号|间距)", text)
+        and not re.search(r"接口|权限|数据库|状态机|公式|规则|流程|计费|扣减|退款逻辑|核销逻辑", text)
+    )
+    if quick_risk(task) and not is_label_only:
         return "Standard", "涉及业务风险，至少进行规格与契约评审"
-    if days is not None and 0 < days <= 3 and quick_display(task):
+    if days is not None and 0 < days <= 3 and (quick_display(task) or is_label_only):
         return "Quick", "单点展示修改，核对页面、修改前后内容及验收结果"
+    if days is not None and 0 < days <= 3:
+        return "Lite", "轻敏捷迭代，走轻量 Spec + 核心闭环图 + 单 Pass 原型与轻量自检"
     return "Standard", "范围或工作量未明确，先核对缺口"
 
 

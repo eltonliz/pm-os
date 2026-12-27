@@ -1,6 +1,6 @@
 ---
 name: pm-prototype
-description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产品原型：默认产出零构建单文件企业级 HTML（双击直接打开，内置桌面骨架/Omnibox/高密度表格/表单防呆/单据溯源/右侧联动 PRD 抽屉），可选 React/Vue 工程栈或真实全栈后端。当用户说“做成能点的原型”“做高保真原型”“生成交互演示”“把 PRD 变成网页”时使用。
+description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产品原型：默认产出零构建单文件企业级 HTML（双击直接打开，内置洁净桌面骨架/高密度筛选分页表格/居中并排 Modal/表单防呆/单据溯源/白底四级上下文「需求注释」抽屉），可选 React/Vue 工程栈或真实全栈后端。当用户说“做成能点的原型”“做高保真原型”“生成交互演示”“把 PRD 变成网页”时使用。
 ---
 
 # PM Prototype — 企业级迷你内核与开箱即用仿真原型
@@ -18,10 +18,10 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 
 1. **优先直连 Spec-IR 状态机**：多需求时先在版本目录落地原型，再从项目根目录执行 `python3 "<技能集合目录>/pm-prd/scripts/spec_to_prd.py" "$SPEC" --workspace .`。仅单需求存在 `*.spec.yaml` 时执行 `../pm-prd/scripts/spec_to_prd.py <spec> -o docs/02-prd/PRD-<需求名>-v1.0.md --ts-out prototype/src/spec-generated.ts --js-out prototype/spec-bundle.js`（默认单文件 HTML 也可用 `--inject-html prototype/index.html` 注入 `window.__PM_OS_SPEC__` 同源载荷），将提取的 `STATE_MACHINES` 与规则条款同步注入原型（严禁手写与 PRD 脱节的假状态）。
 2. **默认推荐栈：`html-singlefile`（零构建单文件双端骨架，首选）**：
-   - **B 端桌面工作台**：基于 `assets/html-starter/prototype-shell.html`（及规范 `assets/html-starter/ENGINE-GUIDE.md`）生成 `prototype/index.html`——`64px` 顶栏（Omnibox、多端切换器、Scope 隔离、待办角标、**「流程图」大画布入口**、**「需求注释」抽屉开关**、RBAC 角色切换）+ `248px` 左侧 3 级菜单树 + 多页签面包屑 + 高密度表格 + 单据双向溯源。
-   - **C 端小程序 / H5 / App**：基于 `assets/html-starter/mobile-shell.html` 生成 `prototype/index.html`——**壳内外严格隔离**：手机壳（392px）内 100% 只放终端用户真实界面（严禁塞入业务蓝图、重置演示数据或拍板风险提示）；壳外顶栏平铺 **`功能树` / `流程图` / `需求注释`** + `更多`（导出文档、范围边界、重置数据），**C 端 `accepted_risks` 统一只在壳外顶栏「更多 → 范围与边界」弹窗展示**，壳外左侧默认提供可折叠 **「功能树 / 页面地图」** 一键直达全量页面，点「流程图」在**壳外全宽可缩放画布**展示 7 类 SVG（默认首显 `00-DIAG-00-核心业务闭环流程图.svg`）。
+   - **B 端桌面工作台**：基于 `assets/html-starter/prototype-shell.html`（及规范 `assets/html-starter/ENGINE-GUIDE.md`）生成 `prototype/index.html`——`56~64px` 洁净顶栏（无全局搜索框；含多端切换器、Scope 隔离、待办角标、**「流程图」大画布入口**、**「需求注释」抽屉开关**、RBAC 角色切换）+ `248px` 左侧 3 级菜单树 + 多页签面包屑 + 筛选分页高密度表格 + 居中不遮挡 Modal + 单据双向溯源。
+   - **C 端小程序 / H5 / App**：基于 `assets/html-starter/mobile-shell.html` 生成 `prototype/index.html`——**壳内外严格隔离**：手机壳（392px）内 100% 只放终端用户真实界面（严禁塞入业务蓝图、重置演示数据或拍板风险提示）；壳外顶栏平铺 **`功能树` / `流程图` / `需求注释`** + `更多`（导出文档、范围边界、重置数据），**C 端 `accepted_risks` 统一只在壳外顶栏「更多 → 范围与边界」弹窗展示**，壳外左侧默认提供可折叠 **「功能树 / 页面地图」** 一键直达全量页面，点「流程图」在**壳外全宽可缩放画布**展示场景化纯中文 SVG（默认首显 `00-DIAG-00-核心业务闭环流程图.svg`）。
    - **双击 `file://` 直接可用**，零 ES Module / CORS 白屏，自带 `localStorage` 持久化。
-   - **产品人话版「需求注释」抽屉（5 通用 + 1 按需）**：统一改名为「需求注释」（不再叫“规格说明”），按「页面定位与默认态 / 字段与数据来源 / 操作与交互规范（含联动影响）/ 业务规则与状态流转 / 异常场景与兜底 / 可见范围与权限（仅多角色展示）」组织；**空项自动隐藏绝不写 `—`**，**严禁出现 `onclick`、`UC-xxx`、`openid`、`ERR_*`、`deleted_undo`、`拍板点 ①`、`盲区扫描` 等技术或过程黑话**（英文字段与错误码统一沉到 Stage 6 研发交接包）。
+   - **白底平铺纵滑 ①~⑥ 四级上下文「需求注释」抽屉**：统一命名为「需求注释」，内置 `resolvePrdContextKey()`（`modal > page:tab > page`）自动追踪并支持面包屑回跳，取消深黑顶栏与 6 个横向 Tab，按 ① 页面定位与默认态 / ② 三列细边框字段表 / ③ 操作与交互规范（含联动影响）/ ④ 业务规则与状态流转 / ⑤ 异常与兜底 / ⑥ 权限范围与验收要点（单用户 C 端隐藏权限）纵滑展示；**空项自动隐藏绝不写 `—`**，**严禁出现 `onclick`、`UC-xxx`、`openid`、`ERR_*`、`deleted_undo`、`拍板点 ①`、`盲区扫描` 等技术或过程黑话**。`applySpecBundle()` 必须非空保护合并，严禁用编译产物空数组覆盖精修注释。
    - **两阶段施工与视觉精修分离（防第一版界面粗糙）**：按「**Pass 1 骨架 + 五层业务闭环施工**（先跑通全量页面、上下游承接、真 CRUD 与 `spec_lint` 门禁）→ **Pass 2 独立 `ui-ux-pro-max` 视觉精修**（专注 Design Token、线性 SVG 图标、留白层级、移动端触控区与窄屏适配）」分两轮落地，严禁把复杂业务逻辑与精细视觉揉在一次生成里敷衍了事。
 3. **可选工程栈（保证 `dist/index.html` 双击可离线打开）**：
    - `--stack react`：复用 `assets/react-starter/`（已配 `base: './'`、内联打包脚本 `inline-dist.mjs`、`spec-generated.ts` 真实导入、以及完整企业级套件：**`PrdDrawer.tsx`**、**`BlueprintGalleryPage.tsx`**、**`FilterBar.tsx`**、**`PaginationBar.tsx`**、**`MobilePhoneFrame.tsx`**）。`npm run build` 必须将 JS/CSS 内联进单文件 `dist/index.html` 确保双击 `file://` 零 CORS 白屏。
@@ -46,4 +46,9 @@ description: 基于 Spec-IR 与 UX 蓝图生成开箱即用的高保真仿真产
 | 用 `<select>` 下拉选写死样本冒充 CSV/文件上传，点完硬编码插入同一条假订单 | 提供真实 `<input type="file">` 解析上传内容（可附下载模板），真实写入 Store 并校验每行错误 |
 | 作业按钮永远硬编码抓取 `list[0]`（如波次永远抓第 1 单、收货数量写死） | 支持表格复选框多选或弹窗选择目标单据，由用户真实输入数量与参数 |
 | 对账/汇总看板直接写死静态文案 `差异 = ¥0.00` | 由当前明细表实时聚合计算总账与差异，改一笔数据看板实时变化 |
+| 页面标题下方贴大段“PRD 页面定位说明书”，或满屏写“交互演示 / 测试拦截 / 点击第一笔” | 主界面保持 100% 商用 SaaS 纯净度（`| 模块名` 简洁标题），说明文字一律收进右侧「需求注释」抽屉 |
+| 看板卡片/待办每行平铺刺眼实心主按钮，或胶囊标签撑破卡片右边框 | 看板卡片分层克制，操作收进右上角菜单或详情抽屉；待办使用左侧色条 + 状态圆点 + 轻量文字链 |
+| 用粗 `<div>` 进度条凑统计图、白字落在浅灰底上、或把 360° 详情塞进 5 行小弹窗 | 采用 SVG 环形图 / 细柱图 / 面积折线图（保证对比度）；360° 详情用整页或 720px+ 多 Tab 居中弹窗 + 时间轴 |
+| PC 后台左侧导航渲染了标记 `mobileOnly` 的企微侧边栏/移动端页面 | 严格按端隔离导航树，绝不让移动端侧边栏页面泄入 PC 桌面后台菜单 |
 | `dist/index.html` 绝对路径引用导致双击白屏，或 `<title>` 残留模板名 | 单文件 `prototype/index.html` 双击直接运行，标题与品牌完全业务化 |
+| 审批/回款/开票/合同/工单只改单表不反写关联状态，或无反向阻断、无行内字段校验 | 关键动作真实反写关联状态、多级阈值驱动流转、未结清订单/生效合同反向阻断移入公海与删单，弹窗具备 `.field.invalid` + `.field-msg` 与附件格式/大小校验 |

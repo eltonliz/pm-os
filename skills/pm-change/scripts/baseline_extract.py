@@ -369,6 +369,36 @@ def extract_sql_entities(root: Path) -> List[Dict[str, Any]]:
                     )
             if fields:
                 entities.append({"id": eid, "name": tname, "source": str(fp.relative_to(root)), "fields": fields})
+    # 合并 ALTER TABLE ADD [COLUMN] 增量 migration 字段，避免基线停留在最早 CREATE TABLE
+    ent_map = {e["id"]: e for e in entities}
+    alter_re = re.compile(
+        r"ALTER\s+TABLE\s+(?:[`\"']?[A-Za-z0-9_]+[`\"']?\.)?[`\"']?([A-Za-z0-9_]+)[`\"']?\s+ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?[`\"']?([A-Za-z0-9_]+)[`\"']?\s+([A-Za-z0-9_(),\s]+?)(?=[;,\n]|$)",
+        re.IGNORECASE,
+    )
+    for fp in _iter_files(root, (".sql",)):
+        txt = _strip_sql_comments(fp.read_text(encoding="utf-8", errors="ignore"))
+        for m in alter_re.finditer(txt):
+            tname, col_name, tail = m.group(1), m.group(2), m.group(3)
+            if col_name.upper() in ("CONSTRAINT", "INDEX", "KEY", "UNIQUE", "FOREIGN", "PRIMARY", "CHECK"):
+                continue
+            eid = f"ENT_{tname.upper()}"
+            target = ent_map.get(eid)
+            if target is None:
+                target = {"id": eid, "name": tname, "source": str(fp.relative_to(root)), "fields": []}
+                entities.append(target)
+                ent_map[eid] = target
+            if any(f["name"] == col_name for f in target["fields"]):
+                continue
+            cm = re.search(r"\b(?:NOT\s+NULL|NULL|DEFAULT|PRIMARY\s+KEY|UNIQUE|REFERENCES|COMMENT)\b", tail, re.I)
+            raw_t = (tail[: cm.start()] if cm else tail).strip().lower()
+            raw_t = re.sub(r"\s*\(\s*", "(", re.sub(r"\s+", " ", raw_t)).replace(" )", ")")
+            target["fields"].append({
+                "name": col_name,
+                "type": raw_t or "string",
+                "required": "NOT NULL" in tail.upper(),
+                "unique": "UNIQUE" in tail.upper(),
+                "description": f"altered in {fp.relative_to(root)}",
+            })
     return entities
 
 
@@ -546,19 +576,49 @@ def extract_ts_interfaces(root: Path) -> List[Dict[str, Any]]:
 
 def extract_api_routes(root: Path) -> List[Dict[str, Any]]:
     routes: List[Dict[str, Any]] = []
+    seen: Set[Tuple[str, str]] = set()
+
+    def _add(method: str, path: str, src: str) -> None:
+        key = (method.upper(), path)
+        if key not in seen:
+            seen.add(key)
+            routes.append({"method": method.upper(), "path": path, "source": src})
+
     py_route_re = re.compile(r"@(?:app|router)\.(get|post|put|patch|delete)\(\s*[\"']([^\"']+)[\"']", re.IGNORECASE)
+    django_re = re.compile(r"""\b(?:re_)?path\(\s*["']([^"']+)["']""")
     js_route_re = re.compile(r"(?:app|router)\.(get|post|put|patch|delete)\(\s*[\"']([^\"']+)[\"']", re.IGNORECASE)
-    for fp in _iter_files(root, (".py", ".ts", ".js")):
+    nest_re = re.compile(r"""@(Get|Post|Put|Delete|Patch)\(\s*(?:["']([^"']*)["'])?\s*\)""")
+    spring_re = re.compile(r"""@(Get|Post|Put|Delete|Patch|Request)Mapping\(\s*(?:value\s*=\s*|path\s*=\s*)?["']([^"']+)["']""")
+    go_re = re.compile(r"""\.(GET|POST|PUT|DELETE|PATCH)\(\s*["']([^"']+)["']""")
+    next_export_re = re.compile(r"""export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\b""")
+
+    for fp in _iter_files(root, (".py", ".ts", ".js", ".java", ".kt", ".go")):
+        rel = str(fp.relative_to(root)).replace("\\", "/")
         txt = fp.read_text(encoding="utf-8", errors="ignore")
-        pat = py_route_re if fp.suffix.lower() == ".py" else js_route_re
-        for m in pat.finditer(txt):
-            routes.append(
-                {
-                    "method": m.group(1).upper(),
-                    "path": m.group(2),
-                    "source": str(fp.relative_to(root)),
-                }
-            )
+        sfx = fp.suffix.lower()
+        if sfx == ".py":
+            for m in py_route_re.finditer(txt):
+                _add(m.group(1), m.group(2), rel)
+            if "urls" in fp.name.lower() or "urlpatterns" in txt:
+                for m in django_re.finditer(txt):
+                    _add("ANY", "/" + m.group(1).lstrip("/"), rel)
+        elif sfx in (".ts", ".js"):
+            for m in js_route_re.finditer(txt):
+                _add(m.group(1), m.group(2), rel)
+            if sfx == ".ts":
+                for m in nest_re.finditer(txt):
+                    _add(m.group(1), "/" + (m.group(2) or "").lstrip("/"), rel)
+            if re.search(r"(?:^|/)app/api/.+/route\.(?:ts|js)$", rel):
+                api_path = re.sub(r"^.*?/app(/api/.+)/route\.(?:ts|js)$", r"\1", "/" + rel)
+                for m in next_export_re.finditer(txt):
+                    _add(m.group(1), api_path, rel)
+        elif sfx in (".java", ".kt"):
+            for m in spring_re.finditer(txt):
+                verb = "ANY" if m.group(1).lower() == "request" else m.group(1)
+                _add(verb, m.group(2), rel)
+        elif sfx == ".go":
+            for m in go_re.finditer(txt):
+                _add(m.group(1), m.group(2), rel)
     return routes
 
 

@@ -25,8 +25,8 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Set
 
-IGNORE_DIRS = {".git", "node_modules", "dist", "build", ".next", "__pycache__", ".pytest_cache", ".pm-os-snapshots"}
-ALWAYS_ALLOWED_PREFIXES = ("docs/99-memory/", "docs/99-changes/", ".pm-os-snapshots/")
+IGNORE_DIRS = {".git", "node_modules", "dist", "build", ".next", "__pycache__", ".pytest_cache", ".pm-os-snapshots", ".venv", "venv", "target", "vendor", "coverage", "out"}
+ALWAYS_ALLOWED_PREFIXES = ("docs/99-memory/", "docs/99-changes/")
 SENSITIVE_FILE_PATTERNS = (".env", ".env.*", "*.pem", "*.key", "id_rsa*", "*secret*", "*credential*")
 NAV_ANCHOR_RE = re.compile(
     r"""data-nav-id=\{?['"]([A-Za-z0-9_-]+)['"]|pageId\s*:\s*['"]([A-Za-z0-9_-]+)['"]"""
@@ -158,12 +158,16 @@ def create_snapshot(project_root: Path, label: str = "manual") -> Dict[str, Any]
         shutil.copy2(fp, dst)
 
     anchors = _extract_anchors(project_root, list(file_hashes.keys()))
+    meta_sha256 = hashlib.sha256(
+        json.dumps(file_hashes, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
     meta = {
         "id": snap_id,
         "label": label,
         "created_at": dt.datetime.now().isoformat(timespec="seconds"),
         "file_count": len(file_hashes),
         "hashes": file_hashes,
+        "meta_sha256": meta_sha256,
         "mtimes": file_mtimes,
         "anchors": anchors,
     }
@@ -188,6 +192,27 @@ def _resolve_snapshot_dir(project_root: Path, snap_id: str) -> Path:
     return target
 
 
+def _glob_to_regex(pat: str) -> re.Pattern[str]:
+    """将通配符转为正则：单 * 仅匹配单级目录名（不跨 /），** 跨任意层级。"""
+    out: List[str] = ["^"]
+    i = 0
+    while i < len(pat):
+        if pat[i : i + 2] == "**":
+            out.append(".*")
+            i += 2
+        elif pat[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pat[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pat[i]))
+            i += 1
+    out.append("$")
+    return re.compile("".join(out))
+
+
 def _matches_allow(rel_posix: str, allow_patterns: List[str]) -> bool:
     if any(rel_posix.startswith(pref) for pref in ALWAYS_ALLOWED_PREFIXES):
         return True
@@ -197,7 +222,7 @@ def _matches_allow(rel_posix: str, allow_patterns: List[str]) -> bool:
             continue
         if p.endswith("/") and rel_posix.startswith(p):
             return True
-        if fnmatch.fnmatch(rel_posix, p) or rel_posix == p:
+        if rel_posix == p or _glob_to_regex(p).match(rel_posix):
             return True
     return False
 
@@ -211,6 +236,13 @@ def verify_scope(
     snap_dir = _resolve_snapshot_dir(project_root, snap_id)
     meta = json.loads((snap_dir / "meta.json").read_text(encoding="utf-8"))
     old_hashes: Dict[str, str] = meta.get("hashes") or {}
+    expected_meta_sha = str(meta.get("meta_sha256") or "").strip()
+    if expected_meta_sha:
+        actual_meta_sha = hashlib.sha256(
+            json.dumps(old_hashes, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        if actual_meta_sha != expected_meta_sha:
+            raise ValueError(f"快照元数据 meta.json 完整性校验失败（疑似被篡改）：{snap_dir.name}")
 
     cur_files = {fp.relative_to(project_root).as_posix(): fp for fp in _iter_project_files(project_root)}
     modified: List[str] = []
@@ -236,14 +268,24 @@ def verify_scope(
     changed_all = set(modified + added)
     spec_changed = [r for r in changed_all if r.endswith((".spec.yaml", ".spec.yml"))]
     if spec_changed:
-        spec_paths = [(project_root / r) for r in spec_changed if (project_root / r).is_file()]
-        if spec_paths:
-            max_spec_m = max(p.stat().st_mtime for p in spec_paths)
-            spec_shas = {_sha256(p)[:12] for p in spec_paths}
+        for spec_rel in spec_changed:
+            sp = project_root / spec_rel
+            if not sp.is_file():
+                continue
+            spec_m = sp.stat().st_mtime
+            spec_sha = _sha256(sp)[:12]
+            spec_sha_lower = spec_sha.lower()
+            parts = Path(spec_rel).parts
+            if len(parts) >= 3 and parts[0] == "pm-os-features":
+                scope_root = project_root / parts[0] / parts[1] / parts[2]
+                prefix_label = f"{parts[0]}/{parts[1]}/{parts[2]}/"
+            else:
+                scope_root = project_root
+                prefix_label = ""
             targets: List[tuple] = []
-            prd_dir = project_root / "docs" / "02-prd"
+            prd_dir = scope_root / "docs" / "02-prd"
             if prd_dir.is_dir():
-                targets.extend((p.relative_to(project_root).as_posix(), p) for p in sorted(prd_dir.glob("PRD*.md")))
+                targets.extend((prefix_label + p.relative_to(scope_root).as_posix(), p) for p in sorted(prd_dir.glob("PRD*.md")))
             for rel in (
                 "prototype/src/spec-generated.ts",
                 "prototype/spec-bundle.js",
@@ -251,13 +293,13 @@ def verify_scope(
                 "docs/06-handoff/openapi.yaml",
                 "openapi.yaml",
             ):
-                p = project_root / rel
+                p = scope_root / rel
                 if p.is_file():
-                    targets.append((rel, p))
-            handoff_dir = project_root / "docs" / "06-handoff"
+                    targets.append((prefix_label + rel, p))
+            handoff_dir = scope_root / "docs" / "06-handoff"
             if handoff_dir.is_dir():
                 targets.extend(
-                    (p.relative_to(project_root).as_posix(), p) for p in sorted(handoff_dir.glob("*.html"))
+                    (prefix_label + p.relative_to(scope_root).as_posix(), p) for p in sorted(handoff_dir.glob("*.html"))
                 )
             seen_paths: Set[Path] = set()
             fp_patterns = (
@@ -267,12 +309,11 @@ def verify_scope(
                 r"['\"]sourceSha256['\"]\s*:\s*['\"]([0-9a-fA-F]{6,})['\"]",
                 r"sourceSha256\s*[:=]\s*['\"]([0-9a-fA-F]{6,})['\"]",
             )
-            spec_shas_lower = {s.lower() for s in spec_shas}
             for label, p in targets:
                 if p in seen_paths:
                     continue
                 seen_paths.add(p)
-                if p.stat().st_mtime + 0.01 < max_spec_m:
+                if p.stat().st_mtime + 0.01 < spec_m:
                     sync_warnings.append(
                         f"Spec YAML 已修改，但 {label} 尚未重新编译同步（SYNC-DRIFT）"
                     )
@@ -287,9 +328,9 @@ def verify_scope(
                         fp = m.group(1)
                         break
                 fpl = fp.lower()
-                if fpl and not any(fpl.startswith(s) or s.startswith(fpl) for s in spec_shas_lower):
+                if fpl and not (fpl.startswith(spec_sha_lower) or spec_sha_lower.startswith(fpl)):
                     sync_warnings.append(
-                        f"{label} 的源规格指纹 {fp} 与当前 Spec {sorted(spec_shas)} 不一致（SYNC-FINGERPRINT）"
+                        f"{label} 的源规格指纹 {fp} 与当前 Spec [{spec_sha}] 不一致（SYNC-FINGERPRINT）"
                     )
 
     # Check if nav anchors or UC anchors in untouched/allowed files disappeared unintentionally

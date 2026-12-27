@@ -1,5 +1,5 @@
 """
-PM-OS 3.0 — 高保真仿真原型后端模板 (FastAPI + SQLite)
+PM-OS 3.8 — 高保真仿真原型后端模板 (FastAPI + SQLite)
 ---------------------------------------------
 特性:
   1. 端口默认 3000 (可通过 PORT 环境变量覆盖)
@@ -17,6 +17,7 @@ PM-OS 3.0 — 高保真仿真原型后端模板 (FastAPI + SQLite)
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -25,7 +26,7 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterator, Optional, Set
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -226,8 +227,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title=f"{PROJECT_NAME} Backend",
-    description="PM-OS 3.4 仿真原型后端模板（FastAPI + SQLite）",
-    version="3.7.1",
+    description="PM-OS 3.8 仿真原型后端模板（FastAPI + SQLite）",
+    version="3.8.0",
     lifespan=lifespan,
 )
 
@@ -244,7 +245,7 @@ def health():
     return {
         "status": "ok",
         "service": BACKEND_KEY,
-        "version": "3.7.1",
+        "version": "3.8.0",
         "port": PORT,
         "db_path": str(DB_PATH),
     }
@@ -253,7 +254,7 @@ def health():
 @app.get("/api/")
 def api_root():
     return {
-        "message": f"{PROJECT_NAME} Backend (PM-OS 3.4)",
+        "message": f"{PROJECT_NAME} Backend (PM-OS 3.8)",
         "docs_url": "/docs",
         "endpoints": ["/api/health", "/api/items", "/api/v1/{entity_slug}/{item_id}", "/api/reset"],
     }
@@ -298,7 +299,13 @@ def create_entity_item(
     x_user_id: Optional[str] = Header(default=None, alias="X-User-Id"),
 ):
     _validate_entity_slug(entity_slug)
-    return create_item(payload, idempotency_key=idempotency_key, x_user_id=x_user_id)
+    return _create_item_for_entity(
+        payload,
+        entity_slug=entity_slug,
+        endpoint=f"POST /api/v1/{entity_slug}",
+        idempotency_key=idempotency_key,
+        x_user_id=x_user_id,
+    )
 
 
 @app.post("/api/items", status_code=201)
@@ -306,6 +313,22 @@ def create_item(
     payload: ItemCreate,
     idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     x_user_id: Optional[str] = Header(default=None, alias="X-User-Id"),
+):
+    return _create_item_for_entity(
+        payload,
+        entity_slug="items",
+        endpoint="POST /api/items",
+        idempotency_key=idempotency_key,
+        x_user_id=x_user_id,
+    )
+
+
+def _create_item_for_entity(
+    payload: ItemCreate,
+    entity_slug: str,
+    endpoint: str,
+    idempotency_key: Optional[str] = None,
+    x_user_id: Optional[str] = None,
 ):
     actor = _actor(x_user_id)
     idem_key = _clean_idem_key(idempotency_key)
@@ -315,8 +338,6 @@ def create_item(
     if payload.status not in ALLOWED_TRANSITIONS:
         raise HTTPException(status_code=422, detail=f"非法初始状态: {payload.status}")
 
-    endpoint = "POST /api/items"
-    entity_slug = "items"
     normalized_payload = _payload_dict(payload)
     normalized_payload["owner_id"] = actor
     params_hash = _params_hash(normalized_payload)
@@ -480,7 +501,26 @@ def transition_item(
 
 
 @app.post("/api/reset")
-def reset_demo_data():
+def reset_demo_data(
+    request: Request,
+    x_role: Optional[str] = Header(default=None, alias="X-Role"),
+    x_admin_token: Optional[str] = Header(default=None, alias="X-Admin-Token"),
+):
+    if os.environ.get("PM_OS_ALLOW_RESET", "") != "1" and os.environ.get("PM_OS_ALLOW_UNSAFE_RESET", "") != "1":
+        raise HTTPException(
+            status_code=403,
+            detail="演示数据重置默认关闭；请在服务端显式设置环境变量 PM_OS_ALLOW_RESET=1 后再调用",
+        )
+    expected_token = os.environ.get("PM_OS_ADMIN_TOKEN", "").strip()
+    if expected_token:
+        if not x_admin_token or not hmac.compare_digest(x_admin_token.strip(), expected_token):
+            raise HTTPException(status_code=403, detail="管理密钥无效，拒绝重置演示数据")
+    else:
+        client_host = request.client.host if request.client else ""
+        if client_host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+            raise HTTPException(status_code=403, detail="未配置 PM_OS_ADMIN_TOKEN 时仅允许本机回环调用重置接口")
+        if str(x_role or "").strip().upper() != "ROLE_ADMIN":
+            raise HTTPException(status_code=403, detail="重置演示数据仅限管理员操作（需 X-Role: ROLE_ADMIN）")
     init_db(reset=True)
     return {"status": "reset", "seed_count": len(SEED_ITEMS)}
 
@@ -489,7 +529,7 @@ if __name__ == "__main__":
     import uvicorn
 
     init_db(reset=False)
-    print(f"=== {PROJECT_NAME} Backend (PM-OS 3.0) ===")
+    print(f"=== {PROJECT_NAME} Backend (PM-OS 3.8) ===")
     print(f"Port: {PORT} | SQLite: {DB_PATH}")
     print(f"Docs: http://localhost:{PORT}/docs")
     uvicorn.run(app, host="0.0.0.0", port=PORT)

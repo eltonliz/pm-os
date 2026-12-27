@@ -87,3 +87,11 @@ python3 <本Skill目录>/scripts/domain_match.py "<需求核心关键词>"
 - **通用规范库**：`references/doc-standards.yml`、`references/metrics-standards.yml`、`references/uml-standards.yml`、`references/domain-assertions.yml`。
 
 Quick 仅限单点展示。标题按“订单页 · 改按钮文案”填写，单列“风险范围：低风险”和“预计人日：1”（按实际填写，大于 0 且不超过 3），明确修改前后和可验证的检查项，清除全部占位符。转账、权限、核销等业务变化走 Standard。
+
+## v3.8.0 增量 Spec-IR 字段：研发与测试可直接施工
+
+- **实体字段数据库约束**（可选扩展，供研发直接建表）：`max_len`、`enum_values`、`default`、`foreign_key`、`delete_policy`。
+- **页面下挂子页签与弹窗规格**：`page_ledger[].pages[].tabs[]` 与 `page_ledger[].pages[].modals[]`（包含 `id`、`name`、`summary`、`trigger`、`fields[]`、`submit_linkage`、`reverse_block`、`close_guard`），由 `spec_to_prd.py` 自动编译进 PRD 章节及 `window.__PM_OS_SPEC__.pageSpecs`。
+- **跨模块流程联动与反向阻断矩阵**（`cross_module_linkages[]`）：每条写明 `trigger`、`state_change`、`page_reactions[]`、`downstream_unlock`、`reverse_block`、`boundary_note`。
+- **角色 × 状态 × 按钮操作权限矩阵**（`action_permission_matrix[]`）：每条写明 `page`、`state`、`action`、`allowed_roles[]`、`deny_behavior`。
+- **新增 Lint 门禁**：`SPEC-LINKAGE-01`、`SPEC-MODAL-01`、`SPEC-TERMINAL-01`（防驳回即死锁）、`SPEC-RULE-DEAD-01`（校验引用与孤儿规则）。

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PM-OS 3.7 零依赖项目长久记忆自动快照同步器（非阻塞，仅使用 Python 标准库）
+PM-OS 3.8 零依赖项目长久记忆自动快照同步器（非阻塞，仅使用 Python 标准库）
 自动兼容：
   - Claude Code Stop / SessionEnd Hook（会话暂停或退出时自动扫描变动文件并写入当日日志）
   - Antigravity PostInvocation Hook（每轮执行完毕无感检测文件变更并增量记录）
@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -64,8 +65,16 @@ def is_pm_workspace(cwd: Path) -> bool:
     return False
 
 
+_SENSITIVE_NAMES = (".env", "secret", "credential", "password", "id_rsa", ".pem", ".key")
+
+
+def _is_sensitive_rel(rel_posix: str) -> bool:
+    low = rel_posix.lower()
+    return any(tok in low for tok in _SENSITIVE_NAMES)
+
+
 def scan_workspace_files(cwd: Path) -> Dict[str, int]:
-    """扫描 docs/、prototype/ 及根目录 spec 文件的相对路径与 mtime_ns。"""
+    """扫描 docs/、prototype/ 及根目录 spec 文件的相对路径与 mtime_ns（自动跳过敏感文件）。"""
     snapshot: Dict[str, int] = {}
     targets: List[Path] = []
     for sub in ("docs", "prototype"):
@@ -78,6 +87,7 @@ def scan_workspace_files(cwd: Path) -> Dict[str, int]:
             p.is_file()
             and p.suffix.lower() in TRACKED_EXTS
             and (p.name.lower().endswith((".spec.yaml", ".spec.yml")) or "prd" in p.name.lower())
+            and not _is_sensitive_rel(p.name)
         ):
             try:
                 snapshot[p.name] = p.stat().st_mtime_ns
@@ -96,8 +106,11 @@ def scan_workspace_files(cwd: Path) -> Dict[str, int]:
                 continue
             if p.suffix.lower() not in TRACKED_EXTS:
                 continue
+            rel_posix = rel_path.as_posix()
+            if _is_sensitive_rel(rel_posix):
+                continue
             try:
-                snapshot[rel_path.as_posix()] = p.stat().st_mtime_ns
+                snapshot[rel_posix] = p.stat().st_mtime_ns
             except OSError:
                 pass
     return snapshot
@@ -139,23 +152,35 @@ def _is_pm_artifact_path(rel_posix: str) -> bool:
 
 @contextmanager
 def _sync_file_lock(state_file: Path):
-    """Stop/SessionEnd 并发时串行化 daily 追加与 sync_state 写入。"""
+    """Stop/SessionEnd 并发时串行化 daily 追加与 sync_state 写入（兼容 Unix fcntl 与 Windows msvcrt）。"""
     state_file.parent.mkdir(parents=True, exist_ok=True)
     lock_file = state_file.with_suffix(".lock")
     fh = lock_file.open("a+", encoding="utf-8")
-    locked = False
+    mode = ""
     try:
         try:
             import fcntl
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-            locked = True
+            mode = "fcntl"
         except Exception:
-            locked = False
+            try:
+                import msvcrt
+                msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                mode = "msvcrt"
+            except Exception:
+                mode = ""
         yield
     finally:
-        if locked:
+        if mode == "fcntl":
             try:
+                import fcntl
                 fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except Exception:
+                pass
+        elif mode == "msvcrt":
+            try:
+                import msvcrt
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
             except Exception:
                 pass
         fh.close()
@@ -163,10 +188,12 @@ def _sync_file_lock(state_file: Path):
 
 def _write_sync_state(state_file: Path, current: Dict[str, int], now: datetime.datetime) -> None:
     try:
-        state_file.write_text(
+        tmp = state_file.with_name(f".{state_file.name}.tmp.{os.getpid()}")
+        tmp.write_text(
             json.dumps({"updated_at": now.isoformat(timespec="seconds"), "files": current}, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
+        os.replace(tmp, state_file)
     except OSError:
         pass
 
@@ -175,12 +202,17 @@ def sync_memory(cwd: Path, trigger: str = "auto") -> Dict[str, Any]:
     if not cwd.exists() or not cwd.is_dir() or not is_pm_workspace(cwd):
         return {"changed": False, "reason": "not_pm_workspace"}
 
+    mem_dir = cwd / "docs" / "99-memory"
+    state_file = mem_dir / ".sync_state.json"
+    # 延迟建目录：先扫描确认存在受追踪文件后才创建 99-memory/ 与锁文件，避免污染工作区
+    pre_scan = scan_workspace_files(cwd)
+    if not pre_scan and not state_file.exists():
+        return {"changed": False, "reason": "no_tracked_files"}
+
     now = datetime.datetime.now()
     today = now.strftime("%Y-%m-%d")
     ts = now.strftime("%H:%M:%S")
 
-    mem_dir = cwd / "docs" / "99-memory"
-    state_file = mem_dir / ".sync_state.json"
     with _sync_file_lock(state_file):
         current = scan_workspace_files(cwd)
         if not current and not state_file.exists():
@@ -253,7 +285,7 @@ def sync_memory(cwd: Path, trigger: str = "auto") -> Dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="PM-OS 3.7 项目长久记忆自动快照同步器")
+    parser = argparse.ArgumentParser(description="PM-OS 3.8 项目长久记忆自动快照同步器")
     parser.add_argument("--cwd", help="手动指定待同步的项目目录（不传则从 Hook stdin JSON 读取）")
     parser.add_argument("--trigger", default="cli", help="触发源标识")
     args = parser.parse_args()

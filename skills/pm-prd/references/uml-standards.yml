@@ -38,6 +38,15 @@ seven_required_diagrams:
     diagram_design_type: "State Machine"
     purpose: "覆盖 initial、normal、intermediate（含超时规则）、warning 与 terminal 终态"
 
+scenario_driven_diagrams:
+  principle: "动态业务场景跨角色泳道图为主（不设固定数量）+ 按需工程结构与数据图为辅（去伪存真）"
+  scenario_layer:
+    - "overview_flow -> DIAG-00：端到端业务全景总图（串联全部核心阶段与上下游衔接）"
+    - "business_flows[] -> FLOW-001..N：按真实业务场景各生成 1 张独立跨角色泳道流程图（正交无穿框、多路判断菱形、异常驳回底部回流走廊、反向阻断护栏条）"
+  structure_layer:
+    - "必选：DIAG-01 功能树、DIAG-05 全量实体 ER 图（含 1:N 外键关系连线与 PK/FK 标）、DIAG-06 状态机图（放宽条件标签与跨状态机联动说明）"
+    - "按需（可通过 diagrams_config.hide 按项目裁剪）：DIAG-02 跨角色泳道总图、DIAG-03 核心交易时序图（优先消费真实 sequence_flows，绝不把内部岗位塞进外部系统）、DIAG-04 系统边界图（严格依据 meta.systems，不虚构移动端）"
+
 mermaid_fallback_guardrails:
   state_machine:
     syntax: "stateDiagram-v2"

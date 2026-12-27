@@ -88,10 +88,37 @@ def _is_safe_url(url: str) -> bool:
     return bool(SAFE_REL_URL_RE.match(u))
 
 
+def _sanitize_svg(svg: str) -> str:
+    """净化内联 SVG，移除脚本、foreignObject、动画劫持、外链样式、事件处理属性及危险协议 URI。"""
+    s = re.sub(r"<script\b[\s\S]*?</script>", "", svg, flags=re.IGNORECASE)
+    s = re.sub(r"<foreignObject\b[\s\S]*?</foreignObject>", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"<(?:iframe|object|embed)\b[\s\S]*?(?:</(?:iframe|object|embed)>|/?>)", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"</?(?:animate|set)\b[^>]*>", "", s, flags=re.IGNORECASE)
+    s = re.sub(
+        r"<style\b[^>]*>([\s\S]*?)</style>",
+        lambda m: "<style>" + re.sub(r"url\s*\([^)]*\)", "none", re.sub(r"@import[^;]*;?", "", m.group(1), flags=re.IGNORECASE), flags=re.IGNORECASE) + "</style>",
+        s,
+        flags=re.IGNORECASE,
+    )
+    s = re.sub(r"\s+on[a-z]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)", "", s, flags=re.IGNORECASE)
+
+    def _clean_href(m: re.Match[str]) -> str:
+        attr = m.group(1)
+        val = m.group(2) if m.group(2) is not None else (m.group(3) if m.group(3) is not None else (m.group(4) or ""))
+        norm = re.sub(r"[\x00-\x20]+", "", html.unescape(val)).lower()
+        if norm.startswith(("javascript:", "vbscript:", "data:text/html", "data:image/svg+xml")):
+            return f'{attr}=""'
+        return m.group(0)
+
+    s = re.sub(r"""\b(href|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", _clean_href, s, flags=re.IGNORECASE)
+    return s
+
+
 def _apply_badges_and_emphasis(escaped: str) -> str:
     s = re.sub(r"&lt;br\s*/?&gt;", "<br/>", escaped, flags=re.IGNORECASE)
     s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
-    s = re.sub(r"(?<!\*)\*(?!\s)([^*]+?)(?<!\s)\*(?!\*)", r"<em>\1</em>", s)
+    # 避免把乘法公式（如 单价*数量 - 优惠*折扣）误解析成斜体 <em>
+    s = re.sub(r"(?:^|(?<=[\s(\[（【，。；：、!！?？]))\*(?!\s)([^*\n]+?)(?<!\s)\*(?=[\s)\]}）】，。；：、.,!！?？]|$)", r"<em>\1</em>", s)
     s = re.sub(r"~~([^~]+)~~", r"<del>\1</del>", s)
     s = re.sub(r"\b((?:UC|BR|FR|EVT|US|SM|ENT|DM|ROLE)[-_][A-Za-z0-9_-]+)\b", r'<span class="badge badge-id">\1</span>', s)
     s = re.sub(r"(?<![A-Za-z0-9_-])(P0)(?![A-Za-z0-9_-])", r'<span class="badge badge-p0">\1</span>', s)
@@ -123,17 +150,22 @@ def md_inline(text: str, base_dir: Path | None = None, diagrams_dir: Path | None
         if not _is_safe_url(url_raw):
             return stash(html.escape(alt_raw or "[image]"))
         if url_raw.lower().endswith(".svg") and not url_raw.lower().startswith(("http://", "https://")):
-            cand_paths: List[Path] = []
+            cand_pairs: List[Tuple[Path, Path]] = []
             if base_dir:
-                cand_paths.append((base_dir / url_raw).resolve())
+                b_res = base_dir.resolve()
+                cand_pairs.append((b_res, (b_res / url_raw).resolve()))
             if diagrams_dir:
-                cand_paths.append((diagrams_dir / Path(url_raw).name).resolve())
-            for cp in cand_paths:
+                d_res = diagrams_dir.resolve()
+                cand_pairs.append((d_res, (d_res / Path(url_raw).name).resolve()))
+            for root_res, cp in cand_pairs:
+                # 严禁路径穿越读取基目录外的宿主机任意 .svg 文件
+                if not cp.is_relative_to(root_res):
+                    continue
                 if cp.is_file():
                     raw_svg = cp.read_text(encoding="utf-8", errors="ignore")
                     m_svg = re.search(r"(<svg\b[\s\S]*?</svg>)", raw_svg, flags=re.IGNORECASE)
                     if m_svg:
-                        svg_instance = _namespace_svg_ids(m_svg.group(1))
+                        svg_instance = _namespace_svg_ids(_sanitize_svg(m_svg.group(1)))
                         return stash(
                             f'<div class="inline-svg-box" style="margin:14px 0;padding:12px;background:#fff;border:1px solid var(--border);border-radius:10px;overflow-x:auto;">'
                             f'{svg_instance}</div>'
@@ -155,7 +187,7 @@ def md_inline(text: str, base_dir: Path | None = None, diagrams_dir: Path | None
         safe_href = html.escape(url_raw, quote=True)
         return stash(f'<a href="{safe_href}" target="_blank" rel="noopener noreferrer">{label_html}</a>')
 
-    work = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", repl_link, work)
+    work = re.sub(r"\[([^\]]+)\]\(((?:[^()]|\([^()]*\))+)\)", repl_link, work)
     work = _apply_badges_and_emphasis(html.escape(work))
 
     for idx, tok in enumerate(tokens):
@@ -224,6 +256,11 @@ def render_list_block(
             indent = len(m_ol.group(1).replace("\t", "  "))
             items.append((indent, "ol", m_ol.group(2)))
             i += 1
+        elif items and ln.startswith("  ") and ln.strip():
+            # 缩进续行说明并入上一列表项，避免切断 <ol> 重置编号
+            prev_ind, prev_tag, prev_txt = items[-1]
+            items[-1] = (prev_ind, prev_tag, prev_txt + " " + ln.strip())
+            i += 1
         else:
             break
 
@@ -265,13 +302,17 @@ def markdown_to_html(
         line = lines[i]
         stripped = line.strip()
 
-        if stripped in ("<details>", "</details>"):
+        if re.match(r"^<details(?:\s+open)?\s*>$", stripped, flags=re.IGNORECASE):
             out.append(stripped)
+            i += 1
+            continue
+        if stripped.lower() == "</details>":
+            out.append("</details>")
             i += 1
             continue
         if stripped.lower().startswith("<summary>") and stripped.lower().endswith("</summary>"):
             summary_inner = stripped[len("<summary>"):-len("</summary>")]
-            out.append(f"<summary>{html.escape(summary_inner, quote=False)}</summary>")
+            out.append(f"<summary>{md_inline(summary_inner, base_dir=base_dir, diagrams_dir=diagrams_dir)}</summary>")
             i += 1
             continue
 
@@ -363,13 +404,17 @@ def _load_embedded_diagrams(diagrams_dir: Path | None) -> str:
         return ""
     cards: List[Tuple[str, str, str]] = []
     seen_stems = set()
-    for fp in sorted(diagrams_dir.glob("*.svg")):
+    svg_files = sorted(diagrams_dir.glob("*.svg"))
+    has_flow_scenes = any(re.search(r"^\d+-FLOW-", fp.stem) for fp in svg_files)
+    for fp in svg_files:
+        if has_flow_scenes and re.match(r"^\d+-DIAG-02-", fp.stem):
+            continue
         raw = fp.read_text(encoding="utf-8", errors="ignore")
         svg_m = re.search(r"(<svg\b[\s\S]*?</svg>)", raw, flags=re.IGNORECASE)
         if not svg_m:
             continue
-        clean_title = re.sub(r"^\d+-DIAG-\d+-", "", fp.stem)
-        cards.append((fp.stem, clean_title or fp.stem, _namespace_svg_ids(svg_m.group(1))))
+        clean_title = re.sub(r"^\d+-(?:DIAG-\d+|FLOW-[A-Za-z0-9]+)-", "", fp.stem)
+        cards.append((fp.stem, clean_title or fp.stem, _namespace_svg_ids(_sanitize_svg(svg_m.group(1)))))
         seen_stems.add(fp.stem)
     for fp in sorted(diagrams_dir.glob("*.html")):
         if fp.stem in seen_stems:
@@ -380,7 +425,7 @@ def _load_embedded_diagrams(diagrams_dir: Path | None) -> str:
             continue
         h1_m = re.search(r"<h1[^>]*>(.*?)</h1>", raw, flags=re.IGNORECASE | re.DOTALL)
         title_txt = re.sub(r"<[^>]+>", "", h1_m.group(1)).strip() if h1_m else fp.stem
-        cards.append((fp.stem, title_txt, _namespace_svg_ids(svg_m.group(1))))
+        cards.append((fp.stem, title_txt, _namespace_svg_ids(_sanitize_svg(svg_m.group(1)))))
     if not cards:
         return ""
     tab_btns = "\n".join(
@@ -396,7 +441,7 @@ def _load_embedded_diagrams(diagrams_dir: Path | None) -> str:
     return (
         '<section id="diag-gallery" style="margin:20px 0 28px;padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--surface);">'
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">'
-        '<strong style="font-size:15px;">七类核心业务与架构矢量图（离线直显）</strong>'
+        f'<strong style="font-size:15px;">核心业务与架构矢量图（共 {len(cards)} 张，离线直显）</strong>'
         f'<div>{tab_btns}</div></div>{panels}</section>'
     )
 
@@ -449,6 +494,7 @@ def _build_html_page(
 <meta charset="UTF-8" />
 <meta name="pm-os-source-md" content="{src_sha}" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='13' font-weight='800' fill='white' font-family='sans-serif'%3EPM%3C/text%3E%3C/svg%3E" />
 <title>{html.escape(doc_title)} — PM-OS HTML PRD</title>
 <style>
   :root {{
@@ -561,7 +607,7 @@ def _build_html_page(
       }});
     }}
     // Offline by default. The compiled SVG gallery remains available without a CDN.
-    if (document.querySelector('.mermaid') && !document.querySelector('#diag-gallery svg')) {{
+    if (document.querySelector('.mermaid')) {{
       const button = document.createElement('button');
       button.className = 'btn';
       button.textContent = '联网渲染 Mermaid';

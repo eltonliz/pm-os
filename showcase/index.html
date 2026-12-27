@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230c245d'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='13' font-weight='800' fill='white' font-family='sans-serif'%3EPM%3C/text%3E%3C/svg%3E" />
+  <title>PM-OS 在线成品展厅 — 云效 B2B SCRM 商业级全链路作品</title>
+  <style>
+    :root {
+      --bg: #F6F6F9;
+      --surface: #FFFFFF;
+      --navy: #0C245D;
+      --primary: #6D79FF;
+      --primary-hover: #5865F2;
+      --teal: #23D8C2;
+      --text: #1B2340;
+      --muted: #525B75;
+      --line: #EAEBF0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      line-height: 1.6;
+    }
+    .nav {
+      background: var(--navy);
+      color: #fff;
+      padding: 12px 22px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav-inner {
+      max-width: 1140px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 700; font-size: 15px; }
+    .mark { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #23D8C2, #6D79FF); display: grid; place-items: center; font-size: 12px; font-weight: 800; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 18px; border-radius: 9px; font-size: 13.5px; font-weight: 600;
+      text-decoration: none; border: 1px solid var(--line); background: #fff; color: var(--text);
+      transition: all .15s ease;
+    }
+    .btn:hover { border-color: var(--primary); color: var(--primary); background: #F2F6FF; }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn.primary:hover { background: var(--primary-hover); color: #fff; }
+    .btn.ghost-dark { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); color: #fff; padding: 7px 14px; font-size: 12.5px; }
+    .btn.ghost-dark:hover { background: rgba(255,255,255,0.18); color: #fff; }
+
+    .wrap { max-width: 1140px; margin: 0 auto; padding: 36px 20px 56px; }
+    .hero-head { text-align: center; margin-bottom: 28px; }
+    .pill { display: inline-block; padding: 4px 13px; border-radius: 999px; background: #EEF2FF; color: #4338CA; border: 1px solid #C7D2FE; font-size: 12px; font-weight: 600; margin-bottom: 14px; }
+    .hero-head h1 { margin: 0 0 10px; font-size: clamp(24px, 3.6vw, 34px); letter-spacing: -0.02em; line-height: 1.28; }
+    .hero-head p { margin: 0 auto; max-width: 640px; color: var(--muted); font-size: 14.5px; }
+
+    .showcase-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 16px 40px -24px rgba(12, 36, 93, 0.22);
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+    }
+    .sc-preview {
+      background: linear-gradient(135deg, #0C245D 0%, #1B3B8C 60%, #4856DF 100%);
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 14px;
+      color: #fff;
+    }
+    .mini-window {
+      background: #F6F6F9;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 20px 44px rgba(6, 18, 46, 0.45);
+      display: flex;
+      min-height: 250px;
+    }
+    .mini-side { width: 58px; background: #0C245D; padding: 12px 10px; display: flex; flex-direction: column; gap: 10px; }
+    .mini-dot { height: 8px; border-radius: 4px; background: rgba(255,255,255,0.18); }
+    .mini-dot.act { background: #6D79FF; }
+    .mini-main { flex: 1; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .mini-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .mini-kpi { background: #fff; border: 1px solid #EAEBF0; border-radius: 8px; padding: 8px; }
+    .mini-kpi b { display: block; font-size: 16px; }
+    .mini-kpi span { font-size: 10px; color: #959AB0; }
+    .mini-row { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .mini-box { background: #fff; border: 1px solid #EAEBF0; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; justify-content: flex-end; }
+    .mini-bars { display: flex; align-items: flex-end; gap: 6px; height: 68px; }
+    .mini-bars i { flex: 1; border-radius: 3px 3px 0 0; background: #6D79FF; display: block; }
+
+    .sc-info { padding: 30px 32px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
+    .sc-info h2 { margin: 6px 0 8px; font-size: 22px; }
+    .sc-info p { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; }
+    .sc-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #2D3656; }
+    .sc-list li::before { content: '✓'; color: #51BB6F; font-weight: 800; margin-right: 8px; }
+    .sc-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+    .install-strip {
+      margin-top: 26px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 20px 24px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .code { margin: 6px 0 0; padding: 10px 12px; border-radius: 8px; background: #0F172A; color: #E2E8F0; font-family: ui-monospace, Menlo, monospace; font-size: 12px; overflow-x: auto; }
+    .notice { margin-top: 22px; text-align: center; font-size: 12.5px; color: var(--muted); }
+    .notice strong { color: #92400E; }
+
+    @media (max-width: 860px) {
+      .showcase-card { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="./index.html"><span class="mark">PM</span><span>PM-OS 3.8.0 在线成品展厅</span></a>
+      <a class="btn ghost-dark" href="https://github.com/eltonliz/pm-os" target="_blank" rel="noopener">GitHub 开源仓库 →</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero-head">
+      <span class="pill">官方唯一开源 · 永久免费 MIT · 零外网依赖</span>
+      <h1>看真实成品，而不是“演示壳”</h1>
+      <p>宁精勿滥——下面这套 <strong>云效 SCRM（B2B 销售转化平台）</strong> 是按商用 B 端设计规范与 Spec-IR 单一事实源同源编译出来的完整交付件，可直接点开体验。</p>
+    </div>
+
+    <section class="showcase-card">
+      <div class="sc-preview">
+        <div class="mini-window" aria-hidden="true">
+          <div class="mini-side">
+            <div class="mini-dot act"></div>
+            <div class="mini-dot"></div>
+            <div class="mini-dot"></div>
+            <div class="mini-dot"></div>
+            <div class="mini-dot"></div>
+          </div>
+          <div class="mini-main">
+            <div class="mini-kpis">
+              <div class="mini-kpi"><span>今日新增客户</span><b style="color:#6D79FF">98</b></div>
+              <div class="mini-kpi"><span>今日新增订单</span><b style="color:#FF6746">40</b></div>
+              <div class="mini-kpi"><span>今日新增回款</span><b style="color:#23D8C2">28</b></div>
+            </div>
+            <div class="mini-row">
+              <div class="mini-box" style="justify-content:center;align-items:center;">
+                <svg width="78" height="78" viewBox="0 0 80 80">
+                  <circle cx="40" cy="40" r="28" fill="none" stroke="#F1F5F9" stroke-width="10"/>
+                  <circle cx="40" cy="40" r="28" fill="none" stroke="#6D79FF" stroke-width="10" stroke-dasharray="65 110" transform="rotate(-90 40 40)"/>
+                  <circle cx="40" cy="40" r="28" fill="none" stroke="#23D8C2" stroke-width="10" stroke-dasharray="45 130" stroke-dashoffset="-65" transform="rotate(-90 40 40)"/>
+                  <circle cx="40" cy="40" r="28" fill="none" stroke="#FF982F" stroke-width="10" stroke-dasharray="35 140" stroke-dashoffset="-110" transform="rotate(-90 40 40)"/>
+                  <text x="40" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="#6D79FF">37%</text>
+                </svg>
+              </div>
+              <div class="mini-box">
+                <div class="mini-bars">
+                  <i style="height:55%"></i><i style="height:82%"></i><i style="height:46%"></i><i style="height:95%"></i><i style="height:68%"></i><i style="height:74%"></i>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="font-size:12px;color:rgba(255,255,255,0.78);text-align:center;">深藏青侧栏 + 靛蓝主色 + 冰灰画布 · 纯净 B2B 销售转化赛道</div>
+      </div>
+
+      <div class="sc-info">
+        <div>
+          <span class="pill" style="margin-bottom:4px;">镇店标杆 · Deep 档</span>
+          <h2>云效 SCRM — B2B 客户与销售管理平台</h2>
+          <p>告别“演示系统味”与功能缝合怪：聚焦高客单 B2B 销售全闭环，所有页面标题极简干净、顶栏无全局搜索，PRD 规则、四级上下文需求注释与 10 张纯中文场景泳道/结构矢量图全部同源集成。</p>
+          <ul class="sc-list">
+            <li><strong>经营驾驶舱</strong>：6 格彩标 KPI + 待办圆点列表 + SVG 环形占比 / TOP10 细柱 / 多周期趋势面积图</li>
+            <li><strong>客户 360° 详情</strong>：多 Tab 切换 + 垂直跟进时间轴 + 居中并排弹窗（与右侧白底注释不遮挡），保存即联动首页 KPI</li>
+            <li><strong>商机与报价</strong>：横向箭头形 Chevron 六阶段推进条 + 产品报价单动态重算</li>
+            <li><strong>回款与审批</strong>：多级审批流转与制审分离，反向阻断未结清订单移入公海与删单</li>
+            <li><strong>研发直连产物</strong>：同源编译交互式 HTML PRD（共 10 张纯中文 SVG）+ OpenAPI 3.0.3 + TS Guard + 攻击测试</li>
+          </ul>
+        </div>
+        <div class="sc-actions">
+          <a class="btn primary" href="./b2b-scrm/prototype.html">试玩商业级交互原型 →</a>
+          <a class="btn" href="./b2b-scrm/prd.html">看 HTML PRD（10 张 SVG）</a>
+          <a class="btn" href="./b2b-scrm/artifacts.html">OpenAPI 与红队测试</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="install-strip">
+      <div>
+        <strong style="font-size:14px;">Antigravity / Cursor / Trae / Codex 一键安装</strong>
+        <pre class="code">agy plugin install https://github.com/eltonliz/pm-os
+# 或通用 CLI：npx skills add eltonliz/pm-os</pre>
+      </div>
+      <div>
+        <strong style="font-size:14px;">Claude Code 完整五层原生安装</strong>
+        <pre class="code">/plugin marketplace add eltonliz/pm-os
+/plugin install pm-os</pre>
+      </div>
+    </section>
+
+    <div class="notice">
+      官方唯一仓库：<a href="https://github.com/eltonliz/pm-os" style="color:#4338CA;">github.com/eltonliz/pm-os</a> ｜ <strong>基础核心版永久免费持续更新，谨防第三方打包倒卖旧版。</strong>
+    </div>
+  </main>
+</body>
+</html>

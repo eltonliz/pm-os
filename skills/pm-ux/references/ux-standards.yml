@@ -1,15 +1,15 @@
 # ============================================
-# PM-OS 3.4 UX 交互与视觉统一规范（单一事实源）
+# PM-OS 3.8 UX 交互与视觉统一规范（单一事实源）
 # 替代原 V10~V12 时期 7 份冗余/冲突参考文件
 # ============================================
-version: "3.4.0"
+version: "3.8.0"
 
 visual_design_engine:
   primary_skill: "ui-ux-pro-max"
   guidance: "默认激活 ui-ux-pro-max 选择行业匹配风格、配色、字体层级与图表规范，确保对比度 >= 4.5:1、focus-visible 与 reduced-motion"
 
 enterprise_workspace_shell:
-  topbar: "64px 固定白底顶栏：品牌徽标 + 万能 Omnibox 搜索（菜单与单号直达） + 组织/Scope 切换 + 待办角标 + 右侧联动 PRD 抽屉开关 + RBAC 角色切换 + 重置数据"
+  topbar: "56~64px 固定白底顶栏：品牌徽标 + 折叠按钮 + 面包屑 + 组织/Scope 切换 + 待办角标 + 右侧联动「需求注释」抽屉开关 + RBAC 角色切换（顶栏无全局搜索框，所有业务搜索下沉至各列表筛选区）"
   sidebar: "248px 左侧 3 级可折叠菜单树（L1 -> L2 -> L3）+ 角色可见页数徽章；<1024px 自动切换抽屉"
   workspace: "多页签 Tab Bar + L1 > L2 > L3 面包屑 + 全宽工作区（禁止用居中窄容器挤压桌面表格）"
   prd_integration: "采用右侧停靠式实时联动「需求注释」抽屉替代页面内显眼的问号验收浮标与左栏 UC 题单；业务文案严禁出现测试/研发术语"
@@ -24,8 +24,8 @@ design_language_decision:
     loading: "首屏骨架屏防布局抖动；表格翻页/筛选用局部加载态，不锁死整页"
     form_validation: "字段级实时校验 + 顶部错误摘要定位"
     container_rule:
-      modal: "字段 ≤ 5 个或简单二次确认弹窗"
-      drawer: "字段 > 5 个或含子表/预览的复杂编辑（右侧抽屉）"
+      modal: "新增/编辑/查看/审批等弹窗优先采用居中 Modal（主工作区内居中，与右侧「需求注释」抽屉同屏并排不遮挡）"
+      detail_page: "客户/订单/商机 360° 详情或含子表复杂视图采用整页多 Tab 视图，严禁塞进 5 行小弹窗"
 
 state_machine_ui_mapping:
   - "状态机每个状态必须显式映射：顶部状态横幅（色阶：中性/进行中/预警/成功/失败）+ 主操作 + 次操作 + 禁用态"
@@ -61,6 +61,54 @@ mobile_shell_isolation:
   accepted_risks: "C 端 accepted_risks 仅在壳外顶栏「更多 → 范围与边界」弹窗展示，绝不进入 392px 手机壳业务界面"
 
 prd_annotation_standard:
-  name: "5+1「需求注释」"
-  tabs: ["页面定位与默认态", "字段与数据来源", "操作与交互规范（含跨模块联动）", "业务规则与状态流转", "异常场景与兜底", "可见范围与权限（仅多角色项目展示）"]
+  name: "四级上下文「需求注释」（白底平铺纵滑 ①~⑥）"
+  layout: "白底头栏（需求注释 + 当前上下文面包屑 + 收起）+ ①~⑥ 蓝标题一屏纵滑，取消深黑顶栏与 6 个横向 Tab"
+  sections: ["① 页面定位与默认态", "② 字段与数据来源（三列细边框表）", "③ 操作与交互规范（含四层联动影响）", "④ 业务规则与状态流转", "⑤ 异常与兜底策略", "⑥ 权限范围与验收要点（仅多角色项目展示权限）"]
+  context_levels: "四级上下文自动追踪：一级页 › 二级详情 › 三级 Tab › 弹窗/抽屉；点击面包屑可回看父级规范"
   rules: "空项自动隐藏，绝不写“—”；100% 使用产品人话，严禁出现 onclick、UC-xxx、openid、ERR_*、deleted_undo、拍板点、盲区扫描等技术或过程黑话"
+
+commercial_b_end_design_tokens:
+  reference: "商业级 B 端 SCRM 设计规范（深藏青侧栏 + 靛蓝主色 + 冰灰画布 + 轻盈卡片与数据可视化）"
+  colors:
+    sidebar_dark: "#0C245D"
+    sidebar_active: "#6D79FF"
+    primary: "#6D79FF"
+    primary_hover: "#5865F2"
+    primary_active: "#2F3BFF"
+    canvas_bg: "#F6F6F9"
+    surface: "#FFFFFF"
+    subtle_fill: "#F2F6FF"
+    border: "#EAEBF0"
+    coral_accent: "#FF6746"
+    success: "#51BB6F"
+    teal: "#23D8C2"
+    warning: "#FF982F"
+    danger: "#EF4444"
+    text_muted: "#959AB0"
+  typography:
+    page_kpi: "24px bold tabular-nums"
+    page_title: "18px semibold（竖线前缀格式：| 模块名）"
+    card_title: "16px semibold"
+    body_table: "14px regular（行高 1.5x）"
+    caption_tag: "12px regular/medium"
+  navigation_levels:
+    l1_sidebar: "220px 深藏青可折叠侧栏（支持收起为 64px Icon Rail）"
+    l2_topbar: "56px 极简白底顶栏（折叠按钮 + 面包屑 + 待办铃铛 + 需求注释开关 + 角色切换，无全局搜索框）"
+    l3_page_tabs: "页内下划线三级 Tab（如 所有客户 / 我的客户 / 下属客户）"
+    l4_detail_tabs: "核心 360° 详情页内四级 Tab（如 概况信息 / 联系人 / 跟进记录 / 商机记录 / 订单记录 / 归属记录）"
+  components:
+    dashboard: "6 格纯白彩标 KPI 卡 + 极简状态圆点待办 + SVG Donut 环形占比图 + 极细 6px 圆顶柱状图 + 渐变面积折线图"
+    progress_bar: "商机与审批流程采用横向箭头形 Chevron 阶段进度条，右侧标注总历时"
+    detail_and_drawer: "客户/订单/商机 360° 详情采用整页多 Tab + 按日期分组头像跟进时间轴；新增/编辑/审批优先居中 Modal，与右侧需求注释并排不遮挡"
+    table_actions: "列表操作列采用「线性图标 + 语义彩色文字」轻操作（跟进/编辑/删除），避免满屏深色实心按钮"
+
+anti_demo_redlines:
+  - "严禁在业务页面主标题下方贴大段 PRD 页面定位说明书（此类说明仅归入右侧「需求注释」抽屉）"
+  - "严禁在看板卡片或待办列表每一行平铺刺眼实心主按钮，卡片内标签与预警胶囊必须做好截断与边界约束，严禁溢出容器"
+  - "严禁使用粗 div 进度条代替统计图表，严禁出现白字落在浅灰底上的低对比度事故"
+  - "严禁将客户/订单/商机 360° 核心详情简化成 5 行小弹窗，必须提供多 Tab 详情视图与居中 Modal / 表单抽屉"
+  - "严禁双端菜单泄露（标记 mobileOnly 或企微侧边栏的页面绝不得渲染到 PC 商家后台左侧导航树中）"
+  - "展开右侧「需求注释」抽屉时，主工作区表格与操作列必须保持可滚动与可见，严禁无提示裁切操作按钮"
+  - "严禁在顶栏硬塞全局搜索框挤压消息铃铛与角色切换，所有业务搜索必须下沉到各列表页筛选区"
+  - "严禁部分列表页有筛选分页、部分没有；所有台账列表必须统一配齐筛选栏（关键词/状态/重置）与分页器（总条数/页码/条数切换/跳页）"
+  - "严禁空壳框架与断链闭环：审批、回款、开票、合同、工单必须真实反写关联状态；有未结清订单或生效合同时必须反向阻断移入公海与删单"

@@ -75,3 +75,10 @@ python3 <本Skill目录>/scripts/gen_attack_tests.py docs/02-prd/<需求名>.spe
 协调人核对原回复，保留模板的成员、需求、版本、阶段及指纹，填写真实 `message_id`（宿主消息或可定位的评审记录编号）、`summary`、`status` 与 `issues`。将每人完整对象原样另存到本阶段报告旁的 `receipts/<成员ID>.json`，并保留在 `review.json` 或 `acceptance.json` 的 `members`。两处必须一致。仅在独立复评确认后写 `passed`。不能自编编号或把单会话扮演当作独立回复。
 
 `issues` 无问题时填空数组。每条记录包含 `id`、`severity`（P0/P1/P2）、`summary`、`owner`、`decision`、`status`、`fix`、`recheck`、`residual`。修复后由原评审员核对，`status` 为 `fixed` 且 `recheck` 为 `passed`。仅 P1/P2 可明确接受风险，此时两项都填 `accepted`，写清 `approved_by`、缓解措施和剩余影响。未复审或尚有 P0 均阻断。更改规格后按新版本重编并重新评审。
+
+## v3.8.0 增量红队必查项：业务闭环与“僵尸规则”猎杀
+
+1. **多级阈值真伪核查**：`decision_matrices` 或 `configs` 中声明的金额/审批阈值是否在状态机与原型中真实生效，严禁变成配置摆设。
+2. **僵尸规则排查**：P0 `business_rules`（如触达频控、冷却期、唯一判重）是否都有对应实体字段、校验步骤与异常提示。
+3. **驳回死锁排查**：订单/合同/审批类状态机严禁把 `rejected`/`returned` 误设为死终态，必须允许修改重提。
+4. **反向阻断与边界归属**：检查存在未结清订单/生效合同的客户是否仍可被移入公海、离职交接前后业绩与在途工单归属是否写清、产品下架/发票红冲是否影响历史单据。

@@ -43,7 +43,7 @@ DEFAULT_BASELINE_PITFALLS: List[Dict[str, Any]] = [
         "rule": "面向用户与业务评审的原型界面、弹窗、Toast、配置项、筛选与 PRD 正文必须使用纯中文业务语言，严禁露出 ERR_*、external_userid、feature.* 或英文路由标识；错误码与配置键统一放在 PRD 附录。",
         "auto_check": {
             "type": "forbidden_regex",
-            "pattern": r">[^<\n]*\b(?:ERR_[A-Z0-9_]{3,}|external_userid|feature\.\*)\b[^<\n]*<",
+            "pattern": r"""(?:>[^<]*|['"`][^'"`\n]{0,80})\b(?:ERR_[A-Z0-9_]{3,}|external_userid|feature\.\*)\b""",
             "target": "prototype_jsx",
         },
     },
@@ -156,7 +156,13 @@ def _write_yaml_pitfalls(
     }
     if disabled_builtins:
         payload["disabled_builtins"] = sorted({str(x) for x in disabled_builtins if str(x).strip()})
-    path.write_text(dumps_yaml(payload), encoding="utf-8")
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    try:
+        tmp.write_text(dumps_yaml(payload), encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
 
 
 def load_pitfalls(
@@ -403,6 +409,8 @@ def scan_text_against_pitfalls(
         rule_txt = str(it.get("rule") or it.get("mistake") or "")
 
         if chk_type == "forbidden_regex":
+            if len(pat) > 512:
+                continue
             try:
                 m = re.search(pat, text, flags=re.MULTILINE)
             except re.error:

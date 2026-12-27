@@ -93,10 +93,11 @@
       width: 420px; flex-shrink: 0; background: #fff; border-left: 1px solid var(--line);
       display: flex; flex-direction: column; min-height: 0; z-index: 20;
     }
-    .note-head { background: #0F172A; color: #fff; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
-    .note-title { font-size: 14px; font-weight: 700; }
-    .note-sub { font-size: 11px; color: #94A3B8; margin-top: 1px; }
-    .note-hbtn { border: 1px solid #334155; background: #1E293B; color: #E2E8F0; border-radius: 7px; padding: 5px 9px; font-size: 11px; font-weight: 600; }
+    .note-head { background: #FFFFFF; color: #0F172A; border-bottom: 1px solid #E2E8F0; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
+    .note-title { font-size: 14px; font-weight: 700; color: #0F172A; }
+    .note-sub { font-size: 11px; color: #64748B; margin-top: 1px; }
+    .note-hbtn { border: 1px solid #E2E8F0; background: #F8FAFC; color: #334155; border-radius: 7px; padding: 5px 9px; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .note-hbtn:hover { background: #EFF6FF; color: #1D4ED8; border-color: #BFDBFE; }
     .note-tabs { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #F8FAFC; flex-shrink: 0; }
     .note-tab { border: 0; background: transparent; padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
     .note-tab.active { background: var(--primary-soft); color: var(--primary-600); }
@@ -118,8 +119,8 @@
     .flow-box { width: min(1240px, 96vw); height: min(860px, 92vh); background: #fff; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 64px rgba(15,23,42,.35); }
     .flow-head { padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .flow-tabs { display: flex; gap: 6px; padding: 10px 18px; border-bottom: 1px solid var(--line-2); overflow-x: auto; background: #F8FAFC; }
-    .flow-canvas { flex: 1; overflow: auto; padding: 20px; background: #F1F5F9; display: flex; align-items: flex-start; justify-content: center; }
-    .flow-stage { transform-origin: top center; transition: transform .15s ease; background: #fff; padding: 12px; border-radius: 12px; box-shadow: var(--shadow-card); }
+    .flow-canvas { flex: 1; overflow: auto; padding: 20px; background: #F1F5F9; display: block; text-align: center; }
+    .flow-stage { display: inline-block; text-align: left; transform-origin: top left; transition: transform .15s ease; background: #fff; padding: 12px; border-radius: 12px; box-shadow: var(--shadow-card); }
     .flow-stage img { display: block; max-width: none; }
     .toast-box { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 95; background: #0B1220; color: #fff; padding: 9px 16px; border-radius: 10px; font-size: 12.5px; font-weight: 600; }
   </style>
@@ -317,6 +318,28 @@
     const image = window.__PM_OS_SPEC__?.diagramImages?.[diagram.id];
     if (image?.startsWith('data:image/svg+xml;base64,')) diagram.src = image;
   }
+  // 合并 v3.8 动态场景流程图目录（兼容 filename/file，有 FLOW-* 场景图时剔除内部兼容图 DIAG-02）
+  if (Array.isArray(window.__PM_OS_SPEC__?.diagramCatalog)) {
+    const hasFlowScenes = window.__PM_OS_SPEC__.diagramCatalog.some((it) => it && String(it.id || '').startsWith('FLOW-'));
+    if (hasFlowScenes) {
+      const idxDiag2 = FLOW_DIAGRAMS.findIndex((d) => d.id === 'DIAG-02');
+      if (idxDiag2 >= 0) FLOW_DIAGRAMS.splice(idxDiag2, 1);
+    }
+    const existIds = new Set(FLOW_DIAGRAMS.map((d) => d.id));
+    for (const item of window.__PM_OS_SPEC__.diagramCatalog) {
+      if (!item || !item.id || existIds.has(item.id)) continue;
+      if (hasFlowScenes && item.id === 'DIAG-02') continue;
+      const fname = item.filename || item.file || '';
+      const img = window.__PM_OS_SPEC__?.diagramImages?.[item.id];
+      FLOW_DIAGRAMS.push({
+        id: item.id,
+        label: item.name || item.id,
+        src: (img && img.startsWith('data:image/svg+xml;base64,')) ? img : (fname ? `./diagrams/${fname}` : ''),
+        altSrc: fname ? `../docs/02-prd/diagrams/${fname}` : '',
+      });
+      existIds.add(item.id);
+    }
+  }
 
   let ACCEPTED_RISKS = [];
   (function applyCompiledSpecBundle() {
@@ -482,7 +505,7 @@
   }
   function renderFlowViewer() {
     document.getElementById('flow-tabs').innerHTML = FLOW_DIAGRAMS.map((d) =>
-      `<button class="tbtn ${state.flowId === d.id ? 'active' : ''}" onclick="state.flowId='${d.id}';renderFlowViewer()">${esc(d.label)}</button>`
+      `<button class="tbtn ${state.flowId === d.id ? 'active' : ''}" data-flow-id="${esc(d.id)}" onclick="state.flowId=this.dataset.flowId;renderFlowViewer()">${esc(d.label)}</button>`
     ).join('');
     const cur = FLOW_DIAGRAMS.find((d) => d.id === state.flowId) || FLOW_DIAGRAMS[0];
     document.getElementById('flow-zoom-lbl').textContent = `${Math.round(state.flowZoom * 100)}%`;
@@ -513,62 +536,93 @@
 
   function renderNoteDrawer() {
     const sp = PRD_PAGE_SPECS[state.page] || { title: '当前页面' };
-    const tabs = [
-      { id: 'overview', label: '页面与交互' },
-      { id: 'rules', label: '字段与规则' },
-    ];
-    if (IS_MULTI_ROLE && (sp.rbac || []).length) tabs.push({ id: 'rbac', label: '可见范围与权限' });
-    if (!tabs.some((t) => t.id === state.noteTab)) state.noteTab = 'overview';
-    document.getElementById('note-tabs').innerHTML = tabs.map((t) =>
-      `<button class="note-tab ${state.noteTab === t.id ? 'active' : ''}" onclick="state.noteTab='${t.id}';renderNoteDrawer()">${t.label}</button>`
-    ).join('');
-
-    let html = `<div class="ncard blue">
+    // v3.8 统一白底平铺纵滑 ①~⑥，取消横向 Tab 隐藏切换
+    document.getElementById('note-tabs').innerHTML = `<div style="padding:2px 4px;font-size:11.5px;color:#475569;font-weight:600;">${esc(sp.title)} · 一屏纵滑需求注释</div>`;
+    const okVal = (v) => v && String(v).trim() && !['—', '-', '无', '不适用'].includes(String(v).trim());
+    let html = `<div class="sec"><div class="sec-h" style="color:#2563EB;">① 页面定位与默认态</div><div class="ncard blue">
       <div style="font-weight:750;color:#1E3A8A;">${esc(sp.title)}</div>
       ${sp.summary ? `<div style="margin-top:3px;color:#334155;">${esc(sp.summary)}</div>` : ''}
       ${sp.defaultState ? `<div style="margin-top:4px;font-size:11.5px;color:#1D4ED8;"><b>默认展示与口径：</b>${esc(sp.defaultState)}</div>` : ''}
     </div>`;
+    const QUERY_RULE_LABELS = { filters: '筛选项', keyword_fields: '关键词搜索字段', keywordFields: '关键词搜索字段', default_sort: '默认排序', defaultSort: '默认排序', pagination: '分页规格' };
+    if (sp.queryRules && typeof sp.queryRules === 'object' && Object.keys(sp.queryRules).length) {
+      const qrRows = Object.entries(sp.queryRules).map(([k, v]) => {
+        const label = QUERY_RULE_LABELS[k] || (/^[a-z0-9_]+$/i.test(k) ? '' : k);
+        if (!label) return '';
+        const text = Array.isArray(v) ? v.filter(Boolean).join('、') : String(v ?? '').trim();
+        return text ? `<div class="kv-line"><b>${esc(label)}：</b>${esc(text)}</div>` : '';
+      }).filter(Boolean).join('');
+      if (qrRows) html += `<div class="ncard soft" style="margin-top:6px;">${qrRows}</div>`;
+    }
+    html += `</div>`;
 
-    if (state.noteTab === 'overview') {
-      const okVal = (v) => v && String(v).trim() && !['—', '-', '无', '不适用'].includes(String(v).trim());
-      if ((sp.actions || []).length) {
-        html += `<div class="sec"><div class="sec-h">操作与交互规范</div>` + sp.actions.map((a) => `<div class="ncard">
-          <div style="font-weight:700;color:#1D4ED8;">${esc(a.btn)}</div>
-          ${okVal(a.precondition) ? `<div class="kv-line"><b>前置条件：</b>${esc(a.precondition)}</div>` : ''}
-          ${okVal(a.result) ? `<div class="kv-line"><b>结果与去向：</b>${esc(a.result)}${okVal(a.nextStep) ? ` → ${esc(a.nextStep)}` : ''}</div>` : ''}
-          ${okVal(a.downstreamEffect) ? `<div class="kv-line" style="color:#047857;"><b>联动影响：</b>${esc(a.downstreamEffect)}</div>` : ''}
-          ${okVal(a.interactionNotes) ? `<div class="kv-line"><b>交互细节：</b>${esc(a.interactionNotes)}</div>` : ''}
-          ${okVal(a.errorDisplay) ? `<div class="kv-line" style="color:#B91C1C;"><b>异常提示：</b>${esc(a.errorDisplay)}</div>` : ''}
-          ${okVal(a.solution) ? `<div class="kv-line"><b>解决方案：</b>${esc(a.solution)}</div>` : ''}
-        </div>`).join('') + `</div>`;
-      }
-      if ((sp.exceptions || []).length) {
-        html += `<div class="sec"><div class="sec-h">异常场景与兜底</div>` + sp.exceptions.map((ex) => `<div class="ncard warn">
-          <div style="font-weight:700;color:#92400E;">${esc(ex.scene)}</div>
-          <div class="kv-line"><b>页面提示：</b>${esc(ex.display)}</div>
-          <div class="kv-line"><b>解决方案：</b>${esc(ex.solution)}</div>
-        </div>`).join('') + `</div>`;
-      }
-    } else if (state.noteTab === 'rules') {
+    if ((sp.fields || []).length || (sp.ioSpec && (sp.ioSpec.import || sp.ioSpec.export))) {
+      html += `<div class="sec"><div class="sec-h" style="color:#2563EB;">② 字段与数据来源</div>`;
       if ((sp.fields || []).length) {
-        html += `<div class="sec"><div class="sec-h">字段与数据来源（${sp.fields.length} 项）</div>
-          <table class="ntable"><thead><tr><th>字段</th><th>数据来源</th><th>展示与填写规则</th></tr></thead><tbody>` +
+        html += `<table class="ntable"><thead><tr><th>字段</th><th>数据来源</th><th>展示与填写规则</th></tr></thead><tbody>` +
           sp.fields.map((f) => `<tr><td><b>${esc(f.label)}</b></td><td>${esc(f.source || '用户输入')}</td><td>${esc(f.rule || '')}</td></tr>`).join('') +
-          `</tbody></table></div>`;
+          `</tbody></table>`;
       }
-      if ((sp.bizRules || []).length) {
-        html += `<div class="sec"><div class="sec-h">业务规则</div>` + sp.bizRules.map((r) => `<div class="ncard soft">${esc(r)}</div>`).join('') + `</div>`;
+      if (sp.ioSpec && (sp.ioSpec.import || sp.ioSpec.export)) {
+        html += `<div class="ncard soft" style="margin-top:6px;">${sp.ioSpec.import ? `<div class="kv-line"><b>导入：</b>${esc(sp.ioSpec.import)}</div>` : ''}${sp.ioSpec.export ? `<div class="kv-line"><b>导出：</b>${esc(sp.ioSpec.export)}</div>` : ''}</div>`;
       }
+      html += `</div>`;
+    }
+
+    if ((sp.actions || []).length || (sp.buttonMatrix || []).length) {
+      html += `<div class="sec"><div class="sec-h" style="color:#2563EB;">③ 操作与交互规范</div>` + (sp.actions || []).map((a) => `<div class="ncard">
+        <div style="font-weight:700;color:#1D4ED8;">${esc(a.btn)}</div>
+        ${okVal(a.precondition) ? `<div class="kv-line"><b>前置条件：</b>${esc(a.precondition)}</div>` : ''}
+        ${okVal(a.result) ? `<div class="kv-line"><b>结果与去向：</b>${esc(a.result)}${okVal(a.nextStep) ? ` → ${esc(a.nextStep)}` : ''}</div>` : ''}
+        ${okVal(a.downstreamEffect) ? `<div class="kv-line" style="color:#047857;"><b>联动影响：</b>${esc(a.downstreamEffect)}</div>` : ''}
+        ${okVal(a.interactionNotes) ? `<div class="kv-line"><b>交互细节：</b>${esc(a.interactionNotes)}</div>` : ''}
+        ${okVal(a.errorDisplay) ? `<div class="kv-line" style="color:#B91C1C;"><b>异常提示：</b>${esc(a.errorDisplay)}</div>` : ''}
+        ${okVal(a.solution) ? `<div class="kv-line"><b>解决方案：</b>${esc(a.solution)}</div>` : ''}
+      </div>`).join('');
+      if ((sp.buttonMatrix || []).length) {
+        html += `<table class="ntable" style="margin-top:6px;"><thead><tr><th>按钮</th><th>角色/状态</th><th>联动与回滚</th></tr></thead><tbody>` +
+          sp.buttonMatrix.map((b) => `<tr><td><b>${esc(b.btn || '-')}</b></td><td>${esc([b.roles, b.state].filter(Boolean).join(' / ') || '-')}</td><td>${esc([b.tx_effect, b.rollback ? '回滚：' + b.rollback : ''].filter(Boolean).join('；') || '-')}</td></tr>`).join('') +
+          `</tbody></table>`;
+      }
+      html += `</div>`;
+    }
+
+    if ((sp.bizRules || []).length || (sp.transitions || []).length) {
+      html += `<div class="sec"><div class="sec-h" style="color:#2563EB;">④ 业务规则与状态流转</div>` + (sp.bizRules || []).map((r) => `<div class="ncard soft">${esc(r)}</div>`).join('');
       if ((sp.transitions || []).length) {
-        html += `<div class="sec"><div class="sec-h">状态流转</div>
-          <table class="ntable"><thead><tr><th>状态变化</th><th>触发动作</th><th>流转后影响</th></tr></thead><tbody>` +
+        html += `<table class="ntable" style="margin-top:6px;"><thead><tr><th>状态变化</th><th>触发动作</th><th>流转后影响</th></tr></thead><tbody>` +
           sp.transitions.map((t) => `<tr><td>${esc(t.from)} → <b>${esc(t.to)}</b></td><td>${esc(t.trigger)}</td><td>${esc(t.effect || '')}</td></tr>`).join('') +
-          `</tbody></table></div>`;
+          `</tbody></table>`;
       }
-    } else {
-      html += `<div class="sec"><div class="sec-h">可见范围与权限</div>` + (sp.rbac || []).map((r) => `<div class="ncard soft">${esc(r)}</div>`).join('') + `</div>`;
+      html += `</div>`;
+    }
+
+    if ((sp.exceptions || []).length) {
+      html += `<div class="sec"><div class="sec-h" style="color:#2563EB;">⑤ 异常与兜底策略</div>` + sp.exceptions.map((ex) => `<div class="ncard warn">
+        <div style="font-weight:700;color:#92400E;">${esc(ex.scene)}</div>
+        <div class="kv-line"><b>页面提示：</b>${esc(ex.display)}</div>
+        <div class="kv-line"><b>解决方案：</b>${esc(ex.solution)}</div>
+      </div>`).join('') + `</div>`;
+    }
+
+    const showRbac = IS_MULTI_ROLE && (sp.rbac || []).length;
+    if (showRbac || (sp.testCases || []).length) {
+      html += `<div class="sec"><div class="sec-h" style="color:#2563EB;">⑥ ${showRbac ? '可见范围与权限' : '验收要点'}</div>`;
+      if (showRbac) html += (sp.rbac || []).map((r) => `<div class="ncard soft">${esc(r)}</div>`).join('');
+      if ((sp.testCases || []).length) html += `<div class="ncard soft" style="margin-top:6px;"><b>关键边界用例：</b><ul style="margin:4px 0 0 16px;padding:0;">${sp.testCases.map((tc) => `<li>${esc(tc)}</li>`).join('')}</ul></div>`;
+      html += `</div>`;
     }
     document.getElementById('note-body').innerHTML = html;
+  }
+
+  function canTransition(smId, fromState, toState) {
+    let sm = STATE_MACHINES[smId];
+    if (!sm) {
+      const fallbackKey = Object.keys(STATE_MACHINES).find((k) => Array.isArray(STATE_MACHINES[k]?.[fromState])) || Object.keys(STATE_MACHINES)[0];
+      sm = fallbackKey ? STATE_MACHINES[fallbackKey] : null;
+    }
+    if (!sm || !Array.isArray(sm[fromState])) return false;
+    return sm[fromState].includes(toState);
   }
 
   const RECORD_NEXT = { '待处理': '处理中', '处理中': '已完成' };
@@ -603,7 +657,7 @@
     const rec = (state.records || []).find((r) => r.id === id);
     if (!rec) return;
     const next = RECORD_NEXT[rec.status];
-    if (!next) { showToast('该记录已结束，不能继续流转'); return; }
+    if (!next || !canTransition('SM_RECORD', rec.status, next)) { showToast('状态机拦截：该记录当前状态不能继续流转'); return; }
     rec.status = next;
     saveState();
     render();
@@ -612,7 +666,7 @@
   function cancelRecord(id) {
     const rec = (state.records || []).find((r) => r.id === id);
     if (!rec) return;
-    if (rec.status === '已完成') { showToast('已完成记录不可撤销'); return; }
+    if (!canTransition('SM_RECORD', rec.status, '已撤销')) { showToast('状态机拦截：当前状态不可撤销'); return; }
     rec.status = '已撤销';
     saveState();
     render();
@@ -702,6 +756,20 @@
     renderPhone();
     if (state.noteOpen) renderNoteDrawer();
   }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeFlowViewer();
+      closeScopeModal();
+      toggleMore(false);
+    }
+  });
+  document.addEventListener('click', (e) => {
+    const menu = document.getElementById('more-menu');
+    const btn = document.getElementById('btn-more');
+    if (menu && !menu.classList.contains('hidden') && !menu.contains(e.target) && e.target !== btn) {
+      toggleMore(false);
+    }
+  });
   saveState();
   render();
 </script>

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PM-OS 3.7 无感 PRD & Spec-IR 质量护栏（非阻塞提醒，绝不卡死工作流）
+PM-OS 3.8 无感 PRD & Spec-IR 质量护栏（非阻塞提醒，绝不卡死工作流）
 自动兼容：
   - Claude Code PostToolUse（检测刚写入/编辑的 PRD Markdown 或 *.spec.yaml）
   - Antigravity PreInvocation（带防抖状态，仅在 PRD / Spec 刚变更且存在隐患时温和提醒一次）
@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import sys
 import tempfile
@@ -244,10 +245,7 @@ def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
                     continue
                 if is_prd_file(f) or is_spec_file(f):
                     candidates.append(f)
-    for extra_dir in (
-        cwd_path / "docs" / "00-discover",
-        cwd_path / "docs" / "99-changes",
-    ):
+    for extra_dir in (cwd_path / "docs" / "99-changes",):
         if not extra_dir.is_dir():
             continue
         for f in extra_dir.rglob("*"):
@@ -283,8 +281,10 @@ def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
         return {}
 
     valid_files.sort(key=lambda item: item[0], reverse=True)
-    # 取最近更新的最多 5 个 PRD/Spec 文件联合计算签名，避免写完 Spec 后立刻生成 PRD.md 导致 Spec P0 被掩盖
-    targets = valid_files[:5]
+    # 全部 .spec.yaml 均参与校验，配合最近更新的 10 份正式 PRD 文档，避免批量生成截断掩盖 Spec P0
+    spec_targets = [it for it in valid_files if is_spec_file(it[1])]
+    md_targets = [it for it in valid_files if not is_spec_file(it[1])][:10]
+    targets = spec_targets + md_targets
     sig = "|".join(f"{f}:{mtime}" for mtime, f in targets)
 
     state_file = _get_state_file(payload, cwd_path)
@@ -317,10 +317,12 @@ def handle_antigravity(payload: Dict[str, Any]) -> Dict[str, Any]:
     )
     try:
         state_file.parent.mkdir(parents=True, exist_ok=True)
-        state_file.write_text(
+        tmp_st = state_file.with_name(f".{state_file.name}.tmp.{os.getpid()}")
+        tmp_st.write_text(
             json.dumps({"last_sig": sig, "had_p0": had_p0, "file_cache": new_file_cache}, ensure_ascii=False),
             encoding="utf-8",
         )
+        os.replace(tmp_st, state_file)
     except Exception:
         pass
 

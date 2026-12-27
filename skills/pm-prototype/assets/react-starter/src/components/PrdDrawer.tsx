@@ -49,10 +49,25 @@ export interface PrdErrorItem {
   handle: string;
 }
 
+export interface PrdButtonMatrixItem {
+  btn?: string;
+  roles?: string;
+  state?: string;
+  tx_effect?: string;
+  rollback?: string;
+}
+
 export interface PrdPageSpec {
   title: string;
+  parentPage?: string;
+  contextType?: string;
+  entryFrom?: string[];
   summary?: string;
   defaultState?: string;
+  queryRules?: Record<string, unknown>;
+  ioSpec?: { import?: string; export?: string };
+  buttonMatrix?: PrdButtonMatrixItem[];
+  testCases?: string[];
   actions?: PrdActionItem[];
   exceptions?: PrdExceptionItem[];
   sevenStates?: { state: string; desc: string }[];
@@ -98,6 +113,27 @@ export interface PrdDrawerProps {
 }
 
 type PrdTabKey = 'page' | 'fields' | 'biz' | 'rbac';
+
+const QUERY_RULE_LABELS: Record<string, string> = {
+  filters: '筛选项',
+  keyword_fields: '关键词搜索字段',
+  keywordFields: '关键词搜索字段',
+  default_sort: '默认排序',
+  defaultSort: '默认排序',
+  pagination: '分页规格',
+};
+
+function formatQueryRuleEntries(queryRules?: Record<string, unknown>): Array<{ label: string; text: string }> {
+  if (!queryRules || typeof queryRules !== 'object') return [];
+  return Object.entries(queryRules)
+    .map(([k, v]) => {
+      const label = QUERY_RULE_LABELS[k] || (/^[a-z0-9_]+$/i.test(k) ? '' : k);
+      if (!label) return null;
+      const text = Array.isArray(v) ? v.filter(Boolean).map(String).join('、') : String(v ?? '').trim();
+      return text ? { label, text } : null;
+    })
+    .filter((item): item is { label: string; text: string } => Boolean(item));
+}
 
 export const PrdDrawer: React.FC<PrdDrawerProps> = ({
   open,
@@ -216,10 +252,10 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
       className="flex flex-col border-l border-slate-200 bg-white shrink-0 z-30 shadow-sm"
       style={{ width: wide ? '680px' : '440px' }}
     >
-      <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
+      <div className="px-4 py-3 bg-white border-b border-slate-200 text-slate-900 flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
-          <div className="font-semibold text-sm text-white truncate">需求注释</div>
-          <div className="text-[11px] text-slate-300 truncate">
+          <div className="font-semibold text-sm text-slate-900 truncate">需求注释</div>
+          <div className="text-[11px] text-slate-500 truncate">
             随当前页面自动切换 · 产品语言说明（前后置条件、联动影响与异常方案）
           </div>
         </div>
@@ -228,7 +264,7 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
             id="btn-prd-wide"
             type="button"
             onClick={() => setWide((w) => !w)}
-            className="px-2.5 py-1 text-[11px] rounded bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 whitespace-nowrap"
+            className="px-2.5 py-1 text-[11px] rounded bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 whitespace-nowrap"
           >
             {wide ? '窄屏' : '宽屏'}
           </button>
@@ -236,7 +272,7 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
             id="btn-export-prd-md"
             type="button"
             onClick={handleExportMd}
-            className="px-2.5 py-1 text-[11px] rounded bg-blue-600 hover:bg-blue-500 text-white whitespace-nowrap"
+            className="px-2.5 py-1 text-[11px] rounded bg-blue-600 hover:bg-blue-700 text-white whitespace-nowrap"
           >
             导出文档
           </button>
@@ -245,7 +281,7 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="关闭需求抽屉"
-            className="p-1 rounded hover:bg-slate-800 text-slate-300"
+            className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800"
           >
             ✕
           </button>
@@ -293,8 +329,36 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
           {spec.summary && <div className="text-[11px] text-slate-600 mt-1 leading-relaxed">{spec.summary}</div>}
           {spec.defaultState && (
             <div className="text-[11px] text-blue-800 mt-1 leading-relaxed">
-              <strong>默认展示与口径：</strong>
-              {spec.defaultState}
+              <b>默认态：</b>{spec.defaultState}
+            </div>
+          )}
+          {formatQueryRuleEntries(spec.queryRules).length > 0 && (
+            <div className="mt-1.5 pt-1.5 border-t border-blue-100 text-[10.5px] text-slate-600 space-y-0.5">
+              {formatQueryRuleEntries(spec.queryRules).map((item) => (
+                <div key={item.label}><b>{item.label}：</b>{item.text}</div>
+              ))}
+            </div>
+          )}
+          {spec.ioSpec && (spec.ioSpec.import || spec.ioSpec.export) && (
+            <div className="mt-1.5 pt-1.5 border-t border-blue-100 text-[10.5px] text-slate-600 space-y-0.5">
+              {spec.ioSpec.import && <div><b>导入：</b>{spec.ioSpec.import}</div>}
+              {spec.ioSpec.export && <div><b>导出：</b>{spec.ioSpec.export}</div>}
+            </div>
+          )}
+          {spec.buttonMatrix && spec.buttonMatrix.length > 0 && (
+            <div className="mt-1.5 pt-1.5 border-t border-blue-100 text-[10.5px] text-slate-600 space-y-0.5">
+              <div className="font-semibold text-blue-800">按钮跨表事务：</div>
+              {spec.buttonMatrix.map((bm, i) => (
+                <div key={i}>• <b>{bm.btn || '-'}</b>：{bm.tx_effect || '-'}{bm.rollback ? `（回滚：${bm.rollback}）` : ''}</div>
+              ))}
+            </div>
+          )}
+          {spec.testCases && spec.testCases.length > 0 && (
+            <div className="mt-1.5 pt-1.5 border-t border-blue-100 text-[10.5px] text-emerald-700 space-y-0.5">
+              <div className="font-semibold">关键边界用例：</div>
+              {spec.testCases.map((tc, i) => (
+                <div key={i}>• {tc}</div>
+              ))}
             </div>
           )}
         </div>
@@ -463,7 +527,7 @@ export const PrdDrawer: React.FC<PrdDrawerProps> = ({
                   onClick={() => onNavigate('blueprint')}
                   className="text-[11px] text-blue-700 hover:underline"
                 >
-                  查看七类全景图 →
+                  查看全景视图 →
                 </button>
               )}
             </div>

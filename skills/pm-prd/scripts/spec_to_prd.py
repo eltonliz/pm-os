@@ -32,7 +32,7 @@ from typing import Any, Dict, List
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from yaml_lite import dumps_yaml, loads_yaml
-from diagram_svg import DIAGRAM_SPECS, ensure_svg_diagrams
+from diagram_svg import DIAGRAM_SPECS, build_diagram_catalog, ensure_all_diagrams, ensure_svg_diagrams
 import spec_lint
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
@@ -40,11 +40,31 @@ RENDER_PRD_SCRIPT = SKILL_DIR.parent / "pm-handoff" / "scripts" / "render_prd.py
 
 
 def _pascal_ident(raw: str, default: str = "Item") -> str:
-    parts = [p for p in re.split(r"[^a-zA-Z0-9]+", str(raw or "")) if p]
+    s = str(raw or "")
+    parts = [p for p in re.split(r"[^a-zA-Z0-9]+", s) if p]
     name = "".join(p[0].upper() + p[1:] if len(p) > 1 else p.upper() for p in parts) or default
+    if any(ord(ch) > 127 for ch in s):
+        short_h = hashlib.sha256(s.encode("utf-8")).hexdigest()[:4].upper()
+        name = f"{name}_{short_h}"
     if name[0].isdigit():
         name = f"I{name}"
     return name
+
+
+def _entity_slug(raw: str, seen_slugs: Dict[str, str] | None = None) -> str:
+    s = str(raw or "ENT_ITEM")
+    base = s.removeprefix("ENT_").lower().replace("_", "-")
+    ascii_part = re.sub(r"[^a-z0-9-]+", "-", base).strip("-")
+    if any(ord(ch) > 127 for ch in s) or not ascii_part:
+        short_h = hashlib.sha256(s.encode("utf-8")).hexdigest()[:6]
+        slug = f"{ascii_part}-{short_h}" if ascii_part else f"entity-{short_h}"
+    else:
+        slug = ascii_part
+    if seen_slugs is not None:
+        if slug in seen_slugs and seen_slugs[slug] != s:
+            slug = f"{slug}-{hashlib.sha256(s.encode('utf-8')).hexdigest()[:4]}"
+        seen_slugs[slug] = s
+    return slug
 
 
 def _md_cell(val: Any) -> str:
@@ -60,23 +80,36 @@ def _er_type(raw: str) -> str:
 
 def _ts_type(raw: str) -> str:
     low = re.split(r"[\s(]+", str(raw or "string").strip().lower())[0]
-    if low in ("int", "integer", "int32", "int64", "bigint", "number", "decimal", "float", "double", "float32", "float64"):
+    # 金融/高精度金额与 64 位大整数在 JS/TS 中一律编译为 string，避免 IEEE-754 浮点精度丢失
+    if low in ("decimal", "numeric", "bigint", "int64"):
+        return "string"
+    if low in ("int", "integer", "int32", "smallint", "tinyint", "number", "float", "double", "float32", "float64"):
         return "number"
     if low in ("bool", "boolean"):
         return "boolean"
+    if low in ("array", "list"):
+        return "unknown[]"
+    if low in ("object", "json", "jsonb", "map"):
+        return "Record<string, unknown>"
     return "string"
 
 
-def _oa_type(raw: str) -> Dict[str, str]:
+def _oa_type(raw: str) -> Dict[str, Any]:
     low = re.split(r"[\s(]+", str(raw or "string").strip().lower())[0]
     if low in ("bigint", "int64"):
         return {"type": "integer", "format": "int64"}
-    if low in ("int", "integer", "int32"):
+    if low in ("int", "integer", "int32", "smallint", "tinyint"):
         return {"type": "integer", "format": "int32"}
-    if low in ("decimal", "number", "float", "double", "float32", "float64"):
+    if low in ("decimal", "numeric"):
+        return {"type": "string", "format": "decimal"}
+    if low in ("number", "float", "double", "float32", "float64"):
         return {"type": "number"}
     if low in ("bool", "boolean"):
         return {"type": "boolean"}
+    if low in ("array", "list"):
+        return {"type": "array", "items": {}}
+    if low in ("object", "json", "jsonb", "map"):
+        return {"type": "object"}
     return {"type": "string"}
 
 
@@ -204,10 +237,12 @@ def compile_markdown(
 
     if meta.get("requirements"):
         out.extend(["### 必做需求与验收范围", "| 编号 | 需求 | 来源 | 确认人 | 用例与页面 |", "|---|---|---|---|---|"])
-        targets = {u["id"]: u.get("ui_target") for u in spec["use_cases"]}
+        targets = {u["id"]: u.get("ui_target") or "-" for u in (spec.get("use_cases") or []) if isinstance(u, dict) and u.get("id")}
         for req in meta["requirements"]:
-            links = "、".join(f"{uid} → {targets[uid]}" for uid in req["uc_refs"])
-            values = [req[k] for k in ("id", "title", "source", "confirmed_by")]
+            if not isinstance(req, dict):
+                continue
+            links = "、".join(f"{uid} → {targets.get(uid, '-')}" for uid in (req.get("uc_refs") or []))
+            values = [req.get(k, "-") for k in ("id", "title", "source", "confirmed_by")]
             out.append("| " + " | ".join(_md_cell(v) for v in values + [links]) + " |")
         out.append("")
     if meta.get("excluded_standard_modules"):
@@ -363,9 +398,12 @@ def compile_markdown(
             out.append(f"- **回归评测节奏**：{df.get('eval_regression_cadence', '-')}")
             out.append("")
 
-    svg_map: Dict[str, str] = (
-        ensure_svg_diagrams(spec, diagrams_dir, preserve_custom_svg=preserve_custom_svg) if diagrams_dir else {}
-    )
+    if diagrams_dir:
+        svg_map, diagram_catalog = ensure_all_diagrams(spec, diagrams_dir, preserve_custom_svg=preserve_custom_svg)
+    else:
+        svg_map, diagram_catalog = {}, build_diagram_catalog(spec)
+    diag_cfg = spec.get("diagrams_config") if isinstance(spec.get("diagrams_config"), dict) else {}
+    hidden_diags = {str(x).upper() for x in (diag_cfg.get("hide") or []) if x}
 
     def _emit_diagram_block(diag_id: str, alt_title: str, mermaid_lines: List[str]) -> None:
         svg_name = svg_map.get(diag_id)
@@ -435,7 +473,22 @@ def compile_markdown(
         m_d0.append(f'  S1(["{u0_title}"]) --> S2{{"规则与权限校验"}}')
         m_d0.append('  S2 -->|"通过"| S3["状态更新与数据落库"] --> S4(["下游联动承接与反馈"])')
         m_d0.append('  S2 -->|"不通过"| S_ERR["人话拦截提示与回流修正"]')
-    _emit_diagram_block("DIAG-00", "DIAG-00 核心业务闭环流程图", m_d0)
+    _emit_diagram_block("DIAG-00", "DIAG-00 核心业务闭环全景流程图", m_d0)
+
+    # 动态业务场景泳道图：有几个真实业务场景就输出几张独立跨角色流程图
+    scenario_items = [it for it in diagram_catalog if it.get("group") == "scenario" and it.get("id") != "DIAG-00"]
+    for s_it in scenario_items:
+        sid = s_it["id"]
+        sname = s_it["name"]
+        sdesc = s_it.get("desc") or ""
+        s_svg = svg_map.get(sid)
+        out.append(f"### {sid}：{sname}")
+        if sdesc:
+            out.append(f"> {sdesc}")
+            out.append("")
+        if s_svg:
+            out.append(f"![{sid} {sname}](./diagrams/{s_svg})")
+            out.append("")
 
     # DIAG-01: 业务功能树与页面总账视图
     out.append("### DIAG-01：业务功能树与页面总账视图")
@@ -501,81 +554,100 @@ def compile_markdown(
                     )
         out.append("")
 
-    # DIAG-02: 端到端跨角色业务泳道流程图
+    # DIAG-02: 端到端跨角色业务泳道流程图（仅按职责分泳道，严禁按 UC 编号强串假顺序或乱连逆向补偿）
     ucs_all = [u for u in (spec.get("use_cases") or []) if isinstance(u, dict)]
     roles_all = [r for r in (spec.get("roles") or []) if isinstance(r, dict)]
     events_all = [e for e in (spec.get("events") or []) if isinstance(e, dict)]
-    out.append("### DIAG-02：端到端跨角色业务泳道流程图")
-    m_d2: List[str] = ["flowchart TD"]
     role_name_map = {str(r.get("id")): str(r.get("name") or r.get("id")) for r in roles_all if r.get("id")}
-    lane_ucs: Dict[str, List[Dict[str, Any]]] = {}
-    for uc in ucs_all:
-        rid = str(uc.get("role") or "SYSTEM")
-        lane_ucs.setdefault(rid, []).append(uc)
-    ordered_nodes: List[str] = []
-    for rid, ulist in lane_ucs.items():
-        safe_rid = re.sub(r"[^A-Za-z0-9_]", "_", rid)
-        rname = role_name_map.get(rid, rid).replace('"', "'")
-        m_d2.append(f'  subgraph LANE_{safe_rid}["{rname}"]')
-        for uc in ulist:
-            nid = re.sub(r"[^A-Za-z0-9_]", "_", str(uc.get("id", "UC")))
-            lbl = _short_lbl(f"{uc.get('title', uc.get('id'))}", 44)
-            m_d2.append(f'    {nid}["{lbl}"]')
-            ordered_nodes.append(nid)
-        m_d2.append("  end")
-    for idx in range(len(ordered_nodes) - 1):
-        m_d2.append(f"  {ordered_nodes[idx]} --> {ordered_nodes[idx + 1]}")
     rev_evts = [e for e in events_all if e.get("direction") == "reverse"]
-    if ordered_nodes and rev_evts:
-        ev0 = rev_evts[0]
-        elbl = str(ev0.get("name") or ev0.get("id")).replace('"', "'")
-        m_d2.append(f'  {ordered_nodes[-1]} -.->|逆向异常补偿| REV_COMP["{elbl}"]')
-    _emit_diagram_block("DIAG-02", "DIAG-02 端到端跨角色业务泳道流程图", m_d2)
+    if "DIAG-02" not in hidden_diags:
+        out.append("### DIAG-02：端到端跨角色业务泳道流程图")
+        m_d2: List[str] = ["flowchart TD"]
+        lane_ucs: Dict[str, List[Dict[str, Any]]] = {}
+        for uc in ucs_all:
+            rid = str(uc.get("role") or "SYSTEM")
+            lane_ucs.setdefault(rid, []).append(uc)
+        for rid, ulist in lane_ucs.items():
+            safe_rid = re.sub(r"[^A-Za-z0-9_]", "_", rid)
+            rname = role_name_map.get(rid, rid).replace('"', "'")
+            m_d2.append(f'  subgraph LANE_{safe_rid}["{rname}"]')
+            for uc in ulist:
+                nid = re.sub(r"[^A-Za-z0-9_]", "_", str(uc.get("id", "UC")))
+                lbl = _short_lbl(f"{uc.get('title', uc.get('id'))}", 44)
+                m_d2.append(f'    {nid}["{lbl}"]')
+            m_d2.append("  end")
+        if rev_evts:
+            rev_names = "、".join(str(e.get("name") or e.get("id")) for e in rev_evts[:6]).replace('"', "'")
+            m_d2.append(f'  %% 逆向与异常兜底闭环：{rev_names}（跨角色先后流转详见 DIAG-00）')
+        _emit_diagram_block("DIAG-02", "DIAG-02 端到端跨角色业务泳道流程图", m_d2)
 
-    # DIAG-03: 核心业务交互时序图
-    out.append("### DIAG-03：核心业务交互时序图")
-    first_role = role_name_map.get(str(ucs_all[0].get("role")), "业务操作人") if ucs_all else "业务操作人"
-    first_act = _short_lbl(ucs_all[0].get("title", "提交核心业务单据"), 28) if ucs_all else "提交核心业务单据"
-    m_d3: List[str] = [
-        "sequenceDiagram",
-        f"  participant User as {first_role}",
-        "  participant Web as 业务应用界面",
-        "  participant Svc as 核心业务服务",
-        "  participant Store as 业务数据与审计账本",
-        f"  User->>Web: 1. 发起「{first_act}」",
-        "  Web->>Svc: 2. 提交请求并校验权限与必填项",
-        "  Svc->>Store: 3. 校验业务状态流转并保存单据与日志",
-        "  Store-->>Svc: 4. 返回保存成功与最新状态",
-        "  Svc-->>Web: 5. 返回处理结果与下一步流转指引",
-        "  Web-->>User: 6. 刷新页面状态并提示操作完成",
-    ]
-    if rev_evts:
-        rev_name = _short_lbl(rev_evts[0].get("name", "逆向回滚与冲正"), 24)
-        m_d3.append(f"  Note over Svc,Store: 异常/逆向兜底：{rev_name}")
-    _emit_diagram_block("DIAG-03", "DIAG-03 核心业务交互时序图", m_d3)
+    # DIAG-03: 核心业务交互时序图（优先与真实 sequence_flows 同源）
+    if "DIAG-03" not in hidden_diags:
+        out.append("### DIAG-03：核心业务交互时序图")
+        seq_flows = [s for s in (spec.get("sequence_flows") or []) if isinstance(s, dict) and (s.get("messages") or [])]
+        if seq_flows:
+            sf0 = seq_flows[0]
+            m_d3 = ["sequenceDiagram"]
+            p_ids: Dict[str, str] = {}
+            for idx_p, pname in enumerate(sf0.get("participants") or []):
+                ps = str(pname).strip()
+                if not ps:
+                    continue
+                pid_s = f"P{idx_p}"
+                p_ids[ps] = pid_s
+                m_d3.append(f"  participant {pid_s} as {ps}")
+            for idx_m, msg in enumerate(sf0.get("messages") or [], 1):
+                if not isinstance(msg, dict) or not msg.get("from") or not msg.get("to"):
+                    continue
+                s_id = p_ids.get(str(msg["from"]), str(msg["from"]))
+                t_id = p_ids.get(str(msg["to"]), str(msg["to"]))
+                arrow = "-->>" if str(msg.get("kind") or "") in ("return", "error") else "->>"
+                lbl_m = _short_lbl(msg.get("label") or "处理", 44)
+                m_d3.append(f"  {s_id}{arrow}{t_id}: {idx_m}. {lbl_m}")
+        else:
+            first_role = role_name_map.get(str(ucs_all[0].get("role")), "业务操作人") if ucs_all else "业务操作人"
+            first_act = _short_lbl(ucs_all[0].get("title", "提交核心业务单据"), 28) if ucs_all else "提交核心业务单据"
+            m_d3 = [
+                "sequenceDiagram",
+                f"  participant User as {first_role}",
+                "  participant Web as 业务工作台前端",
+                "  participant Svc as 核心业务服务",
+                "  participant Store as 业务数据与审计账本",
+                f"  User->>Web: 1. 发起「{first_act}」",
+                "  Web->>Svc: 2. 提交请求并校验权限与必填项",
+                "  Svc->>Store: 3. 校验业务状态流转并保存单据与日志",
+                "  Store-->>Svc: 4. 返回保存成功与最新状态",
+                "  Svc-->>Web: 5. 返回处理结果与下一步流转指引",
+                "  Web-->>User: 6. 刷新页面状态并提示操作完成",
+            ]
+        _emit_diagram_block("DIAG-03", "DIAG-03 核心业务交互时序图", m_d3)
 
-    # DIAG-04: 系统边界与同步/异步数据流架构图
-    out.append("### DIAG-04：系统边界与数据流架构图")
-    m_d4: List[str] = ["flowchart LR"]
-    m_d4.append('  UI["多端业务入口（管理后台 / 移动端）"] -->|"请求校验与防重提交"| SVC["核心业务服务（权限校验 + 状态控制）"]')
-    ents_all = [e for e in (spec.get("entities") or []) if isinstance(e, dict)]
-    if ents_all:
-        ent_lbl = " / ".join(str(e.get("name") or e.get("id")) for e in ents_all[:4])
-        m_d4.append(f'  SVC -->|"事务持久化"| DB[("主业务库与审计账本\\n{ent_lbl}")]')
-    else:
-        m_d4.append('  SVC -->|"事务持久化"| DB[("主业务库与审计账本")]')
-    if events_all:
-        m_d4.append('  SVC -->|"可靠异步消息"| MQ["异步事件队列（失败重试与异常兜底）"]')
-        fwd_cnt = sum(1 for e in events_all if e.get("direction") == "forward")
-        rev_cnt = sum(1 for e in events_all if e.get("direction") == "reverse")
-        m_d4.append(f'  MQ -->|"正向 {fwd_cnt} 类 / 逆向 {rev_cnt} 类"| COMP["下游履约、对账与逆向补偿"]')
-    if isinstance(spec.get("ai_spec"), dict) and spec.get("ai_spec"):
-        m_d4.append('  SVC -->|"权限过滤与额度管控"| LLM["智能推理与知识检索网关"]')
-    deps_all = meta.get("dependencies") or []
-    if deps_all:
-        dep0 = _short_lbl(deps_all[0].get("item", "外部渠道与协同系统"), 40) if isinstance(deps_all[0], dict) else "外部依赖"
-        m_d4.append(f'  SVC <-->|"幂等回调与同步"| EXT["{dep0}"]')
-    _emit_diagram_block("DIAG-04", "DIAG-04 系统边界与数据流架构图", m_d4)
+    # DIAG-04: 系统边界与同步/异步数据流架构图（严格依据 meta.systems，不虚构移动端）
+    if "DIAG-04" not in hidden_diags:
+        out.append("### DIAG-04：系统边界与数据流架构图")
+        m_d4 = ["flowchart LR"]
+        sys_items = [s for s in (meta.get("systems") or []) if isinstance(s, dict) and s.get("name")]
+        ui_lbl = " / ".join(str(s["name"]) for s in sys_items[:4]) if sys_items else "Web 业务工作台（PC 端）"
+        m_d4.append(f'  UI["{_short_lbl(ui_lbl, 48)}"] -->|"请求校验与防重提交"| SVC["核心业务服务（权限校验 + 状态控制）"]')
+        ents_all = [e for e in (spec.get("entities") or []) if isinstance(e, dict)]
+        if ents_all:
+            ent_lbl = " / ".join(str(e.get("name") or e.get("id")) for e in ents_all[:4])
+            extra = f" 等 {len(ents_all)} 个核心实体" if len(ents_all) > 4 else ""
+            m_d4.append(f'  SVC -->|"事务持久化"| DB[("主业务库与审计账本\\n{ent_lbl}{extra}")]')
+        else:
+            m_d4.append('  SVC -->|"事务持久化"| DB[("主业务库与审计账本")]')
+        if events_all:
+            m_d4.append('  SVC -->|"可靠异步消息"| MQ["异步事件队列（失败重试与异常兜底）"]')
+            fwd_cnt = sum(1 for e in events_all if e.get("direction") == "forward")
+            rev_cnt = sum(1 for e in events_all if e.get("direction") == "reverse")
+            m_d4.append(f'  MQ -->|"正向 {fwd_cnt} 类 / 逆向 {rev_cnt} 类"| COMP["下游履约、对账与逆向补偿"]')
+        if isinstance(spec.get("ai_spec"), dict) and spec.get("ai_spec"):
+            m_d4.append('  SVC -->|"权限过滤与额度管控"| LLM["智能推理与知识检索网关"]')
+        deps_all = meta.get("dependencies") or []
+        if deps_all:
+            dep0 = _short_lbl(deps_all[0].get("item", "外部渠道与协同系统"), 40) if isinstance(deps_all[0], dict) else "外部依赖"
+            m_d4.append(f'  SVC <-->|"幂等回调与同步"| EXT["{dep0}"]')
+        _emit_diagram_block("DIAG-04", "DIAG-04 系统边界与数据流架构图", m_d4)
 
     roles = spec.get("roles") or []
     if roles:
@@ -646,13 +718,42 @@ def compile_markdown(
                 if not isinstance(f, dict):
                     continue
                 tp = str(f.get("type", ""))
+                if f.get("max_len"):
+                    tp = f"{tp}({f['max_len']})"
                 if f.get("precision"):
                     tp = f"{tp} ({f['precision']})"
                 req = "是" if f.get("required") else "否"
+                desc_parts = [str(f.get("description", "")).strip()]
+                if f.get("enum_values"):
+                    ev = " / ".join(str(x) for x in (f.get("enum_values") or []))
+                    desc_parts.append(f"枚举：[{ev}]")
+                if f.get("default") not in (None, ""):
+                    desc_parts.append(f"默认：{f.get('default')}")
+                if f.get("foreign_key"):
+                    desc_parts.append(f"外键：{f.get('foreign_key')}")
+                if f.get("delete_policy"):
+                    desc_parts.append(f"删除策略：{f.get('delete_policy')}")
+                if f.get("index"):
+                    desc_parts.append(f"索引：{f.get('index')}")
                 out.append(
                     f"| `{_md_cell(eid)}` | `{_md_cell(idem)}` | `{_md_cell(f.get('name'))}` | "
-                    f"`{_md_cell(tp)}` | {req} | {_md_cell(f.get('description', ''))} |"
+                    f"`{_md_cell(tp)}` | {req} | {_md_cell('；'.join(p for p in desc_parts if p))} |"
                 )
+        ent_meta_notes: List[str] = []
+        for ent in entities:
+            if not isinstance(ent, dict):
+                continue
+            parts_m: List[str] = []
+            if ent.get("indexes"):
+                parts_m.append("索引：" + "；".join(str(x) for x in ent["indexes"]))
+            if ent.get("audit_fields"):
+                parts_m.append("公共审计字段：" + "、".join(str(x) for x in ent["audit_fields"]))
+            if parts_m:
+                ent_meta_notes.append(f"- `{ent.get('id')}`（{ent.get('name', '')}）：{' ｜ '.join(parts_m)}")
+        if ent_meta_notes:
+            out.append("")
+            out.append("### 实体索引与公共审计字段规范")
+            out.extend(ent_meta_notes)
         out.append("")
 
     sms = spec.get("state_machines") or []
@@ -852,7 +953,7 @@ def compile_markdown(
                         f"  | {_md_cell(ex.get('scenario', '-'))} | {_md_cell(umsg)} | {_md_cell(sol)} |"
                     )
                 out.append("")
-            post_txt = "；".join(str(x) for x in (uc.get("postconditions") or [])) or "单据状态更新并记录操作日志"
+            post_txt = "；".join(str(x) for x in (uc.get("postconditions") or [])) or "按本页规则返回结果"
             next_step = str(uc.get("next_step") or "").strip()
             out.append(f"- **后置条件（完成后结果）**：{post_txt}")
             if next_step:
@@ -923,6 +1024,148 @@ def compile_markdown(
                 f"{_md_cell(c.get('scope', '-'))} | {_md_cell(c.get('effect', '-'))} |"
             )
         out.append("")
+
+    # v3.8: 跨模块流程联动与反向阻断矩阵（供研发建联与测试写闭环用例）
+    linkages = [lk for lk in (spec.get("cross_module_linkages") or []) if isinstance(lk, dict)]
+    if linkages:
+        out.append(next_h2("跨模块流程联动与反向阻断矩阵"))
+        out.append("| 编号 | 触发动作（源模块） | 主状态变化 | 本页与跨页联动反应 | 下游解锁 / 反向阻断 | 归属与对账边界 |")
+        out.append("| :--- | :--- | :--- | :--- | :--- | :--- |")
+        for idx, lk in enumerate(linkages):
+            lid = lk.get("id") or f"LNK-{idx + 1:03d}"
+            page_react = "；".join(str(x) for x in (lk.get("page_reactions") or [])) if isinstance(lk.get("page_reactions"), list) else str(lk.get("page_reactions") or "-")
+            guard_parts = []
+            if lk.get("downstream_unlock"):
+                guard_parts.append(f"解锁：{lk.get('downstream_unlock')}")
+            if lk.get("reverse_block"):
+                guard_parts.append(f"阻断：{lk.get('reverse_block')}")
+            out.append(
+                f"| `{_md_cell(lid)}` | {_md_cell(lk.get('trigger', '-'))} | "
+                f"{_md_cell(lk.get('state_change', '-'))} | {_md_cell(page_react)} | "
+                f"{_md_cell('；'.join(guard_parts) or '-')} | {_md_cell(lk.get('boundary_note', '-'))} |"
+            )
+        out.append("")
+
+    # v3.8: 角色 × 状态 × 按钮操作权限矩阵
+    apm = [row for row in (spec.get("action_permission_matrix") or []) if isinstance(row, dict)]
+    if apm:
+        out.append(next_h2("角色 × 状态 × 操作权限矩阵"))
+        out.append("| 模块/页面 | 单据状态 | 操作按钮 | 允许角色 | 禁用/隐藏说明与拦截提示 |")
+        out.append("| :--- | :--- | :--- | :--- | :--- |")
+        for row in apm:
+            roles_txt = "、".join(str(x) for x in (row.get("allowed_roles") or [])) if isinstance(row.get("allowed_roles"), list) else str(row.get("allowed_roles") or "-")
+            out.append(
+                f"| {_md_cell(row.get('page', '-'))} | {_md_cell(row.get('state', '-'))} | "
+                f"{_md_cell(row.get('action', '-'))} | {_md_cell(roles_txt)} | {_md_cell(row.get('deny_behavior', '-'))} |"
+            )
+        out.append("")
+
+    # v3.8.1: 按模块逐页展开工程级详细设计（页面 › 子页签 › 弹窗四级上下文，单一事实源）
+    nested_specs: List[str] = []
+    for grp in (spec.get("page_ledger") or []):
+        if not isinstance(grp, dict):
+            continue
+        for pg in (grp.get("pages") or []):
+            if not isinstance(pg, dict):
+                continue
+            pname = str(pg.get("name") or pg.get("id") or "页面")
+            has_pg_detail = any(pg.get(k) for k in ("query_rules", "fields", "button_matrix", "io_spec", "biz_rules", "exceptions", "test_cases", "tabs", "modals"))
+            if has_pg_detail:
+                nested_specs.append(f"### {pname}（`{pg.get('id', '-')}`）")
+                if pg.get("summary"):
+                    nested_specs.append(f"- **页面定位**：{pg.get('summary')}")
+                if pg.get("default_state"):
+                    nested_specs.append(f"- **默认状态**：{pg.get('default_state')}")
+                qr = pg.get("query_rules")
+                if isinstance(qr, dict) and qr:
+                    qr_parts = []
+                    if qr.get("filters"):
+                        qr_parts.append("筛选条件：" + "；".join(str(x) for x in qr["filters"]))
+                    if qr.get("keyword_fields"):
+                        qr_parts.append("关键词匹配：" + "、".join(str(x) for x in qr["keyword_fields"]))
+                    if qr.get("default_sort"):
+                        qr_parts.append(f"默认排序：{qr['default_sort']}")
+                    if qr.get("pagination"):
+                        qr_parts.append(f"分页：{qr['pagination']}")
+                    if qr_parts:
+                        nested_specs.append(f"- **查询与分页规则**：{' ｜ '.join(qr_parts)}")
+                p_fields = [f for f in (pg.get("fields") or []) if isinstance(f, dict)]
+                if p_fields:
+                    nested_specs.append("| 字段/列名 | 控件 / 类型 | 必填 | 来源 / 默认值 | 校验、脱敏与空值兜底规则 |")
+                    nested_specs.append("| :--- | :--- | :---: | :--- | :--- |")
+                    for f in p_fields:
+                        req = "是" if f.get("required") is True else (str(f.get("required")) if f.get("required") else "否")
+                        nested_specs.append(f"| {_md_cell(f.get('label') or f.get('name'))} | {_md_cell(f.get('type', '文本'))} | {_md_cell(req)} | {_md_cell(f.get('source', '-'))} | {_md_cell(f.get('rule', '-'))} |")
+                bmat = [b for b in (pg.get("button_matrix") or []) if isinstance(b, dict)]
+                if bmat:
+                    nested_specs.append("")
+                    nested_specs.append("| 操作按钮 | 允许角色 | 生效状态 / 显隐 | 前置校验 | 跨表写入与联动 | 失败回滚 |")
+                    nested_specs.append("| :--- | :--- | :--- | :--- | :--- | :--- |")
+                    for b in bmat:
+                        nested_specs.append(
+                            f"| {_md_cell(b.get('btn', '-'))} | {_md_cell(b.get('roles', '-'))} | {_md_cell(b.get('state', '-'))} | "
+                            f"{_md_cell(b.get('guard', '-'))} | {_md_cell(b.get('tx_effect', '-'))} | {_md_cell(b.get('rollback', '-'))} |"
+                        )
+                ios = pg.get("io_spec")
+                if isinstance(ios, dict) and ios:
+                    nested_specs.append("")
+                    if ios.get("import"):
+                        nested_specs.append(f"- **导入规格**：{ios['import']}")
+                    if ios.get("export"):
+                        nested_specs.append(f"- **导出规格**：{ios['export']}")
+                if pg.get("test_cases"):
+                    nested_specs.append("")
+                    nested_specs.append("**关键测试与边界用例**：")
+                    for tc in pg["test_cases"]:
+                        nested_specs.append(f"- {tc}")
+                nested_specs.append("")
+            for tb in (pg.get("tabs") or []):
+                if not isinstance(tb, dict):
+                    continue
+                tname = str(tb.get("name") or tb.get("id") or "子页签")
+                nested_specs.append(f"#### {pname} › {tname}（页签 `{tb.get('id', '-')}`）")
+                if tb.get("summary"):
+                    nested_specs.append(f"- **定位与默认态**：{tb.get('summary')}")
+                if tb.get("linkage"):
+                    nested_specs.append(f"- **联动影响**：{tb.get('linkage')}")
+                t_fields = [f for f in (tb.get("fields") or []) if isinstance(f, dict)]
+                if t_fields:
+                    nested_specs.append("| 字段名 | 类型 / 必填 | 来源 / 口径 | 校验与展示规则 |")
+                    nested_specs.append("| :--- | :--- | :--- | :--- |")
+                    for f in t_fields:
+                        req = "必填" if f.get("required") is True else (str(f.get("required")) if f.get("required") else "选填")
+                        nested_specs.append(f"| {_md_cell(f.get('label') or f.get('name'))} | {_md_cell(f.get('type', '文本'))} / {_md_cell(req)} | {_md_cell(f.get('source', '-'))} | {_md_cell(f.get('rule', '-'))} |")
+                if tb.get("test_cases"):
+                    for tc in tb["test_cases"]:
+                        nested_specs.append(f"- 边界用例：{tc}")
+                nested_specs.append("")
+            for md in (pg.get("modals") or []):
+                if not isinstance(md, dict):
+                    continue
+                mname = str(md.get("name") or md.get("id") or "弹窗")
+                nested_specs.append(f"#### {pname} › [弹窗] {mname}（`{md.get('id', '-')}`）")
+                if md.get("trigger"):
+                    nested_specs.append(f"- **触发入口**：{md.get('trigger')}")
+                if md.get("submit_linkage"):
+                    nested_specs.append(f"- **提交事务与联动**：{md.get('submit_linkage')}")
+                if md.get("reverse_block"):
+                    nested_specs.append(f"- **反向阻断与回滚**：{md.get('reverse_block')}")
+                if md.get("close_guard"):
+                    nested_specs.append(f"- **关闭与防连点**：{md.get('close_guard')}")
+                m_fields = [f for f in (md.get("fields") or []) if isinstance(f, dict)]
+                if m_fields:
+                    nested_specs.append("| 字段名 | 控件 / 类型 | 必填 | 默认值 / 联动来源 | 校验规则 |")
+                    nested_specs.append("| :--- | :--- | :---: | :--- | :--- |")
+                    for f in m_fields:
+                        req = "是" if f.get("required") is True else (str(f.get("required")) if f.get("required") else "否")
+                        nested_specs.append(f"| {_md_cell(f.get('label') or f.get('name'))} | {_md_cell(f.get('type', '文本'))} | {_md_cell(req)} | {_md_cell(f.get('source', '-'))} | {_md_cell(f.get('rule', '-'))} |")
+                if md.get("test_cases"):
+                    for tc in md["test_cases"]:
+                        nested_specs.append(f"- 边界用例：{tc}")
+                nested_specs.append("")
+    if nested_specs:
+        out.append(next_h2("页面、子页签与弹窗详细交互规格（四级上下文）"))
+        out.extend(nested_specs)
 
     mcats = spec.get("metrics_catalog") or []
     if mcats:
@@ -1036,11 +1279,26 @@ def compile_openapi(spec: Dict[str, Any], source_sha256: str = "") -> Dict[str, 
     }
     paths: Dict[str, Any] = {}
 
+    seen_slugs: Dict[str, str] = {}
+    seen_op_ids: set[str] = set()
+
+    def _uniq_op_id(raw_op: str) -> str:
+        clean = re.sub(r"[^A-Za-z0-9_]+", "_", raw_op).strip("_") or "op"
+        if clean not in seen_op_ids:
+            seen_op_ids.add(clean)
+            return clean
+        n = 2
+        while f"{clean}_{n}" in seen_op_ids:
+            n += 1
+        cand = f"{clean}_{n}"
+        seen_op_ids.add(cand)
+        return cand
+
     for ent in spec.get("entities") or []:
         if not isinstance(ent, dict):
             continue
         eid = str(ent.get("id", "ENT_ITEM"))
-        slug = eid.removeprefix("ENT_").lower().replace("_", "-")
+        slug = _entity_slug(eid, seen_slugs)
         props: Dict[str, Any] = {}
         req: List[str] = []
         for f in ent.get("fields") or []:
@@ -1052,6 +1310,12 @@ def compile_openapi(spec: Dict[str, Any], source_sha256: str = "") -> Dict[str, 
                 fobj["description"] = str(f["description"])
             if f.get("precision"):
                 fobj["x-precision"] = str(f["precision"])
+            if isinstance(f.get("enum_values"), list) and f["enum_values"]:
+                fobj["enum"] = f["enum_values"]
+            if type(f.get("max_len")) is int and f["max_len"] > 0:
+                fobj["maxLength"] = f["max_len"]
+            if f.get("default") is not None:
+                fobj["default"] = f["default"]
             props[fname] = fobj
             if f.get("required"):
                 req.append(fname)
@@ -1108,22 +1372,25 @@ def compile_openapi(spec: Dict[str, Any], source_sha256: str = "") -> Dict[str, 
         ent_id = str(sm.get("entity", "ENT_ITEM"))
         ent_sm_counts[ent_id] = ent_sm_counts.get(ent_id, 0) + 1
 
+    from urllib.parse import quote as _url_quote
     for sm in sms:
         ent_id = str(sm.get("entity", "ENT_ITEM"))
-        slug = ent_id.removeprefix("ENT_").lower().replace("_", "-")
-        sm_slug = str(sm.get("id", "sm")).lower().replace("_", "-")
+        slug = _entity_slug(ent_id, seen_slugs)
+        sm_slug = _entity_slug(str(sm.get("id", "sm")))
         multi_sm = ent_sm_counts.get(ent_id, 1) > 1
         targets = sorted({str(tr["to"]) for tr in (sm.get("transitions") or []) if isinstance(tr, dict) and tr.get("to")})
         for dst in targets:
+            dst_enc = _url_quote(dst, safe="")
+            dst_op = re.sub(r"[^A-Za-z0-9_]+", "_", dst).strip("_") or hashlib.sha256(dst.encode("utf-8")).hexdigest()[:6]
             path_key = (
-                f"/api/v1/{slug}/{{id}}/{sm_slug}/transitions/{dst}"
+                f"/api/v1/{slug}/{{id}}/{sm_slug}/transitions/{dst_enc}"
                 if multi_sm
-                else f"/api/v1/{slug}/{{id}}/transitions/{dst}"
+                else f"/api/v1/{slug}/{{id}}/transitions/{dst_enc}"
             )
-            op_id = (
-                f"transition_{slug.replace('-', '_')}_{sm_slug.replace('-', '_')}_to_{dst}"
+            op_id = _uniq_op_id(
+                f"transition_{slug.replace('-', '_')}_{sm_slug.replace('-', '_')}_to_{dst_op}"
                 if multi_sm
-                else f"transition_{slug.replace('-', '_')}_to_{dst}"
+                else f"transition_{slug.replace('-', '_')}_to_{dst_op}"
             )
             paths[path_key] = {
                 "post": {
@@ -1213,17 +1480,100 @@ def build_generated_spec_payload(spec: Dict[str, Any], source_sha256: str = "") 
         for pg in grp.get("pages") or []:
             if isinstance(pg, dict) and pg.get("id"):
                 pid = str(pg["id"])
+                def _norm_fld(f: Dict[str, Any]) -> Dict[str, Any]:
+                    req_v = f.get("required")
+                    req_s = "必填" if req_v is True else (str(req_v) if req_v else "选填")
+                    return {
+                        "label": str(f.get("label") or f.get("name") or "-"),
+                        "type": str(f.get("type") or "文本"),
+                        "required": req_s,
+                        "source": str(f.get("source") or "-"),
+                        "rule": str(f.get("rule") or "-"),
+                    }
                 page_specs_map[pid] = {
                     "title": str(pg.get("name") or pid),
+                    "contextType": "page",
                     "summary": str(pg.get("summary") or pg.get("description") or f"{pg.get('name', pid)}业务页面"),
                     "defaultState": str(pg.get("default_state") or ""),
                     "entryFrom": list(pg.get("entry_from") or []),
-                    "actions": [],
-                    "exceptions": [],
-                    "fields": [],
-                    "bizRules": [],
-                    "acList": [],
+                    "queryRules": pg.get("query_rules") if isinstance(pg.get("query_rules"), dict) else None,
+                    "ioSpec": pg.get("io_spec") if isinstance(pg.get("io_spec"), dict) else None,
+                    "buttonMatrix": [b for b in (pg.get("button_matrix") or []) if isinstance(b, dict)],
+                    "actions": [
+                        {
+                            "btn": str(b.get("btn") or "操作"),
+                            "postcondition": str(b.get("tx_effect") or ""),
+                            "downstreamEffect": str(b.get("guard") or ""),
+                            "errorDisplay": str(b.get("rollback") or ""),
+                        }
+                        for b in (pg.get("button_matrix") or [])
+                        if isinstance(b, dict)
+                    ],
+                    "exceptions": [e for e in (pg.get("exceptions") or []) if isinstance(e, dict)],
+                    "fields": [_norm_fld(f) for f in (pg.get("fields") or []) if isinstance(f, dict)],
+                    "bizRules": [str(x) for x in (pg.get("biz_rules") or [])],
+                    "rbac": [str(x) for x in (pg.get("rbac") or [])],
+                    "acList": [str(x) for x in (pg.get("ac_list") or [])],
+                    "testCases": [str(x) for x in (pg.get("test_cases") or [])],
                 }
+                for tb in pg.get("tabs") or []:
+                    if isinstance(tb, dict) and tb.get("id"):
+                        tid = f"{pid}:{tb['id']}"
+                        page_specs_map[tid] = {
+                            "title": f"{pg.get('name') or pid} › {tb.get('name') or tb['id']}",
+                            "contextType": "tab",
+                            "parentPage": pid,
+                            "summary": str(tb.get("summary") or ""),
+                            "defaultState": str(tb.get("default_state") or ""),
+                            "entryFrom": [str(pg.get("name") or pid)],
+                            "queryRules": tb.get("query_rules") if isinstance(tb.get("query_rules"), dict) else None,
+                            "buttonMatrix": [b for b in (tb.get("button_matrix") or []) if isinstance(b, dict)],
+                            "actions": [
+                                {
+                                    "btn": str(a.get("btn") or a.get("name") or "操作"),
+                                    "postcondition": str(a.get("result") or a.get("postcondition") or ""),
+                                    "downstreamEffect": str(a.get("linkage") or a.get("downstream_effect") or ""),
+                                    "errorDisplay": str(a.get("error") or ""),
+                                }
+                                for a in (tb.get("actions") or [])
+                                if isinstance(a, dict)
+                            ],
+                            "exceptions": [e for e in (tb.get("exceptions") or []) if isinstance(e, dict)],
+                            "fields": [_norm_fld(f) for f in (tb.get("fields") or []) if isinstance(f, dict)],
+                            "bizRules": [str(x) for x in ([tb.get("linkage")] if tb.get("linkage") else []) + list(tb.get("biz_rules") or [])],
+                            "rbac": [str(x) for x in (tb.get("rbac") or [])],
+                            "acList": [str(x) for x in (tb.get("ac_list") or [])],
+                            "testCases": [str(x) for x in (tb.get("test_cases") or [])],
+                        }
+                for md in pg.get("modals") or []:
+                    if isinstance(md, dict) and md.get("id"):
+                        raw_mid = f"modal:{md['id']}"
+                        mid = raw_mid if raw_mid not in page_specs_map else f"{pid}:modal:{md['id']}"
+                        modal_actions: List[Dict[str, str]] = []
+                        if md.get("submit_label") or md.get("submit_linkage") or md.get("reverse_block"):
+                            modal_actions.append(
+                                {
+                                    "btn": str(md.get("submit_label") or "提交"),
+                                    "postcondition": str(md.get("submit_linkage") or ""),
+                                    "downstreamEffect": str(md.get("reverse_block") or ""),
+                                    "interactionNotes": str(md.get("close_guard") or ""),
+                                }
+                            )
+                        page_specs_map[mid] = {
+                            "title": f"{pg.get('name') or pid} › [弹窗] {md.get('name') or md['id']}",
+                            "contextType": "modal",
+                            "parentPage": pid,
+                            "summary": str(md.get("summary") or md.get("trigger") or ""),
+                            "defaultState": str(md.get("close_guard") or ""),
+                            "entryFrom": [str(pg.get("name") or pid)],
+                            "actions": modal_actions,
+                            "exceptions": [e for e in (md.get("exceptions") or []) if isinstance(e, dict)],
+                            "fields": [_norm_fld(f) for f in (md.get("fields") or []) if isinstance(f, dict)],
+                            "bizRules": [str(x) for x in (md.get("rules") or md.get("biz_rules") or [])],
+                            "rbac": [str(x) for x in (md.get("rbac") or [])],
+                            "acList": [str(x) for x in (md.get("ac_list") or [])],
+                            "testCases": [str(x) for x in (md.get("test_cases") or [])],
+                        }
     for uc in spec.get("use_cases") or []:
         if not isinstance(uc, dict):
             continue
@@ -1242,9 +1592,9 @@ def build_generated_spec_payload(spec: Dict[str, Any], source_sha256: str = "") 
                 "btn": str(uc.get("title") or uc.get("id")),
                 "trigger": f"在「{bucket['title']}」触发",
                 "precondition": "；".join(str(x) for x in (uc.get("preconditions") or [])) or "满足当前权限与业务前置条件",
-                "result": "；".join(str(x) for x in (uc.get("postconditions") or [])) or "更新业务状态并即时反馈",
-                "postcondition": "；".join(str(x) for x in (uc.get("postconditions") or [])) or "更新业务状态并即时反馈",
-                "nextStep": str(uc.get("next_step") or "刷新当前页面并展示最新状态"),
+                "result": "；".join(str(x) for x in (uc.get("postconditions") or [])) or "",
+                "postcondition": "；".join(str(x) for x in (uc.get("postconditions") or [])) or "",
+                "nextStep": str(uc.get("next_step") or ""),
                 "downstreamEffect": str(uc.get("downstream_effect") or ""),
                 "interactionNotes": str(uc.get("interaction_notes") or ""),
                 "errorDisplay": str(first_ex.get("user_message") or "") if first_ex else "",
@@ -1303,6 +1653,8 @@ def build_generated_spec_payload(spec: Dict[str, Any], source_sha256: str = "") 
         "pageSpecs": page_specs_map,
         "functionTree": fn_tree,
         "businessFlows": spec.get("business_flows") or [],
+        "crossModuleLinkages": spec.get("cross_module_linkages") or [],
+        "actionPermissionMatrix": spec.get("action_permission_matrix") or [],
         "acceptedRisks": accepted_risks,
     }
 
@@ -1312,12 +1664,24 @@ def compile_js_bundle(spec: Dict[str, Any], source_sha256: str = "", *, inline_d
     meta = spec.get("meta") if isinstance(spec.get("meta"), dict) else {}
     payload = build_generated_spec_payload(spec, source_sha256)
     if inline_diagrams:
-        # 只内嵌内置渲染器的确定性输出，独立 HTML 外发也能离线预览。
+        # 基于动态业务场景目录内嵌全部可见图（DIAG-00 + 全部 FLOW-* + 按需结构图）
+        catalog = build_diagram_catalog(spec)
+        payload["diagramCatalog"] = [
+            {
+                "id": it["id"],
+                "group": it["group"],
+                "name": it["name"],
+                "desc": it["desc"],
+                "filename": it.get("filename", ""),
+                "file": it.get("filename", ""),
+            }
+            for it in catalog
+        ]
         payload["diagramImages"] = {
-            did: "data:image/svg+xml;base64," + base64.b64encode(render(spec).encode("utf-8")).decode("ascii")
-            for did, _, _, render in DIAGRAM_SPECS
+            it["id"]: "data:image/svg+xml;base64," + base64.b64encode(it["renderer"](spec).encode("utf-8")).decode("ascii")
+            for it in catalog
         }
-    body = json.dumps(payload, ensure_ascii=False, indent=2).replace("</", "<\\/")
+    body = json.dumps(payload, ensure_ascii=False, indent=2).replace("</", "<\\/").replace("<!--", "<\\!--")
     return (
         f"// Auto-generated by PM-OS spec_to_prd.py from {meta.get('id', 'SPEC')} "
         f"({meta.get('version', 'v1.0')}) — Source Spec SHA256: {source_sha256 or 'unknown'}\n"
@@ -1358,15 +1722,24 @@ def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
         f'export const SOURCE_SPEC_SHA256 = {json.dumps(source_sha256 or "")};',
         "",
     ]
+    seen_ent_ts: set[str] = set()
     for ent in spec.get("entities") or []:
         if not isinstance(ent, dict):
             continue
-        name = _pascal_ident(str(ent.get("id", "Entity")), "Entity")
+        raw_eid = str(ent.get("id", "Entity"))
+        name = _pascal_ident(raw_eid, "Entity")
+        if name in seen_ent_ts:
+            name = f"{name}_{hashlib.sha256(raw_eid.encode('utf-8')).hexdigest()[:4].upper()}"
+        seen_ent_ts.add(name)
         lines.append(f"export interface {name} {{")
+        seen_fnames: set[str] = set()
         for f in ent.get("fields") or []:
             if not isinstance(f, dict) or not f.get("name"):
                 continue
             raw_fname = str(f.get("name"))
+            if raw_fname in seen_fnames:
+                continue
+            seen_fnames.add(raw_fname)
             ts_fname = raw_fname if re.match(r"^[A-Za-z_$][A-Za-z0-9_$]*$", raw_fname) else json.dumps(raw_fname, ensure_ascii=False)
             opt = "" if f.get("required") else "?"
             lines.append(f"  {ts_fname}{opt}: {_ts_type(str(f.get('type', 'string')))};")
@@ -1415,6 +1788,9 @@ def compile_typescript(spec: Dict[str, Any], source_sha256: str = "") -> str:
     fn_tree = payload["functionTree"]
     lines.append(f"export const GENERATED_FUNCTION_TREE = {json.dumps(fn_tree, ensure_ascii=False, indent=2)};")
     lines.append(f"export const GENERATED_BUSINESS_FLOWS = {json.dumps(payload['businessFlows'], ensure_ascii=False, indent=2)};")
+    lines.append(f"export const GENERATED_CROSS_MODULE_LINKAGES = {json.dumps(payload.get('crossModuleLinkages', []), ensure_ascii=False, indent=2)};")
+    lines.append(f"export const GENERATED_ACTION_PERMISSION_MATRIX = {json.dumps(payload.get('actionPermissionMatrix', []), ensure_ascii=False, indent=2)};")
+    lines.append(f"export const GENERATED_DIAGRAM_CATALOG = {json.dumps([{'id': it['id'], 'file': it.get('filename') or it.get('file') or '', 'group': it.get('group', ''), 'name': it['name'], 'desc': it['desc']} for it in build_diagram_catalog(spec)], ensure_ascii=False, indent=2)};")
     lines.append("")
 
     return "\n".join(lines)

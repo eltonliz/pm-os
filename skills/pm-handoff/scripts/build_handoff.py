@@ -50,7 +50,9 @@ def _prototype_sha(proto: Path) -> str:
         rel = file.relative_to(proto)
         if any(p.startswith(".") or p in {"tests", "node_modules", "dist", "build", "coverage", "playwright-report"} for p in rel.parts):
             continue
-        if file.suffix.lower() not in {".html", ".js", ".jsx", ".ts", ".tsx", ".vue", ".css", ".mjs", ".scss"}:
+        if file.name == "package-lock.json":
+            continue
+        if file.suffix.lower() not in {".html", ".js", ".jsx", ".ts", ".tsx", ".vue", ".css", ".mjs", ".cjs", ".scss", ".json", ".svg"}:
             continue
         if file.is_file() and not file.is_symlink():
             digest.update(rel.as_posix().encode() + b"\0" + hashlib.sha256(file.read_bytes()).digest())
@@ -104,14 +106,52 @@ def _read_json(path: Path) -> Dict[str, Any]:
     return {}
 
 
+def _is_safe_regular_file(base: Path, target: Path) -> bool:
+    """兼容 macOS /tmp -> /private/tmp 符号链根目录，同时严格阻止 base 内任意符号链接逃逸。"""
+    try:
+        if not target.resolve().is_relative_to(base.resolve()):
+            return False
+        rel = target.relative_to(base)
+        cur = base
+        for part in rel.parts:
+            cur = cur / part
+            if cur.is_symlink():
+                return False
+        return target.is_file()
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
+_IMG_MAGIC = {
+    ".png": (b"\x89PNG\r\n\x1a\n",),
+    ".jpg": (b"\xff\xd8\xff",),
+    ".jpeg": (b"\xff\xd8\xff",),
+    ".webp": (b"RIFF",),
+}
+
+
 def _proof_exists(folder: Path, value: str) -> bool:
     rel = Path(value)
+    sfx = rel.suffix.lower()
     if (rel.is_absolute() or any(p.startswith(".") for p in rel.parts)
-            or rel.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm", ".txt", ".log"}):
+            or sfx not in {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm", ".txt", ".log"}):
         return False
     p = folder / rel
+    if not _is_safe_regular_file(folder, p):
+        return False
     try:
-        return p.resolve() == p.absolute() and p.is_file() and p.stat().st_size > 0
+        if p.stat().st_size <= 0:
+            return False
+        if sfx in _IMG_MAGIC:
+            head = p.read_bytes()[:12]
+            if not any(head.startswith(mg) for mg in _IMG_MAGIC[sfx]):
+                return False
+            if sfx == ".webp" and head[8:12] != b"WEBP":
+                return False
+        elif sfx in {".txt", ".log"}:
+            if not p.read_text(encoding="utf-8", errors="ignore").strip():
+                return False
+        return True
     except (OSError, ValueError, RuntimeError):
         return False
 
@@ -379,6 +419,7 @@ def _scan_project_checks(
     spec_path: Optional[Path] = None,
     quick_prd: Optional[Path] = None,
     spec: Optional[Dict[str, Any]] = None,
+    mode: str = "multi-agent",
 ) -> Tuple[List[Tuple[str, bool]], str]:
     proto_dir = project_root / "prototype"
     is_singlefile = (proto_dir / "index.html").exists() and not (proto_dir / "package.json").exists()
@@ -458,7 +499,7 @@ def _scan_project_checks(
                 sys.path.insert(0, str(_PRD_SCRIPTS))
             from spec_to_prd import compile_test_cases, compile_openapi
             api = handoff_dir / "openapi.yaml"
-            contract_ok = (api.is_file() and api.resolve() == api.absolute()
+            contract_ok = (_is_safe_regular_file(handoff_dir, api)
                            and api.read_text(encoding="utf-8") == dumps_yaml(compile_openapi(spec, expected_sha)))
             has_tests = tests == compile_test_cases(spec, expected_sha)
         prd_dir = project_root / "docs" / "02-prd"
@@ -474,7 +515,7 @@ def _scan_project_checks(
             ("同源指纹一致", fingerprint_ok),
         ]
 
-        if spec and spec_path:
+        if spec and spec_path and mode != "single-agent":
             checks.extend(_review_checks(project_root, spec, expected_sha, "redteam"))
             checks.extend(_review_checks(project_root, spec, expected_sha, "demo"))
 
@@ -515,7 +556,7 @@ def build_quick_handoff_markdown(quick_prd: Path, project_root: Path) -> Tuple[s
 
 
 def build_handoff_markdown_with_status(
-    spec: Dict[str, Any], spec_path: Path, project_root: Path, *, lint_report=None
+    spec: Dict[str, Any], spec_path: Path, project_root: Path, *, lint_report=None, mode: str = "multi-agent"
 ) -> Tuple[str, List[str]]:
     import review_records
 
@@ -526,7 +567,7 @@ def build_handoff_markdown_with_status(
     proto_dir = project_root / "prototype"
     is_singlefile = (proto_dir / "index.html").exists() and not (proto_dir / "package.json").exists()
 
-    checks, launch_cmd = _scan_project_checks(project_root, spec_path=spec_path, spec=spec)
+    checks, launch_cmd = _scan_project_checks(project_root, spec_path=spec_path, spec=spec, mode=mode)
     if (_PRD_SCRIPTS / "spec_lint.py").is_file():
         if str(_PRD_SCRIPTS) not in sys.path:
             sys.path.insert(0, str(_PRD_SCRIPTS))
@@ -537,6 +578,8 @@ def build_handoff_markdown_with_status(
         checks.append(("需要 pm-prd 校验规格与原型", False))
     failed = [name for name, ok in checks if not ok]
     check_line = " ｜ ".join(f"{'✅' if ok else '⚠️ 需关注'} {name}" for name, ok in checks)
+    if mode == "single-agent":
+        check_line += " ｜ ⏭ 单代理模式跳过（多 Subagent 隔离红队与独立复审回执）"
 
     lines: List[str] = [
         f"# {title} 研发与测试交接说明（{version}）",
@@ -748,7 +791,7 @@ def _retire(out: Path) -> None:
     if not data.endswith(_FINAL_MARK) and not legacy:
         return
     history = out.parent / "history"
-    if history.resolve() != history.absolute():
+    if history.is_symlink() or not history.resolve().is_relative_to(out.parent.resolve()):
         raise ValueError("交接历史目录不得经过链接")
     history.mkdir(exist_ok=True)
     name = f"{out.stem}-{dt.datetime.now():%Y%m%d-%H%M%S-%f}.md"
@@ -838,6 +881,8 @@ def _run(targets) -> int:
     ap.add_argument("--project-root", help="项目根目录（用于齐套性扫描，默认自动从输出/当前目录推断）")
     ap.add_argument("--resume", action="store_true", help="只读检查工作区并显示下一步")
     ap.add_argument("--strict", action="store_true", help="严格交接门禁：任一齐套项缺失或目录不洁净则返回退出码 1")
+    ap.add_argument("--mode", choices=["multi-agent", "single-agent"], default="multi-agent",
+                    help="评审模式：multi-agent（默认，强验多 Subagent 隔离回传）/ single-agent（面向无 Subagent 的轻量 IDE，验全量确定性门禁并显式标注单代理自检）")
     args = ap.parse_args()
 
     if args.resume and (not args.workspace or args.template or args.strict or args.reuse_from):
@@ -930,7 +975,10 @@ def _run(targets) -> int:
                         print(f"{finding['code']} {finding['location']} {finding['message']}", file=sys.stderr)
                 return 1
         md_text, failed = build_handoff_markdown_with_status(
-            spec, spec_path, proj_root, lint_report=report if args.strict else None)
+            spec, spec_path, proj_root, lint_report=report if args.strict else None, mode=args.mode)
+        if args.mode == "single-agent":
+            banner = "> 评审模式：`single-agent`（轻量宿主单代理自检模式；已保留全量确定性门禁，仅跳过多 Subagent 隔离回传。涉及高风险交易/权限/资金上线前建议在 Claude Code / Antigravity 补跑 `multi-agent` 红队。）\n\n"
+            md_text = banner + md_text
     else:
         print("❌ 请提供 <feature.spec.yaml> 或使用 --quick-prd <Quick-PRD.md>", file=sys.stderr)
         return 1
@@ -940,7 +988,7 @@ def _run(targets) -> int:
         if args.strict:
             return 1
     if args.spec:
-        if args.strict:
+        if args.strict and args.mode == "multi-agent":
             folder = _report_dir(proj_root, "demo")
             _check_evidence(folder, _read_json(folder / "acceptance.json"), finalize=True)
         sync_handoff_diagrams(proj_root, out)

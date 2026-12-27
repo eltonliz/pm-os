@@ -18,12 +18,38 @@ export interface BlueprintGalleryPageProps {
 
 /**
  * 原型内置「全链路业务视图中心」：
- * 可视化展示七类核心矢量图（核心业务闭环、业务功能树、跨角色泳道流程图、核心交互时序图、
- * 系统边界与数据流架构图、核心实体 ER 图、状态机与正逆流转图），支持缩放与跳转业务页。
+ * 动态渲染业务闭环、功能树、泳道流程图、交互时序图、系统架构图、实体关系图与状态机流转图，
+ * 支持缩放与跳转对应业务页。
  */
+function decodeHtmlEntities(val: string): string {
+  return val
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/&#([0-9]+);?/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+    .replace(/&colon;/gi, ':');
+}
+
+function sanitizeSvg(raw: string): string {
+  return String(raw || '')
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/<(?:iframe|object|embed)\b[\s\S]*?(?:<\/(?:iframe|object|embed)>|\/?>)/gi, '')
+    .replace(/<\/?(?:animate|set)\b[^>]*>/gi, '')
+    .replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (_m, css) =>
+      `<style>${String(css || '').replace(/@import[^;]*;?/gi, '').replace(/url\s*\([^)]*\)/gi, 'none')}</style>`,
+    )
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\b(href|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (match, attr, dq, sq, uq) => {
+      const val = decodeHtmlEntities(String(dq ?? sq ?? uq ?? '')).replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+      if (/^(?:javascript:|vbscript:|data:text\/html|data:image\/svg\+xml)/.test(val)) {
+        return `${attr}=""`;
+      }
+      return match;
+    });
+}
+
 export const BlueprintGalleryPage: React.FC<BlueprintGalleryPageProps> = ({
   title = '全链路业务视图中心',
-  subtitle = '可视化浏览七类核心业务与架构图（闭环流程 / 功能树 / 泳道流程图 / 交互时序图 / 系统架构图 / 实体关系图 / 状态机图）',
+  subtitle,
   diagrams,
   onNavigate,
 }) => {
@@ -31,13 +57,14 @@ export const BlueprintGalleryPage: React.FC<BlueprintGalleryPageProps> = ({
   const [zoom, setZoom] = useState(100);
 
   const cur = diagrams[activeIdx] || diagrams[0];
+  const resolvedSubtitle = subtitle || `可视化浏览共 ${diagrams.length} 张核心业务与架构图，支持缩放与联动跳转`;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold text-slate-900">{title}</h1>
-          <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
+          <p className="text-xs text-slate-500 mt-0.5">{resolvedSubtitle}</p>
         </div>
         <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs">
           <button
@@ -101,7 +128,7 @@ export const BlueprintGalleryPage: React.FC<BlueprintGalleryPageProps> = ({
               <div
                 style={{ width: `${zoom}%`, minWidth: '100%' }}
                 className="transition-all duration-150"
-                dangerouslySetInnerHTML={{ __html: cur.svg }}
+                dangerouslySetInnerHTML={{ __html: sanitizeSvg(cur.svg) }}
               />
             </div>
           </div>

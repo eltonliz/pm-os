@@ -26,11 +26,33 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-PLUGIN_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+_SELF_DIR = Path(__file__).resolve().parent
+PLUGIN_ROOT = _SELF_DIR.parent.parent.parent
 _YAML_DIR = PLUGIN_ROOT / "skills" / "pm-prd" / "scripts"
-if str(_YAML_DIR) not in sys.path:
-    sys.path.insert(0, str(_YAML_DIR))
-from yaml_lite import dumps_yaml
+if str(_SELF_DIR) not in sys.path:
+    sys.path.insert(0, str(_SELF_DIR))
+try:
+    from yaml_lite import dumps_yaml
+except ImportError:
+    if str(_YAML_DIR) not in sys.path:
+        sys.path.insert(0, str(_YAML_DIR))
+    from yaml_lite import dumps_yaml
+
+_MAX_ZIP_ENTRY_BYTES = 20 * 1024 * 1024
+_MAX_ZIP_TOTAL_BYTES = 50 * 1024 * 1024
+_MAX_ZLIB_INFLATE_BYTES = 10 * 1024 * 1024
+
+
+def _safe_zip_read(zf: zipfile.ZipFile, name: str, budget: List[int]) -> bytes:
+    """带单条目与累计解压上限的安全 ZIP 读取，防止 OOM 压缩炸弹。"""
+    info = zf.getinfo(name)
+    if info.file_size > _MAX_ZIP_ENTRY_BYTES:
+        raise ValueError(f"压缩包条目过大（>{_MAX_ZIP_ENTRY_BYTES // (1024 * 1024)}MB）: {name}")
+    data = zf.read(name)
+    budget[0] += len(data)
+    if budget[0] > _MAX_ZIP_TOTAL_BYTES:
+        raise ValueError(f"压缩包累计解压超限（>{_MAX_ZIP_TOTAL_BYTES // (1024 * 1024)}MB）")
+    return data
 
 IGNORE_DIRS = {".git", "node_modules", "__pycache__", "dist", "build", ".next", ".venv", "venv", ".pm-os-snapshots"}
 TEXT_EXTS = {".md", ".txt", ".csv", ".tsv", ".yaml", ".yml", ".json", ".sql", ".ts", ".tsx", ".js", ".jsx", ".vue", ".py", ".go", ".java"}
@@ -126,10 +148,11 @@ def _xlsx_sheet_entries(zf: zipfile.ZipFile) -> List[Tuple[str, str]]:
 
 def _extract_docx(path: Path) -> str:
     lines: List[str] = []
+    budget = [0]
     with zipfile.ZipFile(path, "r") as zf:
         if "word/document.xml" not in zf.namelist():
             return ""
-        root = ET.fromstring(zf.read("word/document.xml"))
+        root = ET.fromstring(_safe_zip_read(zf, "word/document.xml", budget))
         ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
         body = root.find(f"{ns}body")
         # 只遍历 w:body 顶层子节点：表格内 w:p 只通过 w:tr/w:tc 输出一次，避免段落与表格各遍历一次造成重复。
@@ -152,10 +175,11 @@ def _extract_docx(path: Path) -> str:
 
 def _extract_xlsx(path: Path) -> str:
     lines: List[str] = []
+    budget = [0]
     with zipfile.ZipFile(path, "r") as zf:
         shared: List[str] = []
         if "xl/sharedStrings.xml" in zf.namelist():
-            sroot = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+            sroot = ET.fromstring(_safe_zip_read(zf, "xl/sharedStrings.xml", budget))
             for si in sroot.iter():
                 if si.tag.endswith("}si") or si.tag == "si":
                     ts = [el.text for el in si.iter() if (el.tag.endswith("}t") or el.tag == "t") and el.text]
@@ -164,7 +188,7 @@ def _extract_xlsx(path: Path) -> str:
         sheets = _xlsx_sheet_entries(zf)
         for sh, sheet_name in sheets[:20]:
             lines.append(f"## 工作表: {sheet_name}")
-            wroot = ET.fromstring(zf.read(sh))
+            wroot = ET.fromstring(_safe_zip_read(zf, sh, budget))
             for row in wroot.iter():
                 if not (row.tag.endswith("}row") or row.tag == "row"):
                     continue
@@ -196,6 +220,7 @@ def _extract_xlsx(path: Path) -> str:
 
 def _extract_pptx(path: Path) -> str:
     lines: List[str] = []
+    budget = [0]
     with zipfile.ZipFile(path, "r") as zf:
         slides = sorted(
             (n for n in zf.namelist() if re.match(r"^ppt/slides/slide\d+\.xml$", n)),
@@ -203,7 +228,7 @@ def _extract_pptx(path: Path) -> str:
         )
         for sl in slides[:80]:
             s_num = re.search(r"(\d+)\.xml$", sl).group(1)
-            root = ET.fromstring(zf.read(sl))
+            root = ET.fromstring(_safe_zip_read(zf, sl, budget))
             texts = [el.text.strip() for el in root.iter() if (el.tag.endswith("}t") or el.tag == "t") and el.text and el.text.strip()]
             if texts:
                 lines.append(f"## 第 {s_num} 页")
@@ -229,10 +254,11 @@ def _walk_xmind_topic(topic: Dict[str, Any], depth: int, out: List[str]) -> None
 
 def _extract_xmind(path: Path) -> str:
     lines: List[str] = []
+    budget = [0]
     with zipfile.ZipFile(path, "r") as zf:
         names = zf.namelist()
         if "content.json" in names:
-            sheets = json.loads(zf.read("content.json").decode("utf-8", errors="ignore"))
+            sheets = json.loads(_safe_zip_read(zf, "content.json", budget).decode("utf-8", errors="ignore"))
             if isinstance(sheets, list):
                 for sh in sheets:
                     if isinstance(sh, dict):
@@ -241,7 +267,7 @@ def _extract_xmind(path: Path) -> str:
                         if isinstance(sh.get("rootTopic"), dict):
                             _walk_xmind_topic(sh["rootTopic"], 0, lines)
         elif "content.xml" in names:
-            root = ET.fromstring(zf.read("content.xml"))
+            root = ET.fromstring(_safe_zip_read(zf, "content.xml", budget))
             for el in root.iter():
                 if (el.tag.endswith("}title") or el.tag == "title") and el.text and el.text.strip():
                     lines.append(f"- {el.text.strip()}")
@@ -273,7 +299,10 @@ def _find_pdf_stream_dict(raw: bytes, stream_start: int) -> bytes:
 
 def _extract_pdf_fallback(path: Path) -> Tuple[str, str]:
     raw = path.read_bytes()
-    # Zero-dep text extraction: literal text operators (Tj & TJ arrays) plus FlateDecode stream inflation.
+    if b"/Encrypt" in raw:
+        return "", "vision_required"
+    has_cid_font = b"/Identity-H" in raw or b"/CIDFont" in raw
+    # Zero-dep text extraction: literal text operators (Tj & TJ arrays) plus bounded FlateDecode stream inflation.
     decoded: List[str] = []
     seen: set = set()
 
@@ -303,7 +332,8 @@ def _extract_pdf_fallback(path: Path) -> Tuple[str, str]:
             inflated = None
             for cand in (body, body[:-1] if body.endswith((b"\n", b"\r")) else body, body[:-2] if body.endswith(b"\r\n") else body):
                 try:
-                    inflated = zlib.decompress(cand)
+                    decomp = zlib.decompressobj()
+                    inflated = decomp.decompress(cand, max_length=_MAX_ZLIB_INFLATE_BYTES)
                     break
                 except Exception:
                     continue
@@ -311,8 +341,11 @@ def _extract_pdf_fallback(path: Path) -> Tuple[str, str]:
                 continue
             data = inflated
         _collect_text(data)
-    if len("".join(decoded)) >= 60:
+    joined_len = len("".join(decoded))
+    if joined_len >= 60 and not (has_cid_font and joined_len < 200):
         return "\n".join(decoded), "partial"
+    if has_cid_font:
+        return "", "vision_required"
     return "", "vision_required"
 
 

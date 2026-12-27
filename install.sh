@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# PM-OS 3.7 一键安装脚本（macOS / Linux）
+# PM-OS 3.8 一键安装脚本（macOS / Linux）
 # 支持所有主流 AI IDE 从 GitHub 或本地源码安装 Skills（Claude Code 同步安装 Commands + Subagents）。
 # 如需完整 5 层原生插件（含 Hooks + MCP），请使用 /plugin install 或 agy plugin install。
 #
@@ -16,6 +16,7 @@ INSTALL_ALL=false
 DRY_RUN=false
 UNINSTALL=false
 AUTO_UPDATE=false
+FORCE_AGENTS=false
 
 for arg in "$@"; do
   case "$arg" in
@@ -23,8 +24,9 @@ for arg in "$@"; do
     --dry-run) DRY_RUN=true ;;
     --uninstall) UNINSTALL=true ;;
     --auto-update) AUTO_UPDATE=true ;;
+    --force-agents) FORCE_AGENTS=true ;;
     -h|--help)
-      echo "用法: install.sh [--all] [--dry-run] [--auto-update] [--uninstall]"
+      echo "用法: install.sh [--all] [--force-agents] [--dry-run] [--auto-update] [--uninstall]"
       echo "  默认自动检测本机已安装的 AI IDE 目录并安装全部 PM-OS Skills（Claude Code 同步安装 Commands + Subagents）。"
       echo "  --all         : 强制安装到所有支持的全局 IDE 技能目录。"
       echo "  --auto-update : 同步写入 ~/.pm-os-update.json 开启每 24h 自动后台检查升级。"
@@ -52,10 +54,12 @@ PM_OS_SKILLS=(
   "pm-prd"
   "pm-prototype"
   "pm-redteam"
-  "pm-run"
   "pm-upgrade"
   "pm-ux"
   "pm-workflow"
+)
+PM_OS_LEGACY_SKILLS=(
+  "pm-run"
 )
 PM_OS_COMMANDS=(
   "pm-brainstorm.md"
@@ -113,14 +117,14 @@ if [ "$UNINSTALL" = true ]; then
       if [ "$DRY_RUN" = true ]; then
         echo "   [dry-run] 将清理 ${label} (${dir} 下的 PM-OS ${#PM_OS_SKILLS[@]} 个技能)"
       else
-        for s in "${PM_OS_SKILLS[@]}"; do
+        for s in "${PM_OS_SKILLS[@]}" "${PM_OS_LEGACY_SKILLS[@]}"; do
           rm -rf "${dir:?}/$s"
         done
         echo "   ✅ 已清理 ${label} → ${dir}"
       fi
     fi
   done
-  EXTRA_UNINSTALL=("$HOME/.agents/pm-os-rules.md")
+  EXTRA_UNINSTALL=("$HOME/.agents/pm-os-rules.md" "$HOME/.pm-os-update.json")
   for cmd in "${PM_OS_COMMANDS[@]}"; do
     EXTRA_UNINSTALL+=("$HOME/.claude/commands/$cmd")
   done
@@ -199,12 +203,30 @@ install_to_dir() {
     return 0
   fi
 
+  # 避免与 Antigravity 原生插件产生 15 对重名 Skill 冲突：检测到原生插件时默认去重并清理旧 ~/.agents/skills/pm-* 副本
+  if [ "$target_dir" = "$HOME/.agents/skills" ] && [ "$INSTALL_ALL" = false ] && [ "$FORCE_AGENTS" = false ] && [ -f "$HOME/.gemini/config/plugins/pm-os/skills/pm-prd/SKILL.md" ]; then
+    if [ "$DRY_RUN" = true ]; then
+      echo "   [dry-run] 检测到 Antigravity 原生插件，跳过双写 ${target_dir} 并清理重复 pm-* 副本"
+    else
+      if [ -d "$target_dir" ]; then
+        for s in "${PM_OS_SKILLS[@]}" "${PM_OS_LEGACY_SKILLS[@]}"; do
+          rm -rf "${target_dir:?}/$s"
+        done
+      fi
+      echo "   ⏭  已检测到 Antigravity 原生插件（~/.gemini/config/plugins/pm-os），跳过双写 ${target_dir} 并清理旧重复副本（如需强制双写请加 --force-agents）"
+    fi
+    return 0
+  fi
+
   if [ "$DRY_RUN" = true ]; then
     echo "   [dry-run] ${label} → ${target_dir} (${#SKILL_LIST[@]} skills)"
     return 0
   fi
 
   mkdir -p "$target_dir"
+  for legacy in "${PM_OS_LEGACY_SKILLS[@]}"; do
+    rm -rf "${target_dir:?}/$legacy"
+  done
   for s in "${SKILL_LIST[@]}"; do
     rm -rf "${target_dir:?}/$s"
     cp -R "$SRC_SKILLS/$s" "$target_dir/$s"
@@ -223,7 +245,7 @@ install_to_dir() {
   echo "   ✅ ${label} → ${target_dir} (${#SKILL_LIST[@]} skills)"
 }
 
-PM_OS_VER="$(tr -d '[:space:]' < "$SRC_ROOT/VERSION" 2>/dev/null || echo "3.7")"
+PM_OS_VER="$(tr -d '[:space:]' < "$SRC_ROOT/VERSION" 2>/dev/null || echo "3.8")"
 echo ""
 echo "🚀 正在安装 PM-OS ${PM_OS_VER} 跨端核心套件（${#SKILL_LIST[@]} Skills；Claude Code 同步 Commands + Subagents）..."
 for i in "${!IDE_DIRS[@]}"; do

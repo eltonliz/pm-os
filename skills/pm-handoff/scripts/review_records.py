@@ -6,16 +6,38 @@ import re
 from pathlib import Path
 
 
+def _is_safe_regular_file(base: Path, target: Path) -> bool:
+    """校验 target 位于 base 内且从 base 到 target 每一级相对路径均非符号链接（兼容 macOS /tmp -> /private/tmp）。"""
+    try:
+        base_res = base.resolve()
+        target_res = target.resolve()
+        if not target_res.is_relative_to(base_res):
+            return False
+        rel = target.relative_to(base)
+        cur = base
+        for part in rel.parts:
+            cur = cur / part
+            if cur.is_symlink():
+                return False
+        return target.is_file()
+    except (OSError, ValueError):
+        return False
+
+
 def required_members(spec, stage):
     if stage == "demo":
         return ["ux-reviewer"]
     members = ["redteam-breaker", "redteam-bypasser", "arch-reviewer"]
     meta = spec["meta"]
-    scope = " ".join(str(meta.get(k, "")) for k in ("domains", "title", "objective"))
+    entity_names = " ".join(str(e.get("name", "")) for e in (spec.get("entities") or []) if isinstance(e, dict))
+    uc_titles = " ".join(str(u.get("title", "")) for u in (spec.get("use_cases") or []) if isinstance(u, dict))
+    scope = " ".join(
+        [str(meta.get(k, "")) for k in ("domains", "title", "objective")] + [entity_names, uc_titles]
+    )
     if spec.get("ai_spec") or re.search(r"ai_product|\bai\b|人工智能|大模型|智能体|RAG|LLM", scope, re.I):
         members.append("ai-eval-reviewer")
     if meta.get("requires_compliance") or re.search(
-            r"finance|banking|healthcare|medical|privacy|government|cross.border|tax|金融|医疗|政务|跨境|税票|隐私", scope, re.I):
+            r"finance|banking|healthcare|medical|privacy|government|cross.border|tax|金融|医疗|政务|跨境|税票|隐私|放款|病历|处方", scope, re.I):
         members.append("compliance-reviewer")
     return members
 
@@ -68,7 +90,7 @@ def check_members(folder: Path, expected, result):
         item = members.get(name)
         path = folder / "receipts" / (name + ".json")
         raw = None
-        if path.resolve() == path.absolute() and path.is_file():
+        if _is_safe_regular_file(folder, path):
             try:
                 raw = json.loads(path.read_text(encoding="utf-8"))
             except (ValueError, OSError):

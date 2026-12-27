@@ -85,6 +85,8 @@ jobs:
           assert ver_file == p_root["version"] == p_claude["version"] == p_mkt["plugins"][0]["version"], "Manifest / VERSION drift!"
           major_minor_ver = ".".join(ver_file.split(".")[:2])
           assert f"PM-OS {major_minor_ver}" in p_root.get("displayName", ""), f"plugin.json displayName drift: {p_root.get('displayName')}"
+          assert f"PM-OS {major_minor_ver}" in p_root.get("description", ""), f"plugin.json description drift: {p_root.get('description')}"
+          assert "PM-OS 3.7" not in p_root.get("description", ""), f"Stale PM-OS 3.7 in plugin.json description: {p_root.get('description')}"
           assert p_root["name"] == p_claude["name"] == p_mkt["plugins"][0]["name"], "Manifest name drift!"
           assert (root / p_root["logo"]).exists(), f"Missing logo: {p_root['logo']}"
           for k in ("commands", "agents", "skills", "hooks", "mcpServers"):
@@ -114,6 +116,8 @@ jobs:
               ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-change/scripts/yaml_lite.py"),
               ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-redteam/scripts/yaml_lite.py"),
               ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-handoff/scripts/yaml_lite.py"),
+              ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-domain-learn/scripts/yaml_lite.py"),
+              ("scripts/pitfall_engine.py", "skills/pm-pitfalls/scripts/pitfall_engine.py"),
               ("skills/pm-workflow/assets/memory-template.md", "skills/pm-memory/assets/memory-template.md"),
               ("skills/pm-prototype/assets/react-kit/UseCaseBadge.tsx", "skills/pm-prototype/assets/react-starter/src/components/UseCaseBadge.tsx"),
               ("skills/pm-prototype/assets/react-kit/ErrorBoundary.tsx", "skills/pm-prototype/assets/react-starter/src/components/ErrorBoundary.tsx"),
@@ -150,7 +154,7 @@ jobs:
               assert {"Write", "Edit", "Bash"}.issubset(set(disallowed)), f"Reviewer agent missing disallowedTools: {ag}"
 
           skills = sorted((root / "skills").glob("pm-*/SKILL.md"))
-          assert len(skills) == 16, f"Expected 16 skills, found {len(skills)}"
+          assert len(skills) == 15, f"Expected 15 skills, found {len(skills)}"
           major_minor = ".".join(ver_file.split(".")[:2])
           for doc_rel in ("README.md", "docs/ARCHITECTURE.md", "docs/USER-GUIDE.md", "rules/AGENTS.md"):
               doc_txt = (root / doc_rel).read_text(encoding="utf-8")
@@ -301,4 +305,94 @@ jobs:
           python3 tests/test_release_360.py
           python3 tests/test_release_370.py
           python3 tests/test_release_371.py
+          python3 tests/test_release_380.py
           echo "All CLI, Spec Engine, Brownfield Diff, RedTeam & Hook regression tests passed!"
+
+      - name: Real-execution CI gates (Installed Layout, Hook Runner, OpenAPI 3.0.3, JS Syntax & Showcase)
+        run: |
+          # 1. 模拟跨端安装并直接从 ~/.agents/skills/ 实跑核心脚本（防跨端 ModuleNotFoundError）
+          rm -rf /tmp/pm-os-cross-test
+          HOME=/tmp/pm-os-cross-test bash install.sh --all >/dev/null
+          python3 /tmp/pm-os-cross-test/.agents/skills/pm-domain-learn/scripts/doc_ingest.py docs/ -o /tmp/cross-learn.md
+          python3 /tmp/pm-os-cross-test/.agents/skills/pm-pitfalls/scripts/pitfall_engine.py --project-root /tmp/pm-os-cross-test --brief --stage prd >/dev/null
+          python3 /tmp/pm-os-cross-test/.agents/skills/pm-prd/scripts/spec_lint.py skills/pm-prd/assets/example-order-refund-points.spec.yaml >/dev/null
+          test ! -d /tmp/pm-os-cross-test/.agents/skills/pm-run
+          rm -rf /tmp/pm-os-cross-test /tmp/cross-learn.md
+
+          # 2. 跨平台 Node Hook 启动器实跑校验
+          echo '{}' | node hooks/run_hook.mjs hooks/prd_guard.py | grep -q '^{'
+          echo '{}' | node hooks/run_hook.mjs hooks/memory_sync.py | grep -q '^{'
+
+          # 3. OpenAPI 3.0.3 结构、$ref、operationId 唯一性与 URL 编码校验
+          python3 - <<'PY'
+          import re, sys
+          from pathlib import Path
+          sys.path.insert(0, "skills/pm-prd/scripts")
+          from yaml_lite import loads_yaml
+          spec_oa = loads_yaml(Path("/tmp/openapi.yaml").read_text(encoding="utf-8"))
+          assert spec_oa.get("openapi") == "3.0.3", spec_oa.get("openapi")
+          assert spec_oa.get("info", {}).get("title") and spec_oa.get("info", {}).get("version")
+          op_ids = []
+          def check_refs(obj):
+              if isinstance(obj, dict):
+                  if "$ref" in obj:
+                      ref = str(obj["$ref"])
+                      assert ref.startswith("#/components/"), f"Unexpected $ref: {ref}"
+                      parts = ref.split("/")[1:]
+                      cur = spec_oa
+                      for pt in parts:
+                          assert pt in cur, f"Broken $ref: {ref}"
+                          cur = cur[pt]
+                  if "operationId" in obj:
+                      op_ids.append(obj["operationId"])
+                  for v in obj.values():
+                      check_refs(v)
+              elif isinstance(obj, list):
+                  for it in obj:
+                      check_refs(it)
+          for pkey, pval in (spec_oa.get("paths") or {}).items():
+              assert all(ord(ch) < 128 for ch in pkey), f"Unencoded non-ASCII OpenAPI path: {pkey}"
+              check_refs(pval)
+          assert len(op_ids) == len(set(op_ids)), f"Duplicate operationId: {op_ids}"
+          print(f"OpenAPI 3.0.3 validated OK ({len(op_ids)} unique operations)")
+          PY
+
+          # 4. 原型壳与 Showcase HTML 内联 JS 语法校验 + 展厅完整性校验
+          python3 - <<'PY'
+          import re, subprocess, tempfile
+          from pathlib import Path
+          for rel in (
+              "skills/pm-prototype/assets/html-starter/prototype-shell.html",
+              "skills/pm-prototype/assets/html-starter/mobile-shell.html",
+              "showcase/b2b-scrm/prototype.html",
+          ):
+              html = Path(rel).read_text(encoding="utf-8")
+              scripts = re.findall(r"<script(?![^>]*src=)[^>]*>([\s\S]*?)</script>", html, flags=re.I)
+              assert scripts, f"No inline script in {rel}"
+              with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as tf:
+                  tf.write("\n".join(scripts))
+                  tmp = Path(tf.name)
+              try:
+                  r = subprocess.run(["node", "--check", str(tmp)], capture_output=True, text=True)
+                  assert r.returncode == 0, f"JS syntax error in {rel}:\n{r.stderr}"
+              finally:
+                  tmp.unlink(missing_ok=True)
+          assert "PM-OS 3.8" in Path("showcase/index.html").read_text(encoding="utf-8")
+          prd_html = Path("showcase/b2b-scrm/prd.html").read_text(encoding="utf-8")
+          assert "position:fixed;top:0;left:0;right:0;" in prd_html, "Showcase prd.html topbar layout regression"
+          for rel in ("showcase/b2b-scrm/prd.html", "showcase/b2b-scrm/prototype.html", "showcase/b2b-scrm/artifacts.html"):
+              assert Path(rel).stat().st_size > 10000, f"Showcase artifact too small: {rel}"
+          print("All inline JS syntax and showcase integrity checks PASSED!")
+          PY
+
+          # 5. 核心文档防历史版本残留 + backend 模板安全守卫静态核验
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          pj = json.loads(Path("plugin.json").read_text(encoding="utf-8"))
+          assert "PM-OS 3.7" not in pj.get("description", "")
+          be = Path("skills/pm-prototype/assets/backend/main.py").read_text(encoding="utf-8")
+          assert "_create_item_for_entity" in be and 'entity_slug=entity_slug' in be
+          assert 'is_admin' in be and 'status_code=403' in be
+          print("Doc freshness and backend security guard checks PASSED!")
+          PY

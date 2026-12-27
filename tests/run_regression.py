@@ -52,9 +52,9 @@ def test_manifests_and_docs() -> None:
         (".claude-plugin/plugin.json", json.dumps(cpj, ensure_ascii=False)),
         (".claude-plugin/marketplace.json", json.dumps(mpj, ensure_ascii=False)),
     ]:
-        assert "16" in txt, f"{label} description missing skill count 16"
+        assert "15" in txt, f"{label} description missing skill count 15"
         assert "PM-OS 3.0" not in txt, f"{label} still has stale PM-OS 3.0"
-        assert "15 个工程级" not in txt and "15 个 工程级" not in txt, f"{label} still has stale 15 skill count"
+        assert "16 个工程级" not in txt and "16 个 工程级" not in txt, f"{label} still has stale 16 skill count"
 
     ps1 = (ROOT / "install.ps1").read_bytes()
     assert ps1.startswith(b"\xef\xbb\xbf"), "install.ps1 missing UTF-8 BOM"
@@ -230,7 +230,7 @@ def test_official_specs_and_attack_tests() -> None:
                  str(sp), "-o", str(out_md), "--diagrams-dir", str(diag_dir)],
                 check=True, stdout=subprocess.DEVNULL,
             )
-            assert len(list(diag_dir.glob("*.svg"))) == 7
+            assert len(list(diag_dir.glob("*.svg"))) >= 7
             assert (diag_dir / "00-DIAG-00-核心业务闭环流程图.svg").exists(), "Missing DIAG-00 core business flowchart"
             pw_out = tdir / f"{sp.stem}.spec.ts"
             py_out = tdir / f"test_{sp.stem.replace('-', '_')}.py"
@@ -480,7 +480,7 @@ def test_p0_03_diagram_refresh_and_render_prd_svg_namespacing() -> None:
         assert body.count("<svg") == 3, "list/table/blockquote SVG not inlined"
         ids = re.findall(r'\bid="([^"]+)"', body)
         assert len(ids) == len(set(ids)), "inline SVG ids collided across list/table/blockquote"
-        assert "七类核心业务与架构矢量图" in rd._load_embedded_diagrams(diag)
+        assert "核心业务与架构矢量图" in rd._load_embedded_diagrams(diag)
         escaped, _ = rd.markdown_to_html("<details>\n<summary><img src=x onerror=alert(1)></summary>\n</details>")
         assert "&lt;img" in escaped and "<img src=x" not in escaped
     src = (ROOT / "skills" / "pm-handoff" / "scripts" / "render_prd.py").read_text(encoding="utf-8")
@@ -2011,7 +2011,7 @@ def test_b4_01_stage_timing_and_agent_scopes() -> None:
     assert "docs/06-handoff/openapi.yaml" in wf and "轻量 OpenAPI 契约草案" in wf
     assert "Pytest" in wf and "docs/03-redteam/" in wf and "Playwright" in wf
     assert "Stage 3：后" not in wf
-    assert "Step 1 强制激活" in wf and "Step 4 Pass 2" in wf and "Step 5 多角色" in wf
+    assert "Step 1 优先激活" in wf and "Step 4 Pass 2" in wf and "Step 5 多角色" in wf
     stage3_block = wf.split("3. **Stage 3", 1)[1].split("4. **Stage 4", 1)[0]
     assert "ux-reviewer" not in stage3_block
     stage45_block = wf.split("4.5. **Stage 4.5", 1)[1].split("5. **Stage 5", 1)[0]
@@ -2054,7 +2054,7 @@ def test_b4_02_commands_terms_templates_and_docs_consistency() -> None:
     assert "纯中文业务人话" in ux["four_states_contract"]["error"]
     assert ux["mobile_shell_isolation"]["shell_width"] == "392px"
     assert "更多 → 范围与边界" in ux["mobile_shell_isolation"]["accepted_risks"]
-    assert ux["prd_annotation_standard"]["name"] == "5+1「需求注释」"
+    assert "四级上下文「需求注释」" in ux["prd_annotation_standard"]["name"]
     uml = loads_yaml(read("skills/pm-prd/references/uml-standards.yml"), strict=True)
     ids = [x["id"] for x in uml["seven_required_diagrams"]]
     assert ids == ["DIAG-00", "DIAG-01", "DIAG-02", "DIAG-03", "DIAG-04", "DIAG-05", "DIAG-06"]
@@ -2075,11 +2075,11 @@ def test_b4_02_commands_terms_templates_and_docs_consistency() -> None:
     ):
         tx = read(rel)
         assert "pitfall_engine.py" in tx and "--brief" in tx and "MEMORY.md" in tx, rel
-    for rel in ("README.md", "docs/ARCHITECTURE.md", "docs/USER-GUIDE.md", "skills/pm-run/SKILL.md"):
+    for rel in ("README.md", "docs/ARCHITECTURE.md", "docs/USER-GUIDE.md", "skills/pm-workflow/SKILL.md"):
         tx = read(rel)
         assert "PM-OS " + read("VERSION").strip().rsplit(".", 1)[0] in tx, rel
         assert "PM-OS 3.3" not in tx and "PM-OS 3.1" not in tx
-    assert "PM-OS 3.0" not in read("skills/pm-run/SKILL.md")
+    assert "PM-OS 3.0" not in read("skills/pm-workflow/SKILL.md")
     ug = read("docs/USER-GUIDE.md")
     obsolete_terms = ("4" + "-Tab", "390" + "px", "[" + "?]")
     for old in obsolete_terms:
@@ -2110,7 +2110,7 @@ def test_b4_02_commands_terms_templates_and_docs_consistency() -> None:
 
 def test_b5_01_ci_guardrails_exit_codes_and_prototype_static_handlers() -> None:
     ci = (ROOT / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8")
-    assert "assert len(cmds) == 13" in ci and "assert len(skills) == 16" in ci
+    assert "assert len(cmds) == 13" in ci and "assert len(skills) == 15" in ci
     assert 'grep -q "PPIT-001"' in ci and 'grep -q "PIT-001"' not in ci
     assert "python3 tests/run_regression.py" in ci
 
@@ -2218,7 +2218,7 @@ def test_b5_03_pm_launch_and_lifecycle_tools() -> None:
     assert "pm-launch" in (ROOT / "install.ps1").read_text(encoding="utf-8-sig")
     for d in ("README.md", "docs/ARCHITECTURE.md", "docs/USER-GUIDE.md"):
         tx = (ROOT / d).read_text(encoding="utf-8")
-        assert "13" in tx and "16" in tx, d
+        assert "13" in tx and "15" in tx, d
     discard_assets = [
         "assets/user-interview-guide-template.md",
         "assets/complaint-ticket-clustering-template.md",

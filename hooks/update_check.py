@@ -51,7 +51,7 @@ def main() -> int:
                     updater = PLUGIN_ROOT / "scripts" / "pm_os_update.py"
                     if updater.exists():
                         subprocess.Popen(
-                            [sys.executable, str(updater), "--apply", "--quiet"],
+                            [sys.executable, str(updater), "--apply", "--tag", f"v{remote_ver.lstrip('vV')}", "--quiet"],
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL,
                             start_new_session=True,

@@ -3,7 +3,6 @@
     <div class="error-fallback__icon">⚠️</div>
     <h3 class="error-fallback__title">{{ displayTitle }}</h3>
     <p class="error-fallback__message">{{ error.message }}</p>
-    <p v-if="error.code" class="error-fallback__code">{{ error.code }}</p>
     <div class="error-fallback__actions">
       <button
         v-if="showRetry && manualRetryVisible"

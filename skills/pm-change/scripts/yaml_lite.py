@@ -11,8 +11,42 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 _BLOCK_STYLES = ("|", "|-", "|+", ">", ">-", ">+")
-_INT_RE = re.compile(r"^-?\d+$")
-_FLOAT_RE = re.compile(r"^-?\d+\.\d+$")
+_INT_RE = re.compile(r"^-?(?:0|[1-9]\d*)$")
+_FLOAT_RE = re.compile(r"^-?(?:\d+\.\d+|\d+(?:\.\d+)?[eE][+-]?\d+)$")
+
+
+def _unescape_yaml_dq(s: str) -> str:
+    """解码双引号 YAML 字符串（支持 JSON 转义 + 合法 YAML 转义 \\' 与 \\/）。"""
+    try:
+        return str(json.loads(s))
+    except Exception:
+        pass
+    inner = s[1:-1]
+    out: List[str] = []
+    i = 0
+    mapping = {
+        "n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"', "'": "'",
+        "/": "/", "0": "\0", "a": "\a", "b": "\b", "f": "\f", "v": "\v",
+    }
+    while i < len(inner):
+        ch = inner[i]
+        if ch == "\\" and i + 1 < len(inner):
+            nxt = inner[i + 1]
+            if nxt in mapping:
+                out.append(mapping[nxt])
+                i += 2
+                continue
+            if nxt == "u" and i + 5 < len(inner):
+                hex_part = inner[i + 2 : i + 6]
+                try:
+                    out.append(chr(int(hex_part, 16)))
+                    i += 6
+                    continue
+                except ValueError:
+                    pass
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def _is_escaped(s: str, idx: int) -> bool:
@@ -128,10 +162,7 @@ def _parse_scalar(raw: str) -> Any:
         return False
     if _find_matching_quote(s):
         if s.startswith('"'):
-            try:
-                return json.loads(s)
-            except Exception:
-                return s[1:-1]
+            return _unescape_yaml_dq(s)
         return s[1:-1].replace("''", "'")
     if s.startswith("[") and _is_single_flow_collection(s):
         inner = s[1:-1].strip()
@@ -235,10 +266,7 @@ def _split_key_val(text: str, allow_compact_colon: bool = False) -> Optional[Tup
                     k = text[:i].strip()
                     if _find_matching_quote(k):
                         if k.startswith('"'):
-                            try:
-                                k = str(json.loads(k))
-                            except Exception:
-                                k = k[1:-1]
+                            k = _unescape_yaml_dq(k)
                         else:
                             k = k[1:-1].replace("''", "'")
                     v = text[i + 1 :].strip()
@@ -248,6 +276,7 @@ def _split_key_val(text: str, allow_compact_colon: bool = False) -> Optional[Tup
 
 
 def _tokenize_lines(text: str) -> List[Tuple[int, str, str, int]]:
+    text = text.lstrip("\ufeff")
     tokens: List[Tuple[int, str, str, int]] = []
     for line_no, raw in enumerate(text.splitlines()):
         cleaned = _strip_inline_comment(raw)
@@ -259,6 +288,49 @@ def _tokenize_lines(text: str) -> List[Tuple[int, str, str, int]]:
         indent = len(cleaned) - len(cleaned.lstrip(" "))
         tokens.append((indent, stripped, raw, line_no))
     return tokens
+
+
+def _collect_flow_multiline(tokens: List[Tuple[int, str, str, int]], idx: int, initial_val: str) -> Tuple[str, int]:
+    """合并未闭合的流式 [] / {} 多行集合，防止 strict=False 静默截断后续内容。"""
+    def _balance(buf: str) -> int:
+        depth = 0
+        in_sq = False
+        in_dq = False
+        i = 0
+        while i < len(buf):
+            ch = buf[i]
+            if ch == "'" and not in_dq:
+                if not in_sq and _can_open_sq(buf, i):
+                    in_sq = True
+                elif in_sq:
+                    if i + 1 < len(buf) and buf[i + 1] == "'":
+                        i += 2
+                        continue
+                    in_sq = False
+            elif ch == '"' and not in_sq and not _is_escaped(buf, i):
+                in_dq = not in_dq
+            elif not in_sq and not in_dq:
+                if ch in "[{":
+                    depth += 1
+                elif ch in "]}":
+                    depth -= 1
+            i += 1
+        return depth
+
+    s = initial_val.strip()
+    if not s or s[0] not in "[{":
+        return initial_val, idx
+    bal = _balance(s)
+    if bal <= 0:
+        return initial_val, idx
+    parts = [s]
+    cur = idx
+    while cur < len(tokens) and bal > 0:
+        chunk = tokens[cur][1].strip()
+        parts.append(chunk)
+        bal = _balance(" ".join(parts))
+        cur += 1
+    return " ".join(parts), cur
 
 
 def _parse_block_scalar(
@@ -367,10 +439,23 @@ def _parse_list(
             arr.append(val)
             continue
 
-        if _is_single_flow_collection(rest):
-            arr.append(_parse_scalar(rest))
-            idx += 1
+        if rest.startswith("- ") or rest == "-":
+            dash_pos = len(raw) - len(raw.lstrip(" "))
+            after_dash = raw[dash_pos + 1 :]
+            nested_indent = dash_pos + 1 + (len(after_dash) - len(after_dash.lstrip(" ")))
+            nested_tok = (nested_indent, rest, " " * nested_indent + rest, line_no)
+            patched = tokens[:idx] + [nested_tok] + tokens[idx + 1 :]
+            val, next_idx = _parse_list(patched, idx, nested_indent, raw_lines, strict=strict)
+            arr.append(val)
+            idx = next_idx
             continue
+
+        if rest.startswith("[") or rest.startswith("{"):
+            merged, merged_idx = _collect_flow_multiline(tokens, idx + 1, rest)
+            if _is_single_flow_collection(merged):
+                arr.append(_parse_scalar(merged))
+                idx = merged_idx
+                continue
 
         kv = _split_key_val(rest)
         if kv is not None:
@@ -391,6 +476,7 @@ def _parse_list(
                 else:
                     obj[k] = None
             else:
+                v, idx = _collect_flow_multiline(tokens, idx, v)
                 if strict:
                     _check_scalar_quotes_strict(v, line_no)
                 obj[k] = _parse_scalar(v)
@@ -448,6 +534,14 @@ def _parse_dict(
             else:
                 obj[k] = None
         else:
+            v, idx = _collect_flow_multiline(tokens, idx, v)
+            if not (v.startswith("[") or v.startswith("{")) and idx < len(tokens) and tokens[idx][0] > dict_indent:
+                if not strict:
+                    parts = [v]
+                    while idx < len(tokens) and tokens[idx][0] > dict_indent and _split_key_val(tokens[idx][1]) is None and not tokens[idx][1].startswith("- "):
+                        parts.append(tokens[idx][1].strip())
+                        idx += 1
+                    v = " ".join(parts)
             if strict:
                 _check_scalar_quotes_strict(v, line_no)
             obj[k] = _parse_scalar(v)
@@ -462,6 +556,7 @@ def _validate_strict_tabs_and_dups(text: str) -> None:
 
 
 def loads_yaml(text: str, strict: bool = False) -> Any:
+    text = text.lstrip("\ufeff")
     if strict:
         _validate_strict_tabs_and_dups(text)
 

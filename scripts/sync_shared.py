@@ -27,6 +27,8 @@ SHARED_MIRROR_PAIRS: List[Tuple[str, str]] = [
     ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-change/scripts/yaml_lite.py"),
     ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-redteam/scripts/yaml_lite.py"),
     ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-handoff/scripts/yaml_lite.py"),
+    ("skills/pm-prd/scripts/yaml_lite.py", "skills/pm-domain-learn/scripts/yaml_lite.py"),
+    ("scripts/pitfall_engine.py", "skills/pm-pitfalls/scripts/pitfall_engine.py"),
     ("skills/pm-workflow/assets/memory-template.md", "skills/pm-memory/assets/memory-template.md"),
     ("skills/pm-prototype/assets/react-kit/UseCaseBadge.tsx", "skills/pm-prototype/assets/react-starter/src/components/UseCaseBadge.tsx"),
     ("skills/pm-prototype/assets/react-kit/ErrorBoundary.tsx", "skills/pm-prototype/assets/react-starter/src/components/ErrorBoundary.tsx"),

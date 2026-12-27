@@ -50,10 +50,12 @@ PM_OS_SKILL_NAMES = {
     "pm-prd",
     "pm-prototype",
     "pm-redteam",
-    "pm-run",
     "pm-upgrade",
     "pm-ux",
     "pm-workflow",
+}
+LEGACY_SKILL_NAMES = {
+    "pm-run",
 }
 PM_OS_COMMAND_FILES = {
     "pm-brainstorm.md",
@@ -118,12 +120,57 @@ def read_local_version(root: Optional[Path] = None) -> str:
     return "3.0.0"
 
 
-def parse_semver(ver: str) -> Tuple[int, ...]:
+from contextlib import contextmanager
+
+
+_MAX_TAR_BYTES = 50 * 1024 * 1024
+_MAX_DOWNLOAD_BYTES = 30 * 1024 * 1024
+_MAX_TAR_MEMBERS = 2500
+
+
+@contextmanager
+def _update_lock(timeout_sec: float = 120.0):
+    """基于原子 mkdir 的跨平台更新锁，防止多窗口并发更新互相删除目录。"""
+    lock_dir = _backup_root().parent / ".update.lock"
+    lock_dir.parent.mkdir(parents=True, exist_ok=True)
+    acquired = False
+    try:
+        try:
+            lock_dir.mkdir(exist_ok=False)
+            acquired = True
+        except FileExistsError:
+            try:
+                age = time.time() - lock_dir.stat().st_mtime
+            except OSError:
+                age = 0
+            if age > timeout_sec:
+                shutil.rmtree(lock_dir, ignore_errors=True)
+                lock_dir.mkdir(exist_ok=False)
+                acquired = True
+            else:
+                raise RuntimeError("检测到另一个 PM-OS 更新进程正在运行，请稍后再试")
+        yield
+    finally:
+        if acquired:
+            shutil.rmtree(lock_dir, ignore_errors=True)
+
+
+def parse_semver(ver: str) -> Tuple[int, int, int, int, str]:
+    """正确比较 SemVer 与预发布版本（如 3.8.0-rc1 < 3.8.0）。"""
+    cleaned = str(ver or "").strip().lstrip("vV")
+    if "-" in cleaned:
+        core, pre = cleaned.split("-", 1)
+        is_release = 0
+    else:
+        core, pre = cleaned, ""
+        is_release = 1
     nums = []
-    for part in ver.lstrip("vV").split("."):
+    for part in core.split("."):
         digits = "".join(ch for ch in part if ch.isdigit())
         nums.append(int(digits) if digits else 0)
-    return tuple(nums or [0])
+    while len(nums) < 3:
+        nums.append(0)
+    return (nums[0], nums[1], nums[2], is_release, pre)
 
 
 def is_newer(remote_ver: str, local_ver: str) -> bool:
@@ -157,9 +204,12 @@ def fetch_remote_version(timeout: float = 2.5) -> str:
 
 
 def _safe_extract_tar(tf: tarfile.TarFile, dst: Path) -> None:
-    """安全解压 tar 归档：拒绝绝对路径、.. 路径穿越、符号/硬链接与特殊设备文件。"""
+    """安全解压 tar 归档：拒绝绝对路径、.. 路径穿越、符号/硬链接、特殊设备及超大归档炸弹。"""
     dst_resolved = dst.resolve()
     members = tf.getmembers()
+    if len(members) > _MAX_TAR_MEMBERS:
+        raise RuntimeError(f"归档条目数超限（>{_MAX_TAR_MEMBERS}），已拒绝解压")
+    total_size = 0
     for m in members:
         name = m.name or ""
         if name.startswith("/") or re_windows_drive(name):
@@ -169,6 +219,9 @@ def _safe_extract_tar(tf: tarfile.TarFile, dst: Path) -> None:
             raise RuntimeError(f"归档包含路径穿越攻击条目：{name}")
         if m.issym() or m.islnk() or m.isfifo() or m.ischr() or m.isblk():
             raise RuntimeError(f"归档包含禁止的链接或特殊文件类型：{name}")
+        total_size += max(0, int(getattr(m, "size", 0) or 0))
+        if total_size > _MAX_TAR_BYTES:
+            raise RuntimeError(f"归档解压总大小超限（>{_MAX_TAR_BYTES // (1024 * 1024)}MB），已拒绝解压")
         target_p = (dst / name).resolve()
         try:
             target_p.relative_to(dst_resolved)
@@ -230,6 +283,9 @@ def _safe_install_path(raw_ip: Any) -> Optional[Path]:
     if resolved in Path.cwd().resolve().parents or resolved in Path.home().resolve().parents:
         return None
     if "pm-os" not in resolved.name.lower() and "pm-os" not in str(resolved).lower():
+        return None
+    if (resolved / ".git").exists():
+        # 拒绝直接覆盖包含 .git 的本地开发源码仓库
         return None
     return resolved
 
@@ -451,8 +507,11 @@ def _restore_backup_dir(bdir: Path) -> List[str]:
         orig = _is_safe_restore_target(ent.get("original"), kind)
         if orig is None:
             raise RuntimeError(f"检测到不安全的回滚目标路径，已阻断恢复：{ent.get('original')!r}")
-        bak = bdir / str(ent.get("backup") or "")
-        if not bak.exists():
+        raw_bak = str(ent.get("backup") or "").strip()
+        if not raw_bak or Path(raw_bak).is_absolute() or ".." in Path(raw_bak).parts:
+            raise RuntimeError(f"检测到不安全的备份条目路径，已阻断恢复：{raw_bak!r}")
+        bak = bdir / raw_bak
+        if not bak.resolve().is_relative_to(bdir.resolve()) or not bak.exists():
             continue
         shared_kind = _shared_container_kind(orig)
         if kind == "dir" and shared_kind:
@@ -486,7 +545,7 @@ def rollback_last_update() -> Tuple[str, List[str]]:
     return str(meta.get("old_version") or "unknown"), restored
 
 
-def apply_update_from_source(src_root: Path) -> List[str]:
+def apply_update_from_source(src_root: Path, force_agents: bool = False) -> List[str]:
     """将验证过的 src_root 同步到本机全部已检测的 PM-OS 安装位置（覆盖前自动备份，失败自动回滚）。"""
     _validate_source_tree(src_root)
     home = Path.home()
@@ -540,9 +599,26 @@ def apply_update_from_source(src_root: Path) -> List[str]:
         src_skills = src_root / "skills"
         skill_dirs = [d for d in src_skills.iterdir() if d.is_dir() and (d / "SKILL.md").exists()]
         pitfall_src = src_root / "scripts" / "pitfall_engine.py"
+        has_native_agy = (agy_plugin / "skills" / "pm-prd" / "SKILL.md").is_file()
+        agents_skills_dir = home / ".agents" / "skills"
         for ide_dir in _ide_skill_dirs():
+            if not force_agents and has_native_agy and ide_dir == agents_skills_dir:
+                if ide_dir.exists():
+                    for sd in skill_dirs:
+                        dup = ide_dir / sd.name
+                        if dup.exists():
+                            shutil.rmtree(dup)
+                    for legacy in LEGACY_SKILL_NAMES:
+                        legacy_dst = ide_dir / legacy
+                        if legacy_dst.exists():
+                            shutil.rmtree(legacy_dst)
+                continue
             if ide_dir.exists() or ide_dir.parent.exists() or any((ide_dir / sd.name).exists() for sd in skill_dirs):
                 ide_dir.mkdir(parents=True, exist_ok=True)
+                for legacy in LEGACY_SKILL_NAMES:
+                    legacy_dst = ide_dir / legacy
+                    if legacy_dst.exists():
+                        shutil.rmtree(legacy_dst)
                 for sd in skill_dirs:
                     dst = ide_dir / sd.name
                     if dst.exists():
@@ -598,15 +674,34 @@ def download_and_apply(
     tag: str = "",
     expected_sha256: str = "",
 ) -> Tuple[str, List[str]]:
-    url = f"https://github.com/{DEFAULT_REPO}/archive/refs/tags/{tag.strip()}.tar.gz" if tag.strip() else TARBALL_URL
+    resolved_tag = tag.strip()
+    if not resolved_tag and "PM_OS_TARBALL_URL" not in os.environ:
+        try:
+            remote_ver = fetch_remote_version(timeout=min(timeout, 5.0)).lstrip("vV")
+            if remote_ver:
+                resolved_tag = f"v{remote_ver}"
+        except Exception:
+            resolved_tag = ""
+    url = f"https://github.com/{DEFAULT_REPO}/archive/refs/tags/{resolved_tag}.tar.gz" if resolved_tag else TARBALL_URL
     want_sha = (expected_sha256 or os.environ.get("PM_OS_TARBALL_SHA256", "")).strip().lower()
 
-    with tempfile.TemporaryDirectory() as td:
+    with _update_lock(), tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         tgz = tmp / "pm-os.tar.gz"
         req = urllib.request.Request(url, headers={"User-Agent": "pm-os-updater"})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw_bytes = resp.read()
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw_bytes = resp.read(_MAX_DOWNLOAD_BYTES + 1)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404 and not tag.strip() and "PM_OS_TARBALL_URL" not in os.environ and url != TARBALL_URL:
+                print(f"⚠️ 未找到发布标签 {resolved_tag}，自动回退至主分支归档：{TARBALL_URL}", file=sys.stderr)
+                fallback_req = urllib.request.Request(TARBALL_URL, headers={"User-Agent": "pm-os-updater"})
+                with urllib.request.urlopen(fallback_req, timeout=timeout) as resp:
+                    raw_bytes = resp.read(_MAX_DOWNLOAD_BYTES + 1)
+            else:
+                raise
+        if len(raw_bytes) > _MAX_DOWNLOAD_BYTES:
+            raise RuntimeError(f"升级包体积超过限制（>{_MAX_DOWNLOAD_BYTES // (1024 * 1024)}MB），已中止")
         actual_sha = hashlib.sha256(raw_bytes).hexdigest().lower()
         if want_sha and actual_sha != want_sha:
             raise RuntimeError(f"升级包 SHA256 校验失败：期望 {want_sha}，实际 {actual_sha}")
@@ -637,6 +732,7 @@ def main() -> int:
     ap.add_argument("--tag", default="", help="可选：锁定指定 GitHub 发布 Tag（如 v3.3.1）下载升级")
     ap.add_argument("--sha256", default="", help="可选：校验升级压缩包的预期 SHA256 摘要")
     ap.add_argument("--force", action="store_true", help="跳过版本号比对强制更新")
+    ap.add_argument("--force-agents", action="store_true", help="即使检测到 Antigravity 原生插件，也强制双写 ~/.agents/skills")
     ap.add_argument("--enable-auto", action="store_true", help="开启 24h 自动后台升级")
     ap.add_argument("--disable-auto", action="store_true", help="关闭自动升级（仅保留新版本提示）")
     ap.add_argument("--quiet", action="store_true", help="静默模式（仅错误输出）")
@@ -655,7 +751,7 @@ def main() -> int:
     if args.from_local:
         try:
             src_dir = Path(args.from_local).expanduser().resolve()
-            targets = apply_update_from_source(src_dir)
+            targets = apply_update_from_source(src_dir, force_agents=args.force_agents)
             new_ver = read_local_version(src_dir)
             st = load_state()
             st["latest_version"] = new_ver

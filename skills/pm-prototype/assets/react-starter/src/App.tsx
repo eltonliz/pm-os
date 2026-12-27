@@ -21,16 +21,18 @@ const ROLES: PrdRoleMeta[] = [
   { id: 'operator', label: '一线业务专员', scopeAccess: '仅本人负责数据', maskCost: true, allowedPages: ['dashboard', 'orders'], canCreate: true, canReview: false, ownerName: '林知夏' },
 ];
 
-const SAMPLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 220" width="820" height="220" style="max-width:100%;height:auto;background:#fff;border-radius:10px;font-family:PingFang SC,sans-serif;"><rect x="0" y="0" width="820" height="220" rx="10" fill="#f8fafc" stroke="#e2e8f0"/><rect x="36" y="84" width="150" height="52" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/><text x="111" y="114" text-anchor="middle" fill="#1e3a8a" font-size="13" font-weight="600">1. 提交业务申请</text><line x1="186" y1="110" x2="244" y2="110" stroke="#2563eb" stroke-width="2"/><rect x="246" y="84" width="150" height="52" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/><text x="321" y="114" text-anchor="middle" fill="#166534" font-size="13" font-weight="600">2. 复核与规则校验</text><line x1="396" y1="110" x2="454" y2="110" stroke="#2563eb" stroke-width="2"/><rect x="456" y="84" width="150" height="52" rx="10" fill="#fefce8" stroke="#ca8a04" stroke-width="1.5"/><text x="531" y="114" text-anchor="middle" fill="#854d0e" font-size="13" font-weight="600">3. 执行与状态流转</text><line x1="606" y1="110" x2="644" y2="110" stroke="#2563eb" stroke-width="2"/><rect x="646" y="84" width="138" height="52" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/><text x="715" y="114" text-anchor="middle" fill="#065f46" font-size="13" font-weight="600">4. 完结归档</text></svg>`;
+function makeSampleFlowSvg(title: string, nodes: [string, string, string, string], color: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 220" width="820" height="220" style="max-width:100%;height:auto;background:#fff;border-radius:10px;font-family:PingFang SC,sans-serif;"><rect x="0" y="0" width="820" height="220" rx="10" fill="#f8fafc" stroke="#e2e8f0"/><text x="36" y="42" fill="#0f172a" font-size="14" font-weight="700">${title}</text><rect x="36" y="84" width="150" height="52" rx="10" fill="#eff6ff" stroke="${color}" stroke-width="1.5"/><text x="111" y="114" text-anchor="middle" fill="#1e3a8a" font-size="12.5" font-weight="600">${nodes[0]}</text><line x1="186" y1="110" x2="244" y2="110" stroke="${color}" stroke-width="2"/><rect x="246" y="84" width="150" height="52" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/><text x="321" y="114" text-anchor="middle" fill="#166534" font-size="12.5" font-weight="600">${nodes[1]}</text><line x1="396" y1="110" x2="454" y2="110" stroke="${color}" stroke-width="2"/><rect x="456" y="84" width="150" height="52" rx="10" fill="#fefce8" stroke="#ca8a04" stroke-width="1.5"/><text x="531" y="114" text-anchor="middle" fill="#854d0e" font-size="12.5" font-weight="600">${nodes[2]}</text><line x1="606" y1="110" x2="644" y2="110" stroke="${color}" stroke-width="2"/><rect x="646" y="84" width="138" height="52" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/><text x="715" y="114" text-anchor="middle" fill="#065f46" font-size="12.5" font-weight="600">${nodes[3]}</text></svg>`;
+}
 
 const SAMPLE_DIAGRAMS: BlueprintDiagramItem[] = [
-  { id: 'diag-00', label: '核心业务闭环流程图', desc: '展示核心业务从发起到完结的端到端闭环与异常回退路径。', svg: SAMPLE_SVG, relatedPageId: 'dashboard', relatedPageLabel: '经营概览' },
-  { id: 'diag-01', label: '业务功能树', desc: '展示全局业务模块与页面结构。', svg: SAMPLE_SVG, relatedPageId: 'dashboard', relatedPageLabel: '经营概览' },
-  { id: 'diag-02', label: '跨角色泳道流程图', desc: '展示各角色协同节点与逆向补偿路径。', svg: SAMPLE_SVG, relatedPageId: 'orders', relatedPageLabel: '核心单据列表' },
-  { id: 'diag-03', label: '核心交互时序图', desc: '展示用户提交、服务校验、落库与回调的先后顺序。', svg: SAMPLE_SVG, relatedPageId: 'orders', relatedPageLabel: '核心单据列表' },
-  { id: 'diag-04', label: '系统数据流架构图', desc: '展示多端入口、业务服务、存储与外部协同边界。', svg: SAMPLE_SVG },
-  { id: 'diag-05', label: '核心实体关系图', desc: '展示核心业务单据与明细主子表关系。', svg: SAMPLE_SVG },
-  { id: 'diag-06', label: '状态机流转图', desc: '展示单据正向推进与驳回/撤回逆向路径。', svg: SAMPLE_SVG },
+  { id: 'diag-00', label: '核心业务闭环流程图', desc: '展示核心业务从发起到完结的端到端闭环与异常回退路径。', svg: makeSampleFlowSvg('核心业务闭环流程图', ['1. 提交业务申请', '2. 复核与规则校验', '3. 执行与状态流转', '4. 完结归档'], '#3b82f6'), relatedPageId: 'dashboard', relatedPageLabel: '经营概览' },
+  { id: 'diag-01', label: '业务功能树', desc: '展示全局业务模块与页面结构。', svg: makeSampleFlowSvg('业务功能树', ['一级：工作台', '二级：核心单据', '三级：列表/详情', '扩展：全景蓝图'], '#6366f1'), relatedPageId: 'dashboard', relatedPageLabel: '经营概览' },
+  { id: 'diag-02', label: '跨角色泳道流程图', desc: '展示各角色协同节点与逆向补偿路径。', svg: makeSampleFlowSvg('跨角色泳道流程图', ['专员发起申请', '管理员初审', '系统记账回执', '异常退回重提'], '#0ea5e9'), relatedPageId: 'orders', relatedPageLabel: '核心单据列表' },
+  { id: 'diag-03', label: '核心交互时序图', desc: '展示用户提交、服务校验、落库与回调的先后顺序。', svg: makeSampleFlowSvg('核心交互时序图', ['前端提交防重', '网关鉴权校验', '业务事务落库', '异步通知回调'], '#2563eb'), relatedPageId: 'orders', relatedPageLabel: '核心单据列表' },
+  { id: 'diag-04', label: '系统数据流架构图', desc: '展示多端入口、业务服务、存储与外部协同边界。', svg: makeSampleFlowSvg('系统数据流架构图', ['Web/移动端入口', '核心业务服务层', '关系库与缓存', '外部系统集成'], '#0891b2') },
+  { id: 'diag-05', label: '核心实体关系图', desc: '展示核心业务单据与明细主子表关系。', svg: makeSampleFlowSvg('核心实体关系图', ['组织与岗位主表', '核心业务主单', '单据明细子表', '审计与日志表'], '#059669') },
+  { id: 'diag-06', label: '状态机流转图', desc: '展示单据正向推进与驳回/撤回逆向路径。', svg: makeSampleFlowSvg('状态机流转图', ['草稿态', '待审核态', '已生效终态', '已驳回可重提'], '#d97706') },
 ];
 
 const STORAGE_KEY = 'PM_OS_REACT_STARTER_V1';
@@ -446,7 +448,7 @@ export default function App() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setActivePage('orders')}
+                      onClick={() => navigateTo('orders')}
                       className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium shadow-sm"
                     >
                       前往单据列表

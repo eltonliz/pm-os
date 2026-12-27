@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/prd_guard.py\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run_hook.mjs\" \"hooks/prd_guard.py\"",
             "timeout": 10
           }
         ]
@@ -17,8 +17,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/memory_sync.py\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run_hook.mjs\" \"hooks/memory_sync.py\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run_hook.mjs\" \"hooks/update_check.py\"",
+            "timeout": 5
           }
         ]
       }
@@ -28,13 +33,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/memory_sync.py\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run_hook.mjs\" \"hooks/memory_sync.py\"",
             "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/update_check.py\"",
-            "timeout": 5
           }
         ]
       }
